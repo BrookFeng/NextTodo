@@ -260,8 +260,12 @@ await nt.cards.set("week", { title: "本周专注", value: `${today} 分钟`, te
 
 ```ts
 // background.html 里的脚本；`day()` 是今天，`YYYY-MM-DD`
-const key = () => `cups:${day()}`;
-const cups = async () => ((await nt.storage.get(key())) as number | undefined) ?? 0;
+// 每点一下记一个键，1 或 -1，加起来是杯数：两台设备各点各的也都算上，只记一个总数就会少算
+async function cups() {
+  const keys = (await nt.storage.keys()).filter((k) => k.startsWith(`cup:${day()}:`));
+  const taps = (await Promise.all(keys.map((k) => nt.storage.get(k)))) as number[];
+  return Math.max(0, taps.reduce((a, b) => a + b, 0));
+}
 
 async function putCard() {
   const n = await cups();
@@ -270,7 +274,7 @@ async function putCard() {
 }
 
 nt.on("card.action", async ({ action }) => {
-  await nt.storage.set(key(), Math.max(0, (await cups()) + (action === "more" ? 1 : -1)));
+  if (action === "more" || (await cups()) > 0) await nt.storage.set(`cup:${day()}:${nt.id()}`, action === "more" ? 1 : -1);
   await putCard();
 });
 nt.on("card.refresh", putCard);
@@ -287,7 +291,7 @@ await putCard();
 
 - 收到的是 `{card, action}`：`card` 是卡片的名字，`action` 是你写在属性里的值，要带上是哪一项就写进去（`check 0193…`）。插件要有后台；没有后台、或 NextTodo 是旧版本的，点了同点卡片，打开你的插件。只为按钮不用把 `api` 提到 1.7，提了旧版本就装不了。
 - 改完数据，自己用 `nt.cards.set` 换上新的卡片，换了用户才看得到变化。处理函数返回 Promise，做完才算完：手机上 App 可能没开着，后台是为这一下临时加载的，返回以后随时会停下，别把事情留到 `setTimeout` 里做。最多 8 秒。
-- 连着点几下，一个做完才给下一个，读了再写不会少算。
+- 在一台设备上连着点几下，一个做完才给下一个，读了再写不会少算。几台设备各点各的（有的还没联网），要靠一件事记一个键，见[数据怎么设计](#数据怎么设计)的“几台设备同时写”。
 - 按钮写它做什么，不写“切换”：没打卡的写 `check …`，打了的写 `clear …`。卡片可能是几分钟前画的，照它写的做，用户点两下也不会又取消。
 - 临时加载的后台没有界面，`nt.ui.confirm` 这类弹不出来：不能反悔的、要用户选的，不放按钮，让用户点卡片打开插件。
 - 按钮要手指点得准：宽、高至少 32，之间留空。只有符号的写 `aria-label`，读屏读它。

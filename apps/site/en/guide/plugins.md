@@ -260,8 +260,12 @@ Since 1.7, an element with `data-action` in the `html` is a button in Android's 
 
 ```ts
 // The script of background.html; `day()` is today, `YYYY-MM-DD`
-const key = () => `cups:${day()}`;
-const cups = async () => ((await nt.storage.get(key())) as number | undefined) ?? 0;
+// A key for each tap, 1 or -1, which add up to the glasses: taps on two devices all count, where a total in one key loses some
+async function cups() {
+  const keys = (await nt.storage.keys()).filter((k) => k.startsWith(`cup:${day()}:`));
+  const taps = (await Promise.all(keys.map((k) => nt.storage.get(k)))) as number[];
+  return Math.max(0, taps.reduce((a, b) => a + b, 0));
+}
 
 async function putCard() {
   const n = await cups();
@@ -270,7 +274,7 @@ async function putCard() {
 }
 
 nt.on("card.action", async ({ action }) => {
-  await nt.storage.set(key(), Math.max(0, (await cups()) + (action === "more" ? 1 : -1)));
+  if (action === "more" || (await cups()) > 0) await nt.storage.set(`cup:${day()}:${nt.id()}`, action === "more" ? 1 : -1);
   await putCard();
 });
 nt.on("card.refresh", putCard);
@@ -287,7 +291,7 @@ await putCard();
 
 - You hear `{card, action}`: `card` is the card's name and `action` what you wrote in the attribute; to say which item it is about, write that in too (`check 0193…`). It takes a background; without one, or in an older NextTodo, a tap is one on the card, opening your plugin. For buttons alone, leave `api` as it is: with 1.7, older versions couldn't install your plugin.
 - Having changed the data, put up the new card with `nt.cards.set` yourself: only then does the user see a change. Return a promise that settles when all is done: on a phone the app may be closed and the background loaded for this tap alone, and it can stop at any time after, so leave nothing to a `setTimeout`. It has 8 seconds.
-- Several taps in a row come one at a time, the next once you are done with the last, so reading and then writing loses none.
+- On one device, several taps in a row come one at a time, the next once you are done with the last, so reading and then writing loses none. For taps on several devices, some of them offline, record each thing under a key of its own: see "Several devices writing" in [Designing the data](#designing-the-data).
 - Have a button say what it does, not "toggle": `check …` while not checked in, `clear …` once it is. The card may have been drawn minutes ago; do as it says, and a double tap doesn't undo itself.
 - A background loaded for a tap has no window, and `nt.ui.confirm` and the like don't show: for what can't be taken back or needs a choice, have no button, and let the user tap the card to open your plugin.
 - Make buttons easy to hit: at least 32 wide and high, with room between them. Give those with only a symbol an `aria-label`, which screen readers read.

@@ -4,7 +4,7 @@
 // what keeps a package from being installed or goes against the rules for plugins, with the server's own checks
 // (crates/plugin-check).
 
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { crc32 } from "node:zlib";
@@ -220,11 +220,37 @@ async function dev(args) {
   });
 }
 
+/** What of the plugin's was changed or deleted since `built`, dist/plugin.zip, was, if anything: checked, that would say how it
+ * was before.
+ * @param {string} built */
+function changedSince(built) {
+  const at = statSync(built).mtimeMs;
+  /** @param {string} dir */
+  const under = (dir) => readdirSync(dir, { recursive: true, encoding: "utf8" });
+  const own = readdirSync(".").filter((f) => !f.startsWith(".") && !["dist", "node_modules", "package-lock.json"].includes(f));
+  return (
+    under(join("dist", "plugin")).find((f) => !existsSync(f)) ??
+    // A folder too: what was deleted from it.
+    own.flatMap((f) => (statSync(f).isDirectory() ? [f, ...under(f).map((g) => join(f, g))] : [f])).find((f) => statSync(f).mtimeMs > at)
+  );
+}
+
 /** Checks a package, dist/plugin.zip unless said; with `--strict`, against the rules too, as the community list
  * does (docs/design/plugins/install.md).
  * @param {string[]} args */
 async function check(args) {
-  const file = args.find((a) => !a.startsWith("--")) ?? join("dist", "plugin.zip");
+  const given = args.find((a) => !a.startsWith("--"));
+  const file = given ?? join("dist", "plugin.zip");
+  if (!given) {
+    const changed = existsSync(file) ? changedSince(file) : undefined;
+    const why = !existsSync(file)
+      ? say("还没有打包", "There is no package yet")
+      : changed && say(`${changed} 和上次打包时不一样了`, `${changed} isn't as it was when the package was last built`);
+    if (why) {
+      console.error(say(`✗ ${why}，先运行 npm run build`, `✗ ${why}: npm run build first`));
+      process.exit(1);
+    }
+  }
   const { check } = await import("../wasm/nexttodo_plugin_check.js");
   const report = JSON.parse(check(readFileSync(file), zh ? "zh" : "en"));
   if (report.error) {
