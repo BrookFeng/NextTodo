@@ -340,7 +340,7 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
     const shown = kind === "gradient" && theirs !== undefined ? { surface: backdrop(a, night).surface, backdrop: theirs } : behind(a, kind, night, picture?.url);
     // What opens over the page is on a gradient, whatever is behind the page: a picture would be sharp under its text.
     const pane = theirs !== undefined && !look?.images ? theirs : behind(a, "gradient", night).backdrop;
-    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop, "--pane": pane }, glassLook(g));
+    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop, "--pane-backdrop": pane }, glassLook(g));
     // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
     // the gradient the widget has.
     if (kind === "desktop") made["--widget-backdrop"] = theirs ?? behind(a, "gradient", night).backdrop;

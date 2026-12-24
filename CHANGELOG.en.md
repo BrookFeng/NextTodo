@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Fixes
 
+#### Appearance
+
+- Fixed the details looking grey in the Glass theme when they cover the list in a narrower window; with a mouse, what shows of the list is no longer dimmed and stays clickable.
+
 #### Accounts and sync
 
 - Fixed no change syncing any more after a task or folder with attachments was copied, in local mode on Windows; once updated, syncing goes on by itself with all changes made since.
