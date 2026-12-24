@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { MORE, PAGES, TAB, arranged, arrangedAs, keyAt, panelKey, placesOf, takeOverPages } from "./page-order";
+import { MORE, PAGES, TAB, arranged, arrangedAs, joinsBar, keyAt, panelKey, placesOf, putAt, spotAfter, takeOverPages } from "./page-order";
 
 const own = ["next", "calendar", "folders", "settings"];
 // A computer's sidebar has 设置 at its foot, whatever the order.
@@ -104,6 +104,20 @@ const from12 = (was: object, wide: boolean) => {
   expect(localStorage).toHaveLength(1);
   return JSON.parse(localStorage.getItem(`${PAGES}me`)!);
 };
+
+test("let go in the sidebar, a page goes after the one above it, in the same part, 更多's heading having its pages after it", () => {
+  const now = { bar: ["next", "calendar", "folders", TAB, "settings"], more: ["a/x main", "b/y main"] };
+  const on = (key: string, after: string | undefined, wide = false, folded = false) => putAt(now, key, spotAfter(after, now.more, wide, folded));
+  expect(on("b/y main", "next")).toEqual({ bar: ["next", "b/y main", "calendar", "folders", TAB, "settings"], more: ["a/x main"] });
+  expect(on("calendar", undefined).bar.slice(0, 2)).toEqual(["calendar", "next"]);
+  expect(on("b/y main", MORE).more).toEqual(["b/y main", "a/x main"]);
+  expect(on("calendar", "a/x main")).toEqual({ bar: ["next", "folders", TAB, "settings"], more: ["a/x main", "calendar", "b/y main"] });
+  // Folded, the group takes it in on a phone, where nothing goes after it; on a computer it goes after the group.
+  expect(on("calendar", MORE, false, true).more[0]).toBe("calendar");
+  const computer = { bar: ["next", "calendar", MORE, "folders"], more: ["a/x main"] };
+  expect(putAt(computer, "calendar", spotAfter(MORE, computer.more, true, true)).bar).toEqual(["next", MORE, "calendar", "folders"]);
+  expect([joinsBar("a/x main", now.bar, false), joinsBar("a/x main", now.bar, true), joinsBar(panelKey("a/x mini"), now.bar, false)]).toEqual([true, false, false]);
+});
 
 test("a computer arranged in 1.2, which had the tree of folders last whatever the order, goes on having it so", () => {
   const was = { bar: ["next", "folders", "calendar", MORE, "settings"], order: ["a/x main"], hidden: ["a/x main"], last: null };

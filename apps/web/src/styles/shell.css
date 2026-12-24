@@ -107,8 +107,8 @@
 .drawer, .drawer .sb-scroll { touch-action: pan-y; }
 .drawer .sb-inner { width: 100%; }
 .drawer .search { height: 40px; font-size: 16px; }
-.drawer .sb-item { height: auto; min-height: 44px; margin-bottom: 0; font-size: 16px; }
-.drawer .sb-item .count { font-size: 14px; }
+:is(.drawer, .phone > .drag-ghost) .sb-item { height: auto; min-height: 44px; margin-bottom: 0; font-size: 16px; }
+:is(.drawer, .phone > .drag-ghost) .sb-item .count { font-size: 14px; }
 .drawer .sb-label { height: 28px; margin-block: 12px 0; font-size: 13px; }
 .drawer .sb-label .sb-fold { width: 40px; height: 40px; border-radius: 20px; margin-right: -10px; }
 .drawer .sb-foot { padding-bottom: calc(8px + var(--safe-bottom)); }

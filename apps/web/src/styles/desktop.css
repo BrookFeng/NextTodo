@@ -52,8 +52,8 @@
 .sb-label { margin: 18px 10px 6px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); display: flex; align-items: center; justify-content: space-between; height: 16px; }
 .sb-label .sb-fold { width: 24px; height: 24px; border-radius: 6px; margin-right: -4px; }
 /* 更多 and the tree, wherever they are among the pages: what comes after isn't one of theirs. */
-.sb-part + .sb-item { margin-top: 18px; }
-.sb-scroll > .sb-part:first-child > .sb-label { margin-top: 6px; }
+.sb-pages > :is(.sb-part, .sb-tree) + .sb-row:not(.sb-tree) { margin-top: 18px; }
+.sb-pages > .sb-part:first-child > .sb-row > .sb-label, .sb-tree:first-child > .sb-part > .sb-label { margin-top: 6px; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
 /* Where the actions don't fit beside the title, a narrow middle column, they go on a line below it. */
 .main-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 14px 28px; flex: none; transition: padding-left .2s var(--ease); }

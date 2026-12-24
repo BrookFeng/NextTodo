@@ -122,9 +122,26 @@ export function placesOf(bar: string[], more: string[], from: number, wide: bool
   const heading = onBar ? bar.length : bar.length + 1;
   const row = bar[from - 1];
   const stays = row === MORE || row === TAB || (wide && row === "folders");
-  const room = bar.filter((k) => k !== TAB || tab).length < MAX;
-  const joins = onBar || wide || (room && !isPanelKey(more[from - bar.length - 2]));
+  const joins = onBar || wide || joinsBar(more[from - bar.length - 2], bar, tab);
   return [...Array(bar.length + more.length + 2).keys()].filter((p) => (stays ? p <= heading : p > heading || joins));
+}
+
+/** Whether page `key`, not on a phone's tab bar, which is `bar` and has 更多 or not (`tab`), may go on to it. */
+export const joinsBar = (key: string, bar: string[], tab: boolean) => bar.filter((k) => k !== TAB || tab).length < MAX && !isPanelKey(key);
+
+/** Where a page goes let go in the sidebar right after row `after`, none for first: in which part, and after which page
+ * there, none for its first. The rows are those of the pages, by key, and the heading of the group of the others, `more`, by
+ * `MORE`: after that it is the group's first, but where the group is folded on a computer, whose other pages may go on after it. */
+export function spotAfter(after: string | undefined, more: string[], wide: boolean, folded: boolean): { part: "bar" | "more"; after?: string } {
+  if (after === MORE) return wide && folded ? { part: "bar", after } : { part: "more" };
+  return { part: after !== undefined && more.includes(after) ? "more" : "bar", after };
+}
+
+/** The two parts with page `key` at `spot` of them. */
+export function putAt(now: { bar: string[]; more: string[] }, key: string, { part, after }: ReturnType<typeof spotAfter>): { bar: string[]; more: string[] } {
+  const parts = { bar: now.bar.filter((k) => k !== key), more: now.more.filter((k) => k !== key) };
+  parts[part].splice(after === undefined ? 0 : parts[part].indexOf(after) + 1, 0, key);
+  return parts;
 }
 
 /** Where they are kept, before the user's id. */

@@ -30,17 +30,17 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 - "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day), "Inbox" (right at the top level, not filed in a folder yet), "Waiting" (tasks held up by a prerequisite, not available yet or paused) and "Long untouched" (not changed for 30 days, good for a clear-out now and then); one tap adds it.
 - Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
 - "More conditions" at the bottom of a custom page is folded until you need it: only what is ready or waiting, what is assigned to someone in a shared folder, or what was untouched for some days. With several tags picked, "Tags" also lets you ask for all of them.
-- They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, drag it into the "Bottom bar" part in "Settings → Pages".
+- They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, press and hold it in the sidebar and drag it above "More".
 - Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
 - The "Group" button right of the title groups them by due date, folder or tag, or not at all.
 - A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
 - To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
 
-"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 at most) and "More": those you drag to the top are on the bottom bar. On computers you can put the ones you seldom use under "More" in the sidebar. Each device has its own order, and the app opens on the first page.
+"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 at most) and "More": those you drag to the top are on the bottom bar. On computers you can put the ones you seldom use under "More" in the sidebar. To change the order alone, you don't need the settings: drag pages right in the sidebar (press and hold first on phones), where on phones those above "More" are the ones on the bottom bar. Each device has its own order, and the app opens on the first page.
 
 Once you have a plugin with a page, a phone's bottom bar also has "More", for the pages it has no room for: it shows the one you opened last, a tap away. Tap it again while you are on that page, or press and hold it at any time, for the others: tap one to go to it, or press and hold to put them in another order. If you don't want it, turn "More" off in "Settings → Pages", and those pages are in the sidebar only; if you have only added filter pages and want it, turn it on there.
 
-On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
+On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away; with many pages, tap "More" to fold away those not on the bottom bar, and the folders come right after. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
 
 ## Add tasks
 

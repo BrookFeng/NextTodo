@@ -30,6 +30,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - "Settings → Appearance" can fix the time zone: today, what is overdue, reminders and all times go by it on every device, for a computer whose zone is wrong and can't be changed, or to keep to the time at home while traveling.
+- Drag pages in the sidebar to reorder them; on phones, dragging one above "More" puts it on the bottom bar, and below takes it off.
 
 #### AI and agents
 
@@ -59,6 +60,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - On computers the button that folds the sidebar is now at its top, and left of the title once folded, instead of a row of its own: the calendar and lists have that much more height.
+- In the phone's sidebar, the pages not on the bottom bar are in a "More" group; tap its title to fold it, and the folders come right after.
 
 #### AI and agents
 
