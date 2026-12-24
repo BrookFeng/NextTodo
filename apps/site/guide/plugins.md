@@ -675,37 +675,88 @@ nt.actions.handle("books", async () =>
 
 `plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header, options}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表、关系图，`folders`、`sounds`、`icons`、`empty`、`header`、`options` 和 `style` 里标了的几项是 1.3 起的。
 
-只有主题的插件不用写页面。下面是一个完整、能直接装上的例子，浅色、深色各一套暖色。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里），`npm run build` 后从文件安装，再到“设置 → 外观”里选它：
+只有主题的插件不用写页面。只换颜色的主题看上去和自带的差不多，至少再给上背景、`style` 和一两张图（`header`、`icons` 或 `images`）。下面是一个完整的例子“落日”：渐变背景、标题字体、卡片和勾选框的样子、换掉的两个图标，还有手机大标题上面的一轮落日。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里）：
 
 ```json
 {
-  "name": { "zh": "暖纸", "en": "Warm paper" },
-  "description": { "zh": "米色的底，暖色的字", "en": "Cream backgrounds with warm text" },
+  "name": { "zh": "落日", "en": "Sunset" },
+  "description": { "zh": "晚霞一样的底，圆润的卡片，标题上面一轮落日", "en": "Dusk behind rounded cards, and a setting sun over the titles" },
   "author": { "name": "你的名字" },
   "version": "1.0.0",
-  "api": "1.0",
+  "api": "1.3",
   "categories": ["theme"],
   "icon": "icon.svg",
   "screens": ["phone", "computer"],
   "themes": [
     {
-      "id": "warm",
-      "name": { "zh": "暖纸", "en": "Warm paper" },
+      "id": "sunset",
+      "name": { "zh": "落日", "en": "Sunset" },
       "base": "default",
       "light": {
-        "surface": "#FBF8F2", "surface-low": "#F5F1EA", "surface-container": "#EFEAE2", "surface-high": "#E9E4DC", "group": "#FFFFFF",
-        "text": "#1F1B16", "text-variant": "#4D463C", "outline": "#7F7667", "outline-variant": "#D0C5B4",
-        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6"
+        "background-1": "#FFE3CC", "background-2": "#FFD3C7", "background-3": "#F6E4F3", "background-4": "#E6E3FA",
+        "surface": "#FFF6EF", "surface-low": "#FCEDE3", "surface-container": "#F8E5D9", "surface-high": "#F3DDD0", "group": "#FFFDFB",
+        "text": "#2B1A14", "text-variant": "#5E463C", "outline": "#8A6F63", "outline-variant": "#E6CFC2",
+        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6",
+        "accent": "#C2410C",
+        "title-font": "Georgia, Songti SC, Noto Serif CJK SC, SimSun, serif"
       },
       "dark": {
-        "surface": "#16130F", "surface-low": "#1E1A16", "surface-container": "#25211C", "surface-high": "#2D2924", "group": "#221E1A",
-        "text": "#ECE1D4", "text-variant": "#D0C5B4", "outline": "#99907F", "outline-variant": "#4D463C",
-        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A"
-      }
+        "background-1": "#3B1F2E", "background-2": "#4A2530", "background-3": "#1F1A33", "background-4": "#171629",
+        "surface": "#1A141C", "surface-low": "#211A24", "surface-container": "#29212D", "surface-high": "#322936", "group": "#251D29",
+        "text": "#F6E9E4", "text-variant": "#D8C4BF", "outline": "#A08D8E", "outline-variant": "#4C3F4B",
+        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A",
+        "accent": "#C2410C",
+        "title-font": "Georgia, Songti SC, Noto Serif CJK SC, SimSun, serif"
+      },
+      "style": {
+        "radius": { "card": 22, "control": 20, "dialog": 28 },
+        "edge": "shadow",
+        "shadow": { "x": 0, "y": 6, "blur": 20, "opacity": 10 },
+        "title": { "weight": 700, "tracking": 1 },
+        "rows": { "look": "cards", "done": "fade" },
+        "checkbox": { "shape": "rounded", "mark": "fill" },
+        "bar": { "look": "floating", "marker": "pill" },
+        "done": "burst"
+      },
+      "icons": { "next": "icons/next.svg", "calendar": "icons/calendar.svg" },
+      "header": { "light": "images/header.webp", "dark": "images/header.webp" }
     }
   ]
 }
 ```
+
+图标是两个 SVG 文件：
+
+```xml
+<!-- icons/next.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17a6 6 0 0 1 12 0M2 17h20M7 21h10M12 4v3M4 9l2 2M20 9l-2 2"/></svg>
+
+<!-- icons/calendar.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 10h18"/><circle cx="12" cy="15.5" r="2"/></svg>
+```
+
+标题上面的图先画成 `art/header.svg`，颜色半透明，浅色、深色用同一张：
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" width="1170" height="300" viewBox="0 0 390 100">
+  <defs><linearGradient id="fade" x2="0" y2="1"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <mask id="m"><rect width="390" height="100" fill="url(#fade)"/></mask></defs>
+  <g mask="url(#m)">
+    <circle cx="292" cy="54" r="30" fill="#FF8A4C"/>
+    <path d="M0 66q70-30 150-8t240-14v56H0z" fill="#E98A6B" opacity=".6"/>
+    <path d="M0 84q90-26 190-6t200-12v34H0z" fill="#A86C9B" opacity=".6"/>
+  </g>
+</svg>
+```
+
+图片只收 PNG、JPEG 和 WebP，转换以后再打包：
+
+```bash
+npx --yes sharp-cli -i art/header.svg -o images/header.webp
+npm run build
+```
+
+从文件安装 `dist/plugin.zip`，再到“设置 → 外观”里选它。
 
 `light`、`dark` 给同样的几项，每组要么全给、要么不给：
 
