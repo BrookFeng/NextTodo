@@ -46,7 +46,7 @@ On phones, the button left of the title opens the sidebar: search, all your page
 
 Write the title in the add box and press Enter. The add box is at the bottom of the screen on phones, below the title on computers.
 
-- Added in a folder, the task goes in that folder. If it has subfolders, the add box gets a folder button: tap it to put this one task in a subfolder instead; desktop widgets have it too.
+- Added in a folder, the task goes in that folder. If it has subfolders, the add box gets a folder button: tap it to add to a subfolder instead, which the box there keeps using next time; desktop widgets have it too. To go back, tap it and pick the folder itself.
 - Added in Next, it goes in the folder picked in the add box, by default the one last picked in Next; the calendar remembers its own. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
 - New tasks go at the top of their folder; to put them at the bottom, choose "Bottom" for "Position" under "New tasks" in "Settings → Lists and adding". Tasks moved into a folder go there too.
 - Text not yet sent stays in the box, even when you switch pages or close the app.
@@ -128,9 +128,9 @@ Done tasks are kept in "Done": at the top right of Next on phones, in the sideba
 
 If you remember to tick something off later (the meeting was yesterday, you tick it today), change the done time to when it was really done: open the task, tap the chip with the done time (like "Done today 14:30"), and change the date and time; the calendar and "Done" go by the changed time. For dropped tasks, tap the chip with the dropped time the same way. For repeating tasks, tap a row in "Completions" near the bottom of the details to change the day of that completion.
 
-For daily or weekly reports, use the "Recap" view of the "Done" page: pick a day, week, month, quarter, year or custom days, and it lists by folder what was done in it, then the tasks due in it that are still overdue, which you can copy as text. With [AI](./ai) set up, tap the ✦ next to "Copy as text" ("AI summary") to have AI look at how the stretch went, where the time went and what kept slipping, with suggestions: it's written in the background, says when it's ready, and can be copied or exported as an image. Recap is a built-in plugin: if you don't need it, turn it off in "Settings → Plugins".
+For daily or weekly reports, use the "Recap" view of the "Done" page: pick a day, week, month, quarter, year or custom days, and it lists by folder what was done in it, then the tasks due in it that are still overdue, which you can copy as text. For details kept in the descriptions, like how something was handed over, tap the filter button and turn on "Description" at the top: each task then shows its own, in the copied text too. With [AI](./ai) set up, tap the ✦ next to "Copy as text" ("AI summary") to have AI look at how the stretch went, where the time went and what kept slipping, with suggestions: it's written in the background, says when it's ready, and can be copied or exported as an image. Recap is a built-in plugin: if you don't need it, turn it off in "Settings → Plugins".
 
-To keep tasks you just completed in their folder a while longer, to compare against, set "Keep recently done" in "Settings → Lists and adding": the latest few done in a folder stay in place, struck through, and earlier ones move to the bottom.
+In a folder, while a chain of tasks linked by dependencies hasn't all ended, its done tasks stay in place, struck through, so you see how far along it is; once all of it has, they move to "Done" at the bottom together. To have them move at once, or stay in Next as well, change "Keep chains until all done" in "Settings → Lists and adding". Tasks linked to none move to the bottom once done; to keep them a while longer, to compare against, set "Keep recently done" there: the latest few done in a folder stay in place, struck through, and earlier ones move.
 
 ## Drop
 
@@ -149,7 +149,7 @@ To complete, reschedule, chain, move or delete several tasks at once:
 2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
-"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. When all those picked repeat, "More" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
+"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Duplicate" makes the tasks picked once more, all to do and with the dependencies between them, for a string of steps you go through again and again; the "Done" page has it too. When all those picked repeat, "More" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 
@@ -157,7 +157,7 @@ To complete, reschedule, chain, move or delete several tasks at once:
 - **Rename, move, delete**: in the same row at the top of the menu. Deleting a folder deletes the tasks in it too; it asks first, and can be undone.
 - **Sort by**: the "Sort by" button beside a folder page's title switches from "Custom" (the order you dragged) to sorting by "Due", "Available from" or "Date created"; a chain of tasks with an order between them stays together. The sorting is kept on the folder, the same on every device.
 - **Description**: "Add description" under "More" in the same menu, for what goes in the folder or the project's background, in Markdown. It sits under the folder's title, one line until you tap "Expand"; tap the text to edit it in place. AI adding and organizing take it into account, and agents can read it.
-- **Color and icon**: "Color and icon…" under "More", from 14 colors and 40 icons, or a color of your own; the folder list, the sidebar and the folder path under tasks show it, so you know the folder at a glance.
+- **Color and icon**: "Color and icon…" under "More", from 14 colors and 40 icons, or a color of your own; the folder list, the sidebar and the folder path under tasks show it, so you know the folder at a glance. For more icons, start the name with an emoji, like "👔Work": it becomes the icon; filter pages' names do the same.
 - **The top level** can have its own name, color and icon too, like "Home" with a green house: choose "Rename" or "Color and icon…" in its "…" menu. Only what you see changes: AI, agents and the command line still call it the top level.
 - **Copy**: "Copy…" under "More" copies the folder with its subfolders, tasks, attachments and dependencies, handy for processes you go through again and again: put the price review, stamping and legal representative's signature a contract needs in a folder as a template, and copy and rename it each time. Tasks in the copy are all open, fixed dates stay as they were, and due dates "After prerequisites" are worked out afresh in the copy; copying can be undone.
 - **Order**: on phones, long-press a row to pick it up and drag it; on computers, drag with the mouse. Tasks move only within what their dependencies allow: past that they spring back, and it says which task is in the way.
@@ -183,6 +183,7 @@ Switch "List" to "Graph" at the top of a folder page to see the folder's depende
 - Drag to pan; on phones pinch to zoom; on computers swipe with two fingers on the trackpad to pan and pinch to zoom, or hold Ctrl and scroll the wheel to zoom.
 - Tap a task to open its details and highlight the whole chain before and after it; tap again to close them.
 - Tap "Link", then a prerequisite and a follow-up, to link them. Go on with the next pair, and tap "Done" when finished. Tap a line to delete it (after confirming).
+- Tasks linked together are a chain, and each chain has a block of its own, in the list's order: to have one come first, drag it up in the list. Tasks linked to no others come last.
 - The "Show done" and "Include subfolders" switches choose which tasks are shown.
 - The graph has an add box too, and tasks added there are drawn right in, ready to link.
 
@@ -412,7 +413,9 @@ Missed the bar, or want to take back something earlier? Find it in [History](#lo
 - Grouped by day, newest first, starting with the last 7 days. Each says what changed, with how and by whom in small print below, and the time on the right; the same change made to several tasks in a row goes as one, which a tap opens up.
 - Tap one to open its "Change details": each task, folder, attachment and so on it changed is listed, with each change before and after, like the due date it moved from and to, or what the description said. Things added or deleted are listed with what they held then.
 - Tap "Undo" in "Change details" to take that one back. What was changed again since stays as it is now, and the bar says which; if what it changed is gone or already changed back, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
-- Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, to get back what was deleted by mistake.
+- Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, and tap "Restore" on the right to bring back what one deleted.
+- Type words from the name or description of a task, folder or attachment in the search box to find the changes made to it, instead of paging back; under "Deleted" it looks only among what was deleted.
+- Only 90 days are kept: earlier changes are cleared, and what they deleted can't be brought back.
 
 Connected to a server, it needs a connection.
 

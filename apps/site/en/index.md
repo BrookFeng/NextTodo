@@ -19,17 +19,17 @@ hero:
       link: https://github.com/JunieXD/NextTodo
 features:
   - title: See only what you can do now
-    details: Tasks can come before one another. Next lists only tasks whose prerequisites are all done; finish one, and the follow-ups it unlocks appear right away.
+    details: Next, the home page, lists only tasks whose prerequisites are done and whose time has come. Complete one, and the tasks that depended on it appear.
   - title: The order at a glance
-    details: A rail on the left of a folder's list draws its dependencies; in the graph, draw a line to add one.
+    details: Tasks in a folder are listed in order, with a track on the left showing the dependencies; in the graph, draw a line to set what comes first.
   - title: AI
-    details: Hand a long note you jotted down (with screenshots and photos too) to a model you set up, and it becomes tasks in order; or have it organize a folder's tasks, confirming each change before applying it, or applying them all at once.
+    details: Enter a passage of text, or attach screenshots and photos, and AI turns it into tasks with their times and order, added once you confirm. It needs a model you set up.
   - title: Agents
-    details: The command line and MCP can manage all your tasks, and send a whole plan at once; every change is recorded and can be undone.
-  - title: On your device, or a server
-    details: The app can work on its own device, with no server or account, and sync between devices through a cloud drive like Nutstore; or connect to a server you run, syncing in real time and sharing folders with others.
-  - title: The same everywhere, offline too
-    details: The web, Android, iOS, HarmonyOS, macOS, Windows and Linux share one interface; changes take effect at once on the device, and sync when online.
+    details: Claude Code, Codex and other agents can manage all your tasks, breaking down plans, updating progress and more. Every change is recorded and can be undone.
+  - title: Every platform, offline too
+    details: Android, iOS, HarmonyOS, macOS, Windows, Linux and the web share one interface. It works offline and syncs once online.
+  - title: Your data under your control
+    details: No account is needed, the data stays on your device, and several devices can sync through a cloud drive like Nutstore. To work with others, deploy a server of your own.
 ---
 
 ## Video

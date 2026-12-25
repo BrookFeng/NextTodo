@@ -11,7 +11,7 @@ import { useBlankCloses } from "../prefs";
 import { useBuiltIn, useView } from "../session";
 import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
-import { useNow, useThreeColumns } from "../ui/hooks";
+import { useMedia, useNow, useThreeColumns } from "../ui/hooks";
 import { AddedBody } from "./added";
 import { Back, Icon, Search } from "../ui/icons";
 import { inSelection } from "../ui/menu";
@@ -56,10 +56,12 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const columns = useColumns({ sidebar: sideOpen, pane: open }, !three);
   useBack("panel", open ? close : null);
   const [blankCloses] = useBlankCloses();
-  /** Over the middle column, the details have it covered until closed, as the phone's sheet. */
-  const covering = open && !three;
+  const touch = useMedia("(pointer: coarse)");
+  /** By touch, details over the middle column have it covered until closed, as the phone's sheet does: a tap beside them
+   * is to be rid of them. With a mouse it is there to click as beside them. */
+  const covering = open && !three && touch;
   // In the column itself: not on what a dialog opened from it puts over the page.
-  const blank = (e: MouseEvent<HTMLElement>) => open && blankCloses && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest(MEANT);
+  const blank = (e: MouseEvent<HTMLElement>) => open && (blankCloses || !three) && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest(MEANT);
   // Esc closes what is open over the page, the latest first, as back does on Android: the details, the
   // graph's linking, which then leaves Esc alone. Not what a field, a dialog or a menu takes.
   useEffect(() => {
@@ -323,7 +325,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${filterPage?.page} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
-      {!three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
+      {touch && !three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
       {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
       <aside ref={pane} className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail id={shown} now={now} closing={!open} onClose={close} />}</div>

@@ -40,6 +40,9 @@ export type SettingsSection =
 
 export const settingsUrl = (section?: SettingsSection) => (section ? `/settings/${section}` : "/settings");
 
+/** The change log, what was deleted searched for `text` (views/Log.tsx). */
+export const deletedUrl = (text: string) => `${settingsUrl("log")}?${new URLSearchParams({ deleted: "", q: text })}`;
+
 /** The page of a way reminders also go out by, under “提醒” (views/Channels.tsx). */
 export const channelUrl = (kind: ChannelKind) => `${settingsUrl("reminders")}/${kind}`;
 
@@ -103,11 +106,11 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
   };
 }
 
-/** Keeps `tasks`, added in `change` by `user`, for the page that lists them (views/added.tsx), and gives
- * its address. */
 /** The page a recap's report opens on: the recap, on its days, the report unfolded (docs/ui/recap.md#ai-总结). */
 export const reportUrl = (job: Pick<AiJob, "id">) => `/done?${new URLSearchParams({ report: job.id })}`;
 
+/** Keeps `tasks`, added in `change` by `user`, for the page that lists them (views/added.tsx), and gives
+ * its address. */
 export function addedUrl(user: string, change: MutationId, tasks: TaskId[]) {
   keepAdded(user, change, tasks);
   return `/added/${change}`;

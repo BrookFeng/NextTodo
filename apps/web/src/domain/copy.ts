@@ -1,4 +1,4 @@
-// Copying a task, to do much the same again (docs/design.md#事项), and a folder with all in it, to use
+// Copying tasks, to do much the same again (docs/design.md#事项), and a folder with all in it, to use
 // a flow again (docs/design.md#文件夹).
 
 import { v7 as uuidv7 } from "uuid";
@@ -9,6 +9,7 @@ import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
+import { rekey } from "./reorder";
 import { tr } from "../i18n";
 import { MAX_NAME } from "./text";
 
@@ -55,27 +56,47 @@ export function copyFolder(
   const copied = new Map(tasks.map(([t, id]) => [t.id, id]));
   const files: [string, Attachment][] = [];
   const adds: Op[] = [];
-  const deps: Op[] = [];
   for (const [t, id, folder] of tasks) {
     // Still in the shared folder it was in, a task keeps who it is assigned to.
     const copy = taskCopy(board, t, { id, folder_id: folder, sort_key: t.sort_key }, board.sharedRoot(t.folder_id) === board.sharedRoot(parent));
     ops.push(copy.create);
     adds.push(...copy.adds);
     files.push(...copy.files);
-    for (const after of board.after(t)) {
-      const to = copied.get(after.id);
-      if (to) deps.push({ op: "dep.add", before: id, after: to });
-    }
   }
-  return { ops: [...ops, ...deps, ...adds], files };
+  return { ops: [...ops, ...dependencyCopies(board, copied), ...adds], files };
 }
 
-/** The changes that copy task `t`, open again, as `id` in its folder at `sort_key`, with no
- * dependencies; and the attachments whose files are to be copied, each with the one it copies. */
-export function copyTask(board: Board, t: Task, id: TaskId, sort_key: string): { ops: Op[]; files: [string, Attachment][] } {
-  const copy = taskCopy(board, t, { id, folder_id: t.folder_id, sort_key }, true);
-  return { ops: [copy.create, ...copy.adds], files: copy.files };
+/** The changes that copy `tasks`, open again, each in its folder, with the dependencies between them and no others: made in
+ * the order given; and in the manual order they are in, right after the last of those there that wait for none of the others
+ * there. And the attachments whose files are to be copied, each with the one it copies; and the copies, as `tasks` has them. */
+export function copyTasks(board: Board, tasks: Task[]): { copies: TaskId[]; ops: Op[]; files: [string, Attachment][] } {
+  const copied = new Map(tasks.map((t): [TaskId, TaskId] => [t.id, uuidv7()]));
+  const keys = new Map<string, string>();
+  for (const folder of new Set(tasks.map((t) => t.folder_id))) {
+    const chosen = board.sort(tasks.filter((t) => t.folder_id === folder));
+    const last = chosen.filter((t) => !board.before(t).some((p) => p.folder_id === folder && copied.has(p.id))).at(-1)!;
+    const wanted: { id: string; sort_key: string | null }[] = board.sort([...board.contents(folder)]);
+    wanted.splice(wanted.findIndex((x) => x.id === last.id) + 1, 0, ...chosen.map((t) => ({ id: copied.get(t.id)!, sort_key: null })));
+    for (const { id, sort_key } of rekey(wanted, "")) keys.set(id, sort_key);
+  }
+  const made = tasks.map((t) => {
+    const id = copied.get(t.id)!;
+    return taskCopy(board, t, { id, folder_id: t.folder_id, sort_key: keys.get(id)! }, true);
+  });
+  const copies = [...copied.values()];
+  const moved = [...keys].flatMap(([id, sort_key]): Op[] => (copies.includes(id) ? [] : [{ op: "task.update", id, sort_key }]));
+  return {
+    copies,
+    ops: [...moved, ...made.map((m) => m.create), ...dependencyCopies(board, copied), ...made.flatMap((m) => m.adds)],
+    files: made.flatMap((m) => m.files),
+  };
 }
+
+/** The dependencies between the tasks `copied` has, each with its copy, between the copies. */
+const dependencyCopies = (board: Board, copied: Map<TaskId, TaskId>): Op[] =>
+  [...copied].flatMap(([id, before]) =>
+    board.after(board.task(id)!).flatMap((a): Op[] => (copied.has(a.id) ? [{ op: "dep.add", before, after: copied.get(a.id)! }] : [])),
+  );
 
 /** Task `t` made again, open, as `to.id` in `to.folder_id`, with copies of its attachments, which are
  * to be added after it, and the attachments whose files are to be copied; `assignees` keeps who it is

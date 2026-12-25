@@ -20,6 +20,10 @@ plugin: PluginId | null, source: string, created_at: number, summary: string,
  */
 head: LogHead, changes: Array<string>, undoes: number | null, undone: boolean, 
 /**
+ * Whether deleting tasks, folders or attachments is all that was asked, which undoing it brings back.
+ */
+only_deletes: boolean, 
+/**
  * Each thing it changed, in full, of the one batch asked for.
  */
 items?: Array<LogItem>, };

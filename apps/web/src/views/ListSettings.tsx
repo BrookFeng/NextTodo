@@ -53,7 +53,18 @@ export function Lists() {
             <Stepper label={tr("保留最近完成的事项数")} value={keepDone} min={0} max={20} onChange={(n) => setPrefs({ keep_done: n })} />
           </div>
         </div>
-        <Switch label={tr("一串结束前保留在原处")} sub={tr("有先后关系的一串事项全部结束前，已完成的不收起，文件夹和“接下来”里都是")} on={prefs.keep_chains === true} onChange={(on) => setPrefs({ keep_chains: on })} />
+        <Select<"none" | "folders" | "all">
+          look="row"
+          label={tr("一串结束前保留在原处")}
+          sub={tr("有先后关系的一串事项全部结束前，已完成的不收起")}
+          items={[
+            ["none", tr("不保留", { context: "chains" })],
+            ["folders", tr("文件夹中")],
+            ["all", tr("文件夹和“接下来”中")],
+          ]}
+          value={prefs.keep_chains === undefined ? "folders" : prefs.keep_chains ? "all" : "none"}
+          onChange={(v) => setPrefs({ keep_chains: v === "folders" ? null : v === "all" })}
+        />
         <Select<DoneSound | "off">
           look="row"
           label={tr("完成音效")}
@@ -266,7 +277,7 @@ function AddTo() {
       </div>
       <p className="group-note">
         {fixed === undefined
-          ? tr("“接下来”和日历的快速添加栏各自使用上次选择的文件夹。")
+          ? tr("“接下来”和日历的快速添加栏各自使用上次选择的文件夹，文件夹页使用上次选择的子文件夹。")
           : gone
             ? tr("该文件夹已删除或不再共享，恢复前改用默认位置，也可另选其他文件夹。")
             : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次。")}

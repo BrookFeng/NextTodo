@@ -18,7 +18,7 @@ import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
 import { Calendar } from "./day-time";
-import { FolderGlyph, useTaskColor } from "./folder-look";
+import { FolderGlyph, besideGlyph, useTaskColor } from "./folder-look";
 import { FolderName } from "./share";
 import { tr } from "../i18n";
 
@@ -253,7 +253,7 @@ export function TaskPicker({
               <div className="row-inner">
                 <FolderGlyph board={board} id={f.id} size={22} />
                 <span className="folder-main">
-                  <span>{f.name}</span>
+                  <span>{besideGlyph(board, f.id)}</span>
                   <span className="folder-sub">{open(inside).length ? tr("{{count}} 项可选", { count: open(inside).length }) : tr("已完成 {{count}} 项", { count: inside.length })}</span>
                 </span>
                 <span className="chev">

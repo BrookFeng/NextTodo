@@ -1,0 +1,17 @@
+[Unit]
+Description=Copy NextTodo plugins' packages to their mirror on AtomGit
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -u /opt/nexttodo-mirror/mirror.py
+# The AtomGit token, of root's alone in /etc, for this user of its own to read while it runs.
+LoadCredential=token:/etc/nexttodo-mirror/token
+DynamicUser=yes
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=256M
+TimeoutStartSec=30min

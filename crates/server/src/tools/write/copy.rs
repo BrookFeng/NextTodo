@@ -1,6 +1,6 @@
 //! Copies of tasks and folders.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{Attachment, AttachmentId, Description, FolderId, MAX_NAME, Name, Task, TaskId};
@@ -29,32 +29,45 @@ pub(crate) fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("endless")
 }
 
-/// Copies a task, or a folder with all in it (docs/design.md#事项, docs/design.md#文件夹).
+/// Copies tasks, or a folder with all in it (docs/design.md#事项, docs/design.md#文件夹).
 pub fn copy(w: &WriteCx, a: CopyArgs) -> Result<Write, ApiError> {
-    match (a.task, a.folder) {
-        (Some(_), None) if a.name.is_some() => {
+    match (&a.tasks[..], a.folder) {
+        ([_, ..], None) if a.name.is_some() => {
             Err(ApiError::invalid(tr!("name 仅用于复制文件夹，副本的标题请用 edit 修改"), Some("name".into())))
         }
-        (Some(task), None) => copy_task(w, &task, a.to.as_deref()),
-        (None, Some(folder)) => copy_folder(w, &folder, a.to.as_deref(), a.name),
-        _ => Err(ApiError::invalid(tr!("task 和 folder 须且只能指定一个"), None)),
+        (tasks @ [_, ..], None) => copy_tasks(w, tasks, a.to.as_deref()),
+        ([], Some(folder)) => copy_folder(w, &folder, a.to.as_deref(), a.name),
+        _ => Err(ApiError::invalid(tr!("tasks 和 folder 须且只能指定一个"), None)),
     }
 }
 
-/// Copies a task, open again, with its attachments, whose files it copies, and no dependencies: last in
-/// `to`, or in its own folder.
-fn copy_task(w: &WriteCx, task: &TaskRef, to: Option<&str>) -> Result<Write, ApiError> {
+/// Copies tasks, open again, with their attachments, whose files it copies, and the dependencies between them: numbered as
+/// given, and last in `to`, or each in its own folder, in the manual order they are in.
+fn copy_tasks(w: &WriteCx, tasks: &[TaskRef], to: Option<&str>) -> Result<Write, ApiError> {
     let b = w.board;
-    let t = find_task(b, task)?;
-    let to = match to {
-        Some(path) => find_folder(b, path)?,
-        None => t.folder_id,
-    };
-    let id = TaskId(Uuid::now_v7());
-    let attachments = attachment_copies(b, [(t, id)]);
-    let same_place = b.share(t.folder_id).map(|s| s.folder_id) == b.share(to).map(|s| s.folder_id);
-    let last = SortKey::after(b.contents(to).iter().map(|x| &x.sort_key).max());
-    let ops = vec![task_copy(t, id, to, Some(last), &attachments, same_place)];
+    let to = to.map(|path| find_folder(b, path)).transpose()?;
+    let mut tasks = tasks.iter().map(|t| find_task(b, t)).collect::<Result<Vec<_>, _>>()?;
+    let mut seen = HashSet::new();
+    tasks.retain(|t| seen.insert(t.id));
+    let copies: Vec<(&Task, TaskId)> = tasks.iter().map(|&t| (t, TaskId(Uuid::now_v7()))).collect();
+    let attachments = attachment_copies(b, &copies);
+    b.sort(&mut tasks);
+    let mut last: HashMap<Option<FolderId>, SortKey> = HashMap::new();
+    let mut keys: HashMap<TaskId, SortKey> = HashMap::new();
+    for t in tasks {
+        let folder = to.unwrap_or(t.folder_id);
+        let key = SortKey::after(last.get(&folder).or_else(|| b.contents(folder).iter().map(|x| &x.sort_key).max()));
+        last.insert(folder, key.clone());
+        keys.insert(t.id, key);
+    }
+    let mut ops: Vec<Op> = copies
+        .iter()
+        .map(|&(t, id)| {
+            let folder = to.unwrap_or(t.folder_id);
+            task_copy(t, id, folder, keys[&t.id].clone(), &attachments, same_place(b, t.folder_id, folder))
+        })
+        .collect();
+    ops.extend(dependency_copies(b, &copies));
     add_attachment_copies(w, ops, attachments)
 }
 
@@ -75,7 +88,6 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
         None => copy_name(source.name.as_str(), |n| b.subfolders(to).iter().any(|f| f.name.as_str() == n)),
     };
     let name = Name::try_from(name).map_err(|m| ApiError::invalid(m, Some("name".into())))?;
-    let shared_root = |f: Option<FolderId>| b.share(f).map(|s| s.folder_id);
 
     let root = FolderId(Uuid::now_v7());
     let mut ops = vec![Op::FolderCreate(FolderCreate {
@@ -114,32 +126,35 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
             stack.push((f.id, id));
         }
     }
-    let copied: HashMap<TaskId, TaskId> = tasks.iter().map(|(t, new, _)| (t.id, *new)).collect();
-    let attachments = attachment_copies(b, tasks.iter().map(|(t, new, _)| (*t, *new)));
-    let mut deps = Vec::new();
-    for (t, new, folder) in &tasks {
-        // Still in the shared folder it was in, a task keeps who it is assigned to.
-        let same_place = shared_root(t.folder_id) == shared_root(to);
-        ops.push(task_copy(t, *new, Some(*folder), Some(t.sort_key.clone()), &attachments, same_place));
-        deps.extend(b.after(t).iter().filter_map(|after| Some(Op::DepAdd { before: *new, after: *copied.get(&after.id)? })));
+    let copies: Vec<(&Task, TaskId)> = tasks.iter().map(|&(t, id, _)| (t, id)).collect();
+    let attachments = attachment_copies(b, &copies);
+    for (t, id, folder) in tasks {
+        ops.push(task_copy(t, id, Some(folder), t.sort_key.clone(), &attachments, same_place(b, t.folder_id, to)));
     }
-    ops.extend(deps);
-    // Counted before copying any file: too many, there would be nothing to copy them for.
-    if ops.len() + attachments.len() > MAX_OPS {
-        return Err(ApiError::invalid(
-            tr!("文件夹内容过多，一次最多复制 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", MAX_OPS = MAX_OPS),
-            None,
-        ));
-    }
+    ops.extend(dependency_copies(b, &copies));
     add_attachment_copies(w, ops, attachments)
 }
 
+/// Whether folders `x` and `y` are in the same shared folder, or both in none: a task copied there keeps who it is assigned to.
+fn same_place(b: &Board, x: Option<FolderId>, y: Option<FolderId>) -> bool {
+    let shared_root = |f| b.share(f).map(|s| s.folder_id);
+    shared_root(x) == shared_root(y)
+}
+
+/// The dependencies between tasks each with the id of its copy, between the copies.
+fn dependency_copies(b: &Board, tasks: &[(&Task, TaskId)]) -> Vec<Op> {
+    let copied: HashMap<TaskId, TaskId> = tasks.iter().map(|&(t, id)| (t.id, id)).collect();
+    tasks
+        .iter()
+        .flat_map(|&(t, before)| {
+            b.after(t).into_iter().filter_map(|a| copied.get(&a.id)).map(move |&after| Op::DepAdd { before, after }).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The attachments of each task with the ids of their copies and of the task's copy.
-fn attachment_copies<'a>(
-    b: &Board<'a>,
-    tasks: impl IntoIterator<Item = (&'a Task, TaskId)>,
-) -> Vec<(&'a Attachment, AttachmentId, TaskId)> {
-    tasks.into_iter().flat_map(|(t, new)| b.attachments(t).iter().map(move |a| (*a, AttachmentId(Uuid::now_v7()), new))).collect()
+fn attachment_copies<'a>(b: &Board<'a>, tasks: &[(&'a Task, TaskId)]) -> Vec<(&'a Attachment, AttachmentId, TaskId)> {
+    tasks.iter().flat_map(|&(t, new)| b.attachments(t).iter().map(move |a| (*a, AttachmentId(Uuid::now_v7()), new))).collect()
 }
 
 /// Task `t` made again, open, as `id` in `folder`, its description referring to the copies of its
@@ -148,7 +163,7 @@ fn task_copy(
     t: &Task,
     id: TaskId,
     folder: Option<FolderId>,
-    sort_key: Option<SortKey>,
+    sort_key: SortKey,
     attachments: &[(&Attachment, AttachmentId, TaskId)],
     assignees: bool,
 ) -> Op {
@@ -168,7 +183,7 @@ fn task_copy(
         // One due after its prerequisites counts anew (docs/design/dates.md#前置完成后的截止).
         due: t.due.clone().filter(|_| t.due_after.is_none()),
         due_after: t.due_after.clone(),
-        sort_key,
+        sort_key: Some(sort_key),
         done: false,
         done_at: None,
         assignees: if assignees { t.assignees.clone() } else { Vec::new() },
@@ -179,6 +194,13 @@ fn task_copy(
 
 /// `ops` and then the attachments `copies`, their files copied first.
 fn add_attachment_copies(w: &WriteCx, mut ops: Vec<Op>, copies: Vec<(&Attachment, AttachmentId, TaskId)>) -> Result<Write, ApiError> {
+    // Counted before copying any file: too many, there would be nothing to copy them for.
+    if ops.len() + copies.len() > MAX_OPS {
+        return Err(ApiError::invalid(
+            tr!("内容过多，一次最多复制 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", MAX_OPS = MAX_OPS),
+            None,
+        ));
+    }
     for (a, id, task) in copies {
         // As `attach` does: rolled back with the rest when syncing through a drive, and left for the
         // daily sweep when the change fails after this.

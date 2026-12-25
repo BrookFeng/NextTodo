@@ -52,9 +52,10 @@ case "$1 $2" in
     echo "gh draft end" >> "$LOG" ;;
   "release edit") [[ " $* " != *" --draft=false "* ]] || echo "gh publish" >> "$LOG" ;;
 esac'
-# AtomGit lists what was put to each file's address; MISS names a file whose upload it loses.
-stub "$tmp/bin/curl" 'case "$*" in
-  *"-o /dev/null"*) exit 22 ;;
+# AtomGit turns away what comes without the token, as it often does, and lists what was put to each file's address; MISS
+# names a file whose upload it loses.
+stub "$tmp/bin/curl" '[[ "$*" != *api.atomgit.com* || "$*" == *"-H @"* ]] || exit 22
+case "$*" in
   *"-X POST"*) echo "atomgit release" >> "$LOG" ;;
   *upload_url*) url=${@: -1}; echo "{\"url\": \"https://upload/${url##*file_name=}\", \"headers\": {}}" ;;
   *"-X PUT"*)
@@ -63,7 +64,9 @@ stub "$tmp/bin/curl" 'case "$*" in
     for arg in "$@"; do [[ ${prev:-} != --upload-file ]] || file=$arg; prev=$arg; done
     [[ ${file##*/} != "${url##*/}" || ${file##*/} == "${MISS:-}" ]] || echo "${file##*/}" >> "$tmp/uploaded"
     echo "atomgit upload ${file##*/}" >> "$LOG" ;;
-  *per_page*) echo "[]" ;;
+  *per_page*)
+    [[ -z ${FAIL_LIST:-} ]] || exit 22
+    if [[ -n ${STALE:-} ]]; then echo "[{\"tag_name\": \"v1.1.5\"}]"; else echo "[]"; fi ;;
   *) echo "atomgit check" >> "$LOG"; jq -R . "$tmp/uploaded" | jq -s "{assets: map({name: .})}" ;;
 esac'
 export tmp
@@ -115,7 +118,7 @@ wait_for() {
   grep -qx "$1" "$LOG" || say "等不到“$1”"
 }
 say() {
-  echo "$name：$1" >&2
+  echo "${name}：$1" >&2
   failed=1
 }
 at() { awk -v event="$1" '$0 == event { print NR; exit }' "$LOG"; }
@@ -153,6 +156,7 @@ ends "tag fetched" 0
 
 run stale STALE=1
 before "gh delete" "gh draft start"
+never "atomgit release"
 ends "gh publish" 0
 
 HOLD=gh run image_fails FAIL_IMAGES=1
@@ -162,6 +166,10 @@ never "atomgit push"
 
 HOLD=gh run atomgit_fails FAIL_ATOMGIT=1
 refused
+
+run atomgit_unknown FAIL_LIST=1
+refused
+never "atomgit release"
 
 run atomgit_misses MISS=NextTodo-ios.ipa
 refused

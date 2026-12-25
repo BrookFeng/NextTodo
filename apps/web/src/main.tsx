@@ -6,11 +6,12 @@ import { Router } from "wouter";
 import { App, resumeAtStart } from "./App";
 import { followAccent, iconChanges } from "./app-icon";
 import { loadAiMode } from "./ai";
-import { app, beside, desktopOs, loadServer, native, phoneApp } from "./api/http";
+import { app, beside, desktopOs, harmonyComputer, loadServer, native, phoneApp } from "./api/http";
 import { badgesHere } from "./remind-settings";
 import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
 import { widgetsHere } from "./mobile";
+import { drawTitleBar } from "./harmony-window";
 import * as links from "./mobile/links";
 import { paintWith } from "./mobile/widgets";
 import * as desktop from "./desktop";
@@ -70,6 +71,7 @@ watchPinches();
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
 if (desktop.windows10) document.documentElement.classList.add("windows10");
+if (app === "harmony" && harmonyComputer) drawTitleBar();
 // Before any plugin's frame, which keeps the touch-action it finds as it is made (styles/base.css).
 if (app === "android") document.documentElement.classList.add("android");
 // The reminder card is drawn at its own size, which the app sizes its window by.

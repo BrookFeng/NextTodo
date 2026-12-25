@@ -50,6 +50,9 @@ export interface ReminderSettings {
   calendar?: boolean;
   /** On Android, whether the launcher takes a number on the icon. */
   badge?: boolean;
+  /** On Android, the last reminder the system held back, due at `at` and shown at `shown` (docs/android/reminders.md#来晚了);
+   * none from an older app. */
+  held?: { at: number; shown: number };
 }
 
 /** The tile of an app icon: deep, as the app's own, or white (docs/ui.md#换图标). */
@@ -116,6 +119,9 @@ export interface NextTodoPlugin {
   openExactAlarmSettings(): Promise<void>;
   /** Shows the system bars as over a page of `color`, `#rrggbb` (docs/android.md#结构). */
   setSystemBars(o: { color: string; dark: boolean }): Promise<void>;
+  /** The HarmonyOS app on a computer alone: its window goes along with the pointer pressed now, or is maximized and back. */
+  moveWindow(): Promise<void>;
+  zoomWindow(): Promise<void>;
   setLaunchLook(o: { theme: Theme; accent: "emerald" | Preset; scheme: Scheme }): Promise<void>;
   /** The system settings choosing the sound and vibration of reminders (docs/android/reminders.md#通知). */
   openReminderSound(): Promise<void>;
@@ -241,6 +247,8 @@ export interface NextTodoPlugin {
    * `occurrence` of a repeating one, to be due on `date` (docs/android/reminders.md#弹窗提醒). Those asked for
    * before the page listened come once it does. */
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
+  /** On Android, a reminder has just come that the system held back (`ReminderSettings.held`). */
+  addListener(event: "reminderHeld", f: () => void): Promise<PluginListenerHandle>;
   /** On Android, what plugins' cards in widgets want of the page, one after another. */
   addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
   /** Call `id` is done with: the widgets have the cards as it left them. */

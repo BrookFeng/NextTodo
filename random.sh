@@ -86,28 +86,28 @@ round() {
       cargo test -q --locked -p nexttodo-core --test board random && cargo test -q --locked -p nexttodo-server --test it apply::random
   } > "$dir/rust.log" 2>&1; then
     failure "$dir/rust.log"
-    echo "种子 $seed：Rust 的测试没通过，用例和日志在 $dir" >&2
+    echo "种子 ${seed}：Rust 的测试没通过，用例和日志在 $dir" >&2
     return 1
   fi
   if ! (cd apps/web && pnpm exec vitest run src/domain/board.test.ts src/domain/apply-fixtures.test.ts -t random) > "$dir/web.log" 2>&1; then
     failure "$dir/web.log"
-    echo "种子 $seed：网页端的测试没通过，用例和日志在 $dir" >&2
+    echo "种子 ${seed}：网页端的测试没通过，用例和日志在 $dir" >&2
     return 1
   fi
   if ! compare "$dir" >&2; then
-    echo "种子 $seed：用例在 $dir" >&2
+    echo "种子 ${seed}：用例在 $dir" >&2
     return 1
   fi
   (cd apps/web && SYNC_SERVER=$dir/nexttodo-server SYNC_RUNS=100 pnpm exec vitest run src/sync/random.test.ts) > "$dir/sync.log" 2>&1 &
   local sync=$! failed=0
   if ! (cd apps/web && UI_SERVER=$ui/nexttodo-server UI_WEB=$ui/web pnpm exec vitest run src/views/random.test.ts) > "$dir/ui.log" 2>&1; then
     failure "$dir/ui.log"
-    echo "种子 $seed：界面的测试没通过，日志和截图在 $dir" >&2
+    echo "种子 ${seed}：界面的测试没通过，日志和截图在 $dir" >&2
     failed=1
   fi
   if ! wait "$sync"; then
     failure "$dir/sync.log"
-    echo "种子 $seed：同步的测试没通过，日志在 $dir" >&2
+    echo "种子 ${seed}：同步的测试没通过，日志在 $dir" >&2
     failed=1
   fi
   ((!failed)) || return 1

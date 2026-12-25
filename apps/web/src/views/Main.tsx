@@ -18,7 +18,7 @@ import { keptByUndo } from "../domain/apply/undo";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { AI_ACTOR } from "../domain/jobs";
-import { inPanel, openMain } from "../desktop";
+import { inPanel } from "../desktop";
 import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
 import { SessionContext, useSession, useUndo, useView } from "../session";
@@ -29,26 +29,27 @@ import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
 import { keepTap, noticeTap } from "../plugins/here";
 import { useDev } from "../plugins/dev";
+import { useKept } from "../kept";
 import { supports } from "../plugins/on-device";
 import { KeptPluginTheme } from "../plugins/theme";
 import { SwipedMenus } from "../plugins/host";
 import { told, untold } from "../plugins/waiting";
 import { olderThanApp, useServerVersions } from "../server-update";
-import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
+import { AUTO_UPDATE, EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
 import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
 import { Desktop } from "./Desktop";
 import { UPDATE_ACTOR, actorName } from "./detail-text";
 import { installedName } from "./plugin-switches";
-import { MarksProvider } from "./marks";
+import { MarksProvider, useMarking } from "./marks";
 import { Unlocked } from "./unlocked";
 import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
-import { ADD_PLUGIN_LINK, addPluginUrl, addedUrl, opensHere, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -145,6 +146,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     if (by) snack(tr("已在 {{device}} 上解锁", { device: by }));
   }, [snack]);
   const undo = useUndo();
+  const marking = useMarking();
   // As the page is when a snackbar's 查看 is clicked, which may be another than when it showed.
   const { select: selectNow } = useSelection();
   const select = useRef(selectNow);
@@ -153,8 +155,6 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   });
   const [location, navigate] = useLocation();
   const updateNextTodo = useUpdateNextTodo();
-  // The tasks added, which a small widget has the main window list, as it does details.
-  const showAdded = (url: string) => (opensHere() ? navigate(url) : void openMain(url));
   // What the address opens, on the page it is on: there till the main window goes home from `/`.
   const [params] = useSearchParams();
   const search = params.toString();
@@ -220,9 +220,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the page listing them.
             const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
-            const view = () => (added.length === 1 ? select.current(added[0]) : showAdded(addedUrl(board.me, e.id, added)));
-            const more = added.length ? { label: tr("查看"), onClick: view } : undefined;
-            return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, more });
+            return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, more: marking.viewingAdded(e.id, added) });
           }
           const notice = concerning(e, board);
           if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select.current(notice.open) : navigate("/")), news: true });
@@ -256,9 +254,10 @@ function LocalRunner() {
   return null;
 }
 
-/** Looks for updates when the app opens, comes back to the front, and while it runs, and tells the
- * user once about one waiting. */
+/** Looks for updates when the app opens, comes back to the front, and while it runs, unless turned off, and
+ * tells the user once about one waiting. */
 function Updates() {
+  const [auto] = useKept(AUTO_UPDATE);
   const { snack } = useFeedback();
   const [, navigate] = useLocation();
   const pending = usePending();
@@ -266,6 +265,7 @@ function Updates() {
   const { local } = useSession().user;
   const server = useServerVersions()?.server ?? null;
   useEffect(() => {
+    if (auto === "off") return;
     const shown = () => document.visibilityState === "visible" && void check({ local, server });
     void check({ local, server });
     document.addEventListener("visibilitychange", shown);
@@ -275,7 +275,7 @@ function Updates() {
       document.removeEventListener("visibilitychange", shown);
       clearInterval(timer);
     };
-  }, [local, server]);
+  }, [auto, local, server]);
   useEffect(() => {
     if (pending?.kind === "apk") {
       const downloading = () => snack({ text: tr("正在下载 {{version}}…", { version: pending.version }), action: tr("查看"), onAction: () => navigate(settingsUrl("about")), news: true });

@@ -72,11 +72,14 @@ if ! wait "$images"; then
 fi
 step "镜像推完，传 AtomGit"
 
-# The token by a file descriptor, not in the arguments others see.
+# Always with the token, by a file descriptor, not in the arguments others see: requests without one share a limit with
+# everyone else's, which is often used up.
 atomgit() { curl -fsS --retry 3 -H @<(printf 'Authorization: Bearer %s\n' "$token") "$@"; }
 # The releases' tags too, should a run before have deleted one below and not put it back.
 git push --quiet "$ATOMGIT.git" "$commit:refs/heads/main" "$commit:refs/tags/v$version" 'refs/tags/v*:refs/tags/v*'
-if ! curl -fs -o /dev/null "$ATOMGIT_API/releases/v$version"; then
+# Unless a run before made it. Not known, it stops here.
+releases=$(atomgit "$ATOMGIT_API/releases?per_page=100")
+if ! jq -e --arg tag "v$version" 'any(.[]; .tag_name == $tag)' <<<"$releases" > /dev/null; then
   atomgit -X POST -H 'Content-Type: application/json' "$ATOMGIT_API/releases" \
     -d "$(jq -n --arg tag "v$version" --arg name "NextTodo $version" --arg body "$body" '{tag_name: $tag, name: $name, body: $body}')" >/dev/null
 fi
@@ -85,14 +88,14 @@ for file in target/release-assets/*; do
   upload=$(atomgit "$ATOMGIT_API/releases/v$version/upload_url?file_name=${file##*/}")
   curl -fsS --retry 3 -X PUT -H @<(jq -r '.headers | to_entries[] | "\(.key): \(.value)"' <<<"$upload") --upload-file "$file" "$(jq -r .url <<<"$upload")" >/dev/null
 done
-missing=$(comm -23 <(ls target/release-assets | sort) <(curl -fsS "$ATOMGIT_API/releases/v$version" | jq -r '.assets[].name' | sort))
+missing=$(comm -23 <(ls target/release-assets | sort) <(atomgit "$ATOMGIT_API/releases/v$version" | jq -r '.assets[].name' | sort))
 if [[ -n $missing ]]; then
   echo "AtomGit 上缺少这些文件，没有发布到 GitHub，重跑一次：$missing" >&2
   exit 1
 fi
 # The files of the latest three only. AtomGit deletes a release only with its tag, which goes back
 # without it.
-curl -fsS "$ATOMGIT_API/releases?per_page=100" | jq -r 'sort_by(.created_at) | reverse | .[3:][] | "\(.tag_name) \(.target_commitish)"' |
+atomgit "$ATOMGIT_API/releases?per_page=100" | jq -r 'sort_by(.created_at) | reverse | .[3:][] | "\(.tag_name) \(.target_commitish)"' |
   while read -r tag at; do
     atomgit -X DELETE "$ATOMGIT_API/tags/$tag" >/dev/null
     git push --quiet "$ATOMGIT.git" "$at:refs/tags/$tag"

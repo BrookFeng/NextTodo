@@ -19,6 +19,7 @@ import { Box, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
+import { besideGlyph } from "./folder-look";
 import { folderPageAt, folderUrl } from "./nav";
 import { sentences, tr } from "../i18n";
 
@@ -81,12 +82,12 @@ export function sharer(board: Board, f: FolderId): string | null {
   return share && share.folder_id === f && share.owner !== board.me ? share.owner : null;
 }
 
-/** A folder's name, and who shares it when that is someone else: `装修 · Alice`. */
-export function FolderName({ board, id }: { board: Board; id: FolderId | null }) {
+/** A folder's name beside its icon, or with none, `alone`; and who shares it when that is someone else: `装修 · Alice`. */
+export function FolderName({ board, id, alone = false }: { board: Board; id: FolderId | null; alone?: boolean }) {
   const by = id && sharer(board, id);
   return (
     <>
-      {board.folderName(id)}
+      {alone ? board.folderName(id) : besideGlyph(board, id)}
       {by && <span className="shared-by"> · {board.name(by)}</span>}
     </>
   );

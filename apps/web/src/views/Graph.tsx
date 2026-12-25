@@ -1,5 +1,5 @@
-// The graph view of a folder: tasks laid out by ELK, dependencies as curves. React Flow pans and
-// zooms; picking a task highlights the chain through it; 连线 links two tasks; tapping a dependency
+// The graph view of a folder: tasks laid out by ELK, each chain on a band of its own, dependencies as curves. React Flow
+// pans and zooms; picking a task highlights the chain through it; 连线 links two tasks; tapping a dependency
 // offers to delete it. The folder's quick add bar adds to it there too. None of that changing where the
 // folder is shared with the user only to view.
 
@@ -18,7 +18,7 @@ import {
   type ReactFlowInstance,
   ReactFlowProvider,
   useReactFlow,
-  type XYPosition,
+  ViewportPortal,
 } from "@xyflow/react";
 import "./graph.css";
 import { Check as CheckIcon, Link } from "lucide-react";
@@ -28,7 +28,8 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates";
-import { type Edge, lineage, scene, widest } from "../domain/graph";
+import { type Edge, lineage, scene } from "../domain/graph";
+import { leadEmoji } from "../domain/text";
 import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
@@ -38,7 +39,7 @@ import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
 import { useBatch } from "./batch";
-import { type Layout, type Size, edgeKey, layout } from "./graph-layout";
+import { type Layout, type Place, type Size, edgeKey, layout } from "./graph-layout";
 import { QuickAdd } from "./quick-add";
 import { useMarking, useMarks } from "./marks";
 import { useSelection, useShowing } from "./nav";
@@ -85,7 +86,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const flow = useReactFlow();
   const viewing = !board.editable(folder);
   const wrap = useRef<HTMLDivElement>(null);
-  const placed = useRef(false);
+  /** What the view was placed for: with more of the folder shown, or less, all of it is elsewhere, and placed anew. */
+  const placed = useRef<string>(null);
   const [doneKept, keepDone] = useKeptOn(SHOW_DONE);
   const [done, setDone] = useState(doneKept);
   // A completed task to show is shown with the others, this time only.
@@ -108,26 +110,36 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   }, [linking]);
 
   const s = useMemo(() => scene(board, folder, { done, sub }), [board, folder, done, sub]);
-  const ids = s.tasks.map((t) => t.id).sort();
+  // In the list's order, those done last, as it was when this much of the folder was first shown, and what came since
+  // after that: ticking tasks off shuffles nothing.
+  const shows = `${done} ${sub}`;
+  const listed = [...s.tasks.filter((t) => t.done_at === null), ...s.tasks.filter((t) => t.done_at !== null)].map((t) => t.id);
+  const [order, setOrder] = useState({ shows, ids: listed });
+  const place = new Map(order.ids.map((id, i) => [id, i]));
+  const since = listed.filter((id) => !place.has(id));
+  if (order.shows !== shows) setOrder({ shows, ids: listed });
+  else if (since.length) setOrder({ shows, ids: [...order.ids, ...since] });
+  const ids = [...listed].sort((a, b) => place.get(a)! - place.get(b)!);
   const sorted = [...s.edges].sort((a, b) => (edgeKey(a) < edgeKey(b) ? -1 : 1));
-  const n = widest(ids, sorted);
-  const node: Size = { width: across ? 184 : Math.floor(Math.max(104, Math.min(146, (innerWidth - 48 - (n - 1) * 12) / n))), height: NODE_HEIGHT * textScale() };
 
-  // Lay out again only when the shape changes, not when a title, a status or the list order does.
-  const shape = JSON.stringify([ids, sorted, node]);
+  // Lay out again only when the shape changes or the window's width, not when a title, a status or the list order does.
+  const shape = JSON.stringify([ids, sorted, innerWidth]);
+  /** How wide the graph was when first laid out at a window's width: details opened beside it later move no tasks. */
+  const room = useRef({ window: 0, width: 0 });
   const lines = useGraphLines();
   const [laid, setLaid] = useState<Layout | null>(null);
   useEffect(() => {
     let current = true;
-    const [ids, edges, node] = JSON.parse(shape) as [TaskId[], Edge[], Size];
-    void layout(ids, edges, node, across, lines).then((l) => {
+    const [ids, edges, window] = JSON.parse(shape) as [TaskId[], Edge[], number];
+    if (room.current.window !== window) room.current = { window, width: wrap.current!.clientWidth };
+    void layout(ids, edges, NODE_HEIGHT * textScale(), across, lines, room.current.width).then((l) => {
       if (!current) return;
-      if (!placed.current && ids.length) {
-        // Start at full size, or a little smaller if then it all fits; centred if it fits, from the
-        // first tasks if not.
-        placed.current = true;
+      if (placed.current !== shows && ids.length) {
+        // Start at full size, or a little smaller for the widest chain to fit, which go on down the page; centred if it
+        // fits, from the first tasks if not.
+        placed.current = shows;
         const { clientWidth: w, clientHeight: h } = wrap.current!;
-        const zoom = Math.max(MIN_START_ZOOM, Math.min(1, w / l.width, h / l.height));
+        const zoom = Math.max(MIN_START_ZOOM, Math.min(1, w / l.width));
         void flow.setViewport({ x: Math.max(0, (w - l.width * zoom) / 2), y: Math.max(0, (h - l.height * zoom) / 2), zoom });
       }
       setLaid(l);
@@ -135,7 +147,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
     return () => {
       current = false;
     };
-  }, [shape, across, lines, flow]);
+  }, [shape, shows, across, lines, flow]);
 
   // A task just added with the bar, and one to show: once a layout has it, it flashes and is brought
   // into view. Gone from the graph before then, turned down say, it is let go.
@@ -150,7 +162,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       const at = laid?.at.get(id);
       if (!at) return false;
       marking.flash([id]);
-      panTo(flow, wrap.current!, bottom.current, laid!.node, at);
+      panTo(flow, wrap.current!, bottom.current, at);
       return true;
     };
     if (added.current && bring(added.current)) added.current = null;
@@ -237,7 +249,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       .join(" ");
     const folder = outside ? board.folderName(t.folder_id) : undefined;
     const look = blockTint(className, outside ? null : color(t));
-    nodes.push({ id: t.id, type: "task", position: at, ...laid!.node, handles, data: { task: t, ...look, folder, meta, people, onClick: () => tap(t) } });
+    nodes.push({ id: t.id, type: "task", position: at, width: at.width, height: at.height, handles, data: { task: t, ...look, folder, meta, people, onClick: () => tap(t) } });
   }
   const edges: DepEdge[] = s.edges.flatMap((e) => {
     const d = laid?.paths.get(edgeKey(e));
@@ -290,7 +302,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
           // React Flow pans to a node the keys focus only where the node itself takes the focus, not a button in it.
           onFocus={(e) => {
             const at = laid?.at.get(e.target.closest(".react-flow__node")?.getAttribute("data-id") ?? "");
-            if (at && ringed(e.target)) panTo(flow, wrap.current!, bottom.current, laid!.node, at);
+            if (at && ringed(e.target)) panTo(flow, wrap.current!, bottom.current, at);
           }}
         >
           {connect && (
@@ -338,6 +350,11 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
             proOptions={{ hideAttribution: true }}
           >
             <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
+            <ViewportPortal>
+              {laid?.bands.map(({ x, y, width, height }) => (
+                <div key={`${x} ${y}`} className="graph-band" style={{ transform: `translate(${x}px, ${y}px)`, width, height }} />
+              ))}
+            </ViewportPortal>
           </ReactFlow>
           )}
         </div>
@@ -357,17 +374,17 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
 }
 
 /** Out of the view of `flow` in `view`, or under what floats over its bottom on phones (`floats`: the bar and 连线,
- * and the snackbar, which in a short view, the keyboard up, is over the middle), the task of `node`'s size at `at` is
- * brought to the middle; at the same zoom all the way, not out and back in as a long move would. */
-function panTo(flow: ReactFlowInstance, view: HTMLElement, floats: HTMLElement | null, node: Size, at: XYPosition) {
+ * and the snackbar, which in a short view, the keyboard up, is over the middle), the task at `at` is brought to the
+ * middle; at the same zoom all the way, not out and back in as a long move would. */
+function panTo(flow: ReactFlowInstance, view: HTMLElement, floats: HTMLElement | null, at: Place & Size) {
   const { x, y, zoom } = flow.getViewport();
   const box = view.getBoundingClientRect();
   const over = floats && [floats, document.querySelector(".snackbar")].flatMap((e) => (e ? [e.getBoundingClientRect().top] : []));
   const covered = over ? Math.max(0, box.bottom - Math.min(...over)) * (view.clientHeight / box.height) : 0;
   const [w, h] = [view.clientWidth, view.clientHeight - covered];
   const [left, top] = [at.x * zoom + x, at.y * zoom + y];
-  if (left < 0 || top < 0 || left + node.width * zoom > w || top + node.height * zoom > h)
-    void flow.setViewport({ x: w / 2 - (at.x + node.width / 2) * zoom, y: h / 2 - (at.y + node.height / 2) * zoom, zoom }, { duration: 300, interpolate: "linear" });
+  if (left < 0 || top < 0 || left + at.width * zoom > w || top + at.height * zoom > h)
+    void flow.setViewport({ x: w / 2 - (at.x + at.width / 2) * zoom, y: h / 2 - (at.y + at.height / 2) * zoom, zoom }, { duration: 300, interpolate: "linear" });
 }
 
 function TaskNodeView({ data, width, height }: NodeProps<TaskNode>) {
@@ -377,7 +394,7 @@ function TaskNodeView({ data, width, height }: NodeProps<TaskNode>) {
       <button className={data.className} style={{ ...data.style, width, height }} onClick={data.onClick}>
         {data.folder && (
           <span className="n-folder">
-            <Icon of={FolderIcon} size={12} />
+            {!leadEmoji(data.folder) && <Icon of={FolderIcon} size={12} />}
             {data.folder}
           </span>
         )}

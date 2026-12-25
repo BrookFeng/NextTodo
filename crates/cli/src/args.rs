@@ -114,7 +114,7 @@ pub enum Command {
     Tags,
     #[command(about = tr!("新建标签（仅指定名称），为标签改名（改为已有的即合并）、设置颜色、月历标记和倒数日，或删除标签"))]
     Tag(TagArgs),
-    #[command(about = tr!("复制一个事项（编号，含附件，不含依赖），或文件夹（路径，连同其中的事项、附件和依赖），事项均为待办"))]
+    #[command(about = tr!("复制事项（编号，含附件和它们之间的依赖），或文件夹（路径，连同其中的事项、附件和依赖），副本中的事项均为待办"))]
     Cp(CpArgs),
     #[command(about = tr!("删除事项（编号）或文件夹（路径，连同其中的全部内容）"))]
     Rm(RmArgs),
@@ -271,6 +271,9 @@ pub struct RecapArgs {
     pub from: Option<String>,
     #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天"))]
     pub to: Option<String>,
+    #[arg(long, help = tr!("同时列出每项的描述"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub descriptions: bool,
     #[command(flatten)]
     #[serde(flatten)]
     pub filter: FilterArgs,
@@ -313,6 +316,8 @@ pub struct LogArgs {
     #[arg(long, help = tr!("仅列出删除了事项、文件夹或附件的批次"))]
     #[serde(skip_serializing_if = "unset")]
     pub deleted: bool,
+    #[arg(short, long, value_name = tr!("关键词"), help = tr!("仅列出改动的事项、文件夹或附件符合关键词的批次，写法同 search"))]
+    pub query: Option<String>,
     #[arg(long, value_name = "ID", help = tr!("仅列出该插件做的改动"))]
     pub plugin: Option<String>,
 }
@@ -361,8 +366,8 @@ pub struct PrefsArgs {
     pub countdown_all: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]
     pub keep_done: Option<u8>,
-    #[arg(long, value_name = "true|false", help = tr!("有先后关系的一串事项全部结束前，文件夹和“接下来”中已完成的保留在原处"))]
-    pub keep_chains: Option<bool>,
+    #[arg(long, value_parser = ["none", "folders", "all"], help = tr!("有先后关系的一串事项全部结束前，已完成的在哪里保留在原处：不保留 none、文件夹中 folders（默认）、文件夹和“接下来”中 all"))]
+    pub keep_chains: Option<String>,
     #[arg(long, value_name = tr!("路径"), conflicts_with = "no_add_to", help = tr!("快速添加固定放入的文件夹，/ 表示根目录"))]
     pub add_to: Option<String>,
     #[arg(long, help = tr!("快速添加改回用上次选的文件夹"))]
@@ -722,10 +727,8 @@ pub struct StyleArgs {
 
 #[derive(Args)]
 pub struct CpArgs {
-    #[arg(value_name = tr!("事项或文件夹"))]
-    pub item: String,
-    #[arg(value_name = tr!("目标文件夹"), help = tr!("副本放入的文件夹，排在最后；默认事项放在原文件夹，文件夹与原文件夹同级"))]
-    pub to: Option<String>,
+    #[arg(required = true, help = tr!("要复制的几个事项，或一个文件夹；最后可以再写副本放入的文件夹，排在其中最后，默认事项放在原文件夹，文件夹与原文件夹同级"))]
+    pub items: Vec<String>,
     #[arg(long, help = tr!("文件夹副本的名字，默认用原名，同一层已有时叫“原名 副本”"))]
     pub name: Option<String>,
 }

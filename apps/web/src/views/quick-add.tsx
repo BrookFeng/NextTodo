@@ -39,13 +39,14 @@ import { useBack } from "../ui/back";
 import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
 import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
-import { Clock, Folder as FolderIcon, Icon, Paperclip, Plus } from "../ui/icons";
+import { Clock, Icon, Paperclip, Plus } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
-import { type AddsOn, addedTo, pickAddTo, useAddTo } from "./add-to";
+import { type AddsOn, addedTo, fixedAddTo, pickAddIn, pickAddTo, useAddIn, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
+import { FolderGlyph, besideGlyph } from "./folder-look";
 import { drawDownTo } from "./lists";
 import { useMarking } from "./marks";
 import { assignable } from "./share";
@@ -191,8 +192,8 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
 
 /** Adds tasks by typing, or, switched to AI organizing with ✦, has AI organize what is written into
  * tasks; that text can be expanded to write at length. Files pasted or dropped in go with what is
- * added. In a folder (`null` for the root) it adds there, or once to a folder in it picked beside it; elsewhere to any
- * folder picked, as `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there:
+ * added. In a folder (`null` for the root) it adds there, or to a folder in it picked beside it; elsewhere to any
+ * folder picked, both as `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there:
  * “接下来”'s, or that of the page `of` a filter. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved; and so it does folded into a +
@@ -350,7 +351,7 @@ export function QuickAdd({
   const [dating, setDating] = useState<DatesTab | null>(null);
   const [full, setFull] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
-  const { flash } = useMarking();
+  const { flash, viewingAdded } = useMarking();
   const [enterSends] = useEnterSends();
   const online = useConnection() === "online";
   const vision = useAiVision(user.id, online && ai && staged.some((f) => isPicture(f.type)));
@@ -379,7 +380,16 @@ export function QuickAdd({
   const target = useAddTo(board, page, narrowsFolders(filter) ? board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) : undefined);
   // In a folder, itself and those in it to add to; in the quick add card, opened from a widget showing one, any.
   const inside = folder === undefined ? [] : board.folderTree().filter((f) => (inCard || board.inSubtree(f, folder)) && board.editable(f));
-  const into = folder === undefined ? (target ?? null) : set.into !== undefined && inside.includes(set.into) ? set.into : folder;
+  const last = useAddIn(board, folder);
+  const within = set.into !== undefined ? set.into : last;
+  const into = folder === undefined ? (target ?? null) : within !== undefined && inside.includes(within) ? within : folder;
+  const pickInto = (f: FolderId | null) => {
+    if (folder === undefined) return pickAddTo(user.id, page, f);
+    // Once only while a folder is fixed, and for one not in this one, from the quick add card.
+    const kept = fixedAddTo(board) === undefined && board.inSubtree(f, folder);
+    if (kept) pickAddIn(user.id, folder, f);
+    keepSet({ ...set, into: kept || f === folder ? undefined : f });
+  };
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const away = on && daysAway(on, new Date());
@@ -521,7 +531,8 @@ export function QuickAdd({
   useEffect(() => {
     // Hidden in the calendar's year, it waits for the view a link asks for.
     if (!asked || hide || linking) return;
-    focus();
+    // To go on with a draft.
+    focusAtEnd(area.current!);
     if (app === "android") void NextTodo.showKeyboard();
     if (sharing) void take();
     navigate(location, { replace: true });
@@ -691,6 +702,10 @@ export function QuickAdd({
     if (folder === undefined) addedTo(board, page, into);
     snack({
       text: links.length ? tr("已添加 {{count}} 项并串联", { count: tasks.length }) : tr("已添加 {{count}} 项", { count: tasks.length }),
+      more: viewingAdded(
+        sent.id,
+        tasks.map((t) => t.id),
+      ),
       action: tr("撤销"),
       onAction: () => undo(sent.id),
     });
@@ -762,6 +777,7 @@ export function QuickAdd({
         : to === here
           ? tr("已添加“{{value}}”", { value: words.title })
           : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
+      more: viewingAdded(sent.id, [id]),
       action: tr("撤销"),
       onAction: () => undo(sent.id),
     });
@@ -784,8 +800,8 @@ export function QuickAdd({
   const picks = folder === undefined || inside.length > 1;
   const pick = picks && (
     <button type="button" className="qa-btn folder" onClick={() => setPicking(true)}>
-      <Icon of={FolderIcon} size={16} />
-      <span>{board.folderName(into)}</span>
+      <FolderGlyph board={board} id={into} size={16} />
+      <span>{besideGlyph(board, into)}</span>
     </button>
   );
   const send = (
@@ -968,7 +984,7 @@ export function QuickAdd({
           mode="add"
           top={inCard ? undefined : (folder ?? undefined)}
           current={into}
-          onPick={(f) => (folder === undefined ? pickAddTo(user.id, page, f) : keepSet({ ...set, into: f === folder ? undefined : f }))}
+          onPick={pickInto}
           onClose={() => setPicking(false)}
         />
       )}

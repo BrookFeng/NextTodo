@@ -312,6 +312,8 @@ When someone forgets their password (the admin included), see [Manage accounts](
 
 ## 4. Invite others {#invite}
 
+NextTodo has no public sign-up: no one can register without an invite code, on a server on the public internet too. To keep others out, just create no codes.
+
 Each person has an account, with data of their own; to work on things together, [share folders](./share). The admin clicks "Create invite code" in the "Invites" group of "Settings → Server", and the invite link is copied: send it to them. They open the link, or choose "Invite code" on the sign-in page and enter the code, to register. Each invite code registers one account only.
 
 ## 5. Manage accounts {#accounts}
@@ -324,6 +326,8 @@ The admin sees every account in the "Users" group of "Settings → Server". Clic
 - **Delete account**: the account's tasks, folders and attachments are deleted, along with the folders it shared with others; this can't be undone. Tasks it added in folders others shared with it stay.
 
 Your own password is changed in "Settings → Account".
+
+After five wrong passwords in a row the next try has to wait a minute, longer after each one more, up to 15 minutes. A password just reset works at once.
 
 You can also use commands in the `nexttodo` folder, with the person's username in place of `bob`:
 

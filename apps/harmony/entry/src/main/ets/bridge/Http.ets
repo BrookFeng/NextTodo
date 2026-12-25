@@ -1,3 +1,4 @@
+import { buffer } from '@kit.ArkTS';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { http } from '@kit.NetworkKit';
 import { Args, Plugin } from './Plugin';
@@ -27,9 +28,12 @@ export const httpPlugin: Plugin = {
         extraData: args['data'] as string | undefined,
         connectTimeout: args['connectTimeout'] as number,
         readTimeout: args['readTimeout'] as number,
-        expectDataType: http.HttpDataType.STRING,
+        // The network kit ends a string at its first NUL, which git's answers have (apps/web/src/releases.ts).
+        expectDataType: http.HttpDataType.ARRAY_BUFFER,
       });
-      return new Answered(answer.responseCode, answer.header, answer.result as string);
+      // None when it is empty.
+      const body = answer.result as ArrayBuffer | undefined;
+      return new Answered(answer.responseCode, answer.header, body ? buffer.from(body).toString() : '');
     } finally {
       request.destroy();
     }

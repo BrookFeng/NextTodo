@@ -198,7 +198,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         holiday_region: a.holiday_region,
         countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),
-        keep_chains: a.keep_chains.map(Some),
+        keep_chains: a.keep_chains.map(Into::into),
         add_to,
         new_tasks: a.new_tasks.map(Some),
         hidden_from_next,

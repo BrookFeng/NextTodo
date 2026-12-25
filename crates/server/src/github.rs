@@ -1,8 +1,9 @@
 //! GitHub, as plugins are installed from it and shown (docs/design/plugins/install.md): read through its
 //! API without an account, which allows 60 calls an hour, so what does not change often is kept a while, and what is
 //! only counted waits for what the hour has to spare. Packages
-//! are downloaded from the website, which is not a call of the API; when the API turns the server away for the
-//! hour, files come from where GitHub serves them as they are, and the latest release's tag from the website.
+//! are downloaded from the website, which is not a call of the API, or else from the mirror; when the API turns the
+//! server away for the hour, files come from where GitHub serves them as they are, and the latest release's tag
+//! from the website.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -13,12 +14,15 @@ use nexttodo_core::model::{MAX_FILE_SIZE, PluginId};
 use nexttodo_core::tr;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
 
 use crate::error::ApiError;
 use crate::plugins::Counted;
 
 /// The repository of the community list and the plugins turned off for good.
 pub const LIST: &str = "JunieXD/nexttodo-plugins";
+/// Where the mirror of the plugins' packages has the releases' files (docs/design/plugins/install.md#镜像).
+const MIRROR: &str = "https://atomgit.com/JunieXD/nexttodo-plugins/releases/download";
 
 const A_DAY: Duration = Duration::from_secs(24 * 3600);
 /// How long the list is kept: a plugin merged into it shows within this.
@@ -36,6 +40,8 @@ pub struct GitHub {
     raw: String,
     /// `https://github.com`.
     web: String,
+    /// `MIRROR`.
+    mirror: String,
     agent: ureq::Agent,
     /// What it answered, by what was asked.
     kept: Mutex<HashMap<String, Answer>>,
@@ -65,8 +71,15 @@ pub struct Release {
     pub published_at: Option<i64>,
     /// What changed, in Markdown; empty when it says nothing, or is not known.
     pub notes: String,
-    /// Where its `plugin.zip` is downloaded: none when the API lists none.
-    pub package: Option<String>,
+    /// Its `plugin.zip`: none when the API lists none.
+    pub package: Option<Package>,
+}
+
+pub struct Package {
+    /// Where it is downloaded from GitHub.
+    pub url: String,
+    /// `sha256:<hex>`, as the API tells it: none from the website, or for one uploaded before GitHub kept it.
+    pub digest: Option<String>,
 }
 
 /// A release as the API tells it.
@@ -85,6 +98,7 @@ struct Asset {
     browser_download_url: String,
     #[serde(default)]
     download_count: u64,
+    digest: Option<String>,
 }
 
 /// A release among a repository's, as the API lists them.
@@ -137,7 +151,7 @@ impl From<Refused> for ApiError {
 
 impl Default for GitHub {
     fn default() -> Self {
-        GitHub::at("https://api.github.com", "https://raw.githubusercontent.com", "https://github.com")
+        GitHub::at("https://api.github.com", "https://raw.githubusercontent.com", "https://github.com", MIRROR)
     }
 }
 
@@ -150,10 +164,10 @@ impl GitHub {
     /// What stands in for GitHub at `base`, answering for its API, its files and its website, which ask for
     /// paths of their own.
     pub fn stand_in(base: &str) -> Self {
-        GitHub::at(base, base, base)
+        GitHub::at(base, base, base, &format!("{base}/mirror"))
     }
 
-    fn at(api: &str, raw: &str, web: &str) -> Self {
+    fn at(api: &str, raw: &str, web: &str, mirror: &str) -> Self {
         let agent = ureq::Agent::config_builder()
             .tls_config(crate::tls::ureq())
             .middleware(crate::proxy::by_system)
@@ -166,6 +180,7 @@ impl GitHub {
             api: api.into(),
             raw: raw.into(),
             web: web.into(),
+            mirror: mirror.into(),
             agent,
             kept: Mutex::default(),
             left: Mutex::default(),
@@ -180,7 +195,8 @@ impl GitHub {
             Err(Refused::Limited(_)) => return self.tagged(repo),
             Err(Refused::Failed(e)) => return Err(e),
         };
-        let package = r.assets.into_iter().find(|a| a.name == "plugin.zip").map(|a| a.browser_download_url);
+        let package =
+            r.assets.into_iter().find(|a| a.name == "plugin.zip").map(|a| Package { url: a.browser_download_url, digest: a.digest });
         Ok(Release { tag: r.tag_name, published_at: Some(r.published_at), notes: r.body.unwrap_or_default(), package })
     }
 
@@ -199,7 +215,7 @@ impl GitHub {
             let to = to.map(|l| if l.starts_with('/') { format!("{}{l}", self.web) } else { l.to_owned() });
             let to = to.filter(|l| l.strip_prefix(&self.web).is_some_and(|path| path.starts_with('/'))).ok_or_else(no_release)?;
             if let Some((releases, tag)) = to.split_once("/releases/tag/") {
-                let package = format!("{releases}/releases/download/{tag}/plugin.zip");
+                let package = Package { url: format!("{releases}/releases/download/{tag}/plugin.zip"), digest: None };
                 return Ok(Release { tag: tag.to_owned(), published_at: None, notes: String::new(), package: Some(package) });
             }
             if !to.ends_with("/releases/latest") {
@@ -256,9 +272,44 @@ impl GitHub {
         self.listed_file("blocked.json")
     }
 
+    /// Plugin `repo`'s package `p` of its release `tag`: from GitHub, or should that fail, from the mirror when the
+    /// API told what the package is, the copy checked by it (docs/design/plugins/install.md#镜像); none when there is
+    /// none.
+    pub fn package(&self, repo: &PluginId, tag: &str, p: &Package) -> Result<Option<Vec<u8>>, ApiError> {
+        let Some(digest) = &p.digest else { return self.download(&p.url) };
+        // As the server's upgrade does: one stopping for 20 s is taken for one that won't get through.
+        let hurried = self
+            .agent
+            .get(&p.url)
+            .config()
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_per_read(Some(Duration::from_secs(20)))
+            .build();
+        // Not found on GitHub, which lists it, is a failure too.
+        let got = self.fetch(hurried);
+        if let Ok(Some(_)) = got {
+            return got;
+        }
+        let mirrored = format!("{}/{}--{tag}/plugin.zip", self.mirror, repo.as_str().replace('/', "--"));
+        match self.download(&mirrored) {
+            Ok(Some(zip)) if crate::upgrade::matches(digest, Sha256::new_with_prefix(&zip)) => Ok(Some(zip)),
+            Ok(Some(_)) => {
+                tracing::warn!(plugin = repo.as_str(), tag, "the mirror's package is not GitHub's");
+                Err(ApiError::upstream(tr!("镜像中的插件包与 GitHub 上的不一致")))
+            }
+            // Not mirrored yet, or out of reach too.
+            _ => got,
+        }
+    }
+
     /// The package at `url`, no bigger than any file is; none when there is none there.
     pub fn download(&self, url: &str) -> Result<Option<Vec<u8>>, ApiError> {
-        let res = self.agent.get(url).call().map_err(|e| self.unreachable(&e))?;
+        self.fetch(self.agent.get(url))
+    }
+
+    /// What `req` gets, no bigger than any file is; none when there is none there.
+    fn fetch(&self, req: ureq::RequestBuilder<ureq::typestate::WithoutBody>) -> Result<Option<Vec<u8>>, ApiError> {
+        let res = req.call().map_err(|e| self.unreachable(&e))?;
         match res.status().as_u16() {
             200..=299 => {}
             404 => return Ok(None),

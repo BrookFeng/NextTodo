@@ -24,6 +24,9 @@ import java.time.temporal.ChronoUnit
  * in a window of its own, the app it was opened over showing dimmed behind it. Opened by the widget's
  * `+`, the app's shortcut, the Quick Settings tile, and what other apps share. */
 class QuickAddActivity : BridgeActivity() {
+    /** There till the page has its field to type in; none signed out, the page then a button to open the app with. */
+    private var first: FirstCard? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NextTodoPlugin::class.java)
         super.onCreate(savedInstanceState)
@@ -39,6 +42,7 @@ class QuickAddActivity : BridgeActivity() {
                 if (Uri.parse(url).path == PAGE) view.alpha = 1f
             }
         })
+        standIn()
         // Posted: with a downloaded build, Capacitor has also posted a load of its first page
         // (Bridge.setServerBasePath), which would replace the card if it ran after this one.
         bridge.webView.post { open() }
@@ -51,7 +55,12 @@ class QuickAddActivity : BridgeActivity() {
         // Capacitor hands the intent it started with here too, as it starts.
         if (bridge == null || intent === getIntent()) return
         setIntent(intent)
+        standIn()
         open()
+    }
+
+    private fun standIn() {
+        if (first == null && (Local.on(this) || Server.token(this) != null)) first = FirstCard(this, bridge.webView)
     }
 
     /** The page, with `?add` for typing at once, the keyboard up; `into`, the folder it adds to, from a widget that shows
@@ -75,6 +84,13 @@ class QuickAddActivity : BridgeActivity() {
         } catch (e: DateTimeParseException) {
             null
         }
+
+    /** The page's field is there to type in: `then` once it has what was typed till now. */
+    fun takeOver(then: () -> Unit) {
+        val typed = first ?: return then()
+        first = null
+        typed.takeOver(then)
+    }
 
     /** Capacitor's theme, opaque, put in place as it starts: this one's instead. */
     override fun setTheme(resid: Int) = super.setTheme(R.style.QuickAdd)

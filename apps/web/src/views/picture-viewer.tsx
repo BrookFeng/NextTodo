@@ -11,6 +11,7 @@ import { useLeave } from "../ui/leave";
 import type { MenuItem } from "../ui/menu";
 import { useDragRegion } from "../widget";
 import { tr } from "../i18n";
+import { coverInBlack } from "../theme";
 
 /** The picture shown: `key` tells it from the others; `url` once it is had, `failed` when it can't be, as its
  * `<img>` says by calling `unreadable`. */
@@ -78,6 +79,11 @@ export function PictureViewer({
   };
   /** Zooms by `f` about the middle. */
   const zoomBy = (f: number) => setZoom((z) => zoomAt(z, z.scale * f, 0, 0));
+
+  useEffect(() => {
+    coverInBlack(true);
+    return () => coverInBlack(false);
+  }, []);
 
   const latest = useRef({ zoom, go, close: onClose });
   useEffect(() => {

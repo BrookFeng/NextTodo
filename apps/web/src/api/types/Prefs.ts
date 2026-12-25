@@ -61,8 +61,8 @@ countdown_all?: boolean,
  */
 keep_done?: KeepDone, 
 /**
- * Whether a folder's ended tasks linked by dependencies, directly or through others, to one not
- * ended stay in its list until all of them have ended (docs/ui/settings.md); off by default.
+ * Whether ended tasks linked by dependencies, directly or through others, to one not ended stay in place until all
+ * of them have ended (docs/ui/settings.md): in folders and “接下来”, or nowhere; by default in folders alone.
  */
 keep_chains?: boolean, 
 /**

@@ -28,6 +28,7 @@ use crate::error::{ApiError, Json};
 use crate::mutate::{self, Actor};
 use crate::store;
 use crate::sync;
+use crate::tries::Whose;
 
 const COOKIE: &str = "nt_session";
 const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -465,6 +466,8 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
         return Err(ApiError::pairing_needed());
     }
     let username = req.username;
+    // One no account can have is not counted, however long.
+    let whose = Username::try_from(username.clone()).ok().map(|u| Whose::Name(u.0.to_ascii_lowercase()));
     let found: Option<(String, String)> = st
         .db
         .call(move |c| {
@@ -473,8 +476,13 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
         })
         .await?;
     let (password, stored) = (req.password, found.as_ref().map(|(_, h)| h.clone()));
-    // The dummy hash is made on first use, so that goes inside the limit too.
-    let matches = hashing(move || verify_password(&password, stored.as_deref().unwrap_or(&DUMMY_HASH))).await;
+    let (tries, clock) = (st.tries.clone(), st.clock.clone());
+    let matches = hashing(move || {
+        // The dummy hash is made on first use, so that goes inside the limit too.
+        let verify = || verify_password(&password, stored.as_deref().unwrap_or(&DUMMY_HASH));
+        whose.map_or_else(|| Ok(verify()), |whose| tries.check(&whose, stored.as_deref(), clock.now(), verify))
+    })
+    .await?;
     let Some((user_id, verified)) = found.filter(|_| matches) else {
         return Err(if st.db.call(|c| Ok(no_account(c)?)).await? {
             ApiError::setup_needed()
@@ -729,13 +737,18 @@ pub struct PasswordCheck {
     password: String,
 }
 
+/// Whether `password` is that of user `id`, who is signed in, `stored` as its hash.
+fn is_password_of(st: &AppState, id: String, password: &str, stored: &str) -> Result<bool, ApiError> {
+    st.tries.check(&Whose::User(id), Some(stored), st.clock.now(), || verify_password(password, stored))
+}
+
 /// Says whether `password` is the user's: the privacy lock unlocks with it (docs/design.md#隐私锁).
 pub async fn verify(State(st): State<AppState>, auth: Auth, Json(req): Json<PasswordCheck>) -> Result<StatusCode, ApiError> {
     auth.require_device()?;
-    let user_id = auth.user_id;
+    let user_id = auth.user_id.clone();
     let stored: String =
         st.db.call(move |c| Ok(c.query_row("SELECT password_hash FROM users WHERE id = ?1", [user_id], |r| r.get(0))?)).await?;
-    if !hashing(move || verify_password(&req.password, &stored)).await {
+    if !hashing(move || is_password_of(&st, auth.user_id, &req.password, &stored)).await? {
         return Err(ApiError::invalid(tr!("密码错误"), Some("password".into())));
     }
     Ok(StatusCode::NO_CONTENT)
@@ -748,8 +761,10 @@ pub async fn change_password(State(st): State<AppState>, auth: Auth, Json(req): 
     let stored: String =
         st.db.call(move |c| Ok(c.query_row("SELECT password_hash FROM users WHERE id = ?1", [user_id], |r| r.get(0))?)).await?;
     let NewPassword { old_password, new_password } = req;
-    let verified = stored.clone();
-    let hash = hashing(move || verify_password(&old_password, &verified).then(|| hash_password(&new_password.0))).await;
+    let (state, id, verified) = (st.clone(), auth.user_id.clone(), stored.clone());
+    let hash =
+        hashing(move || is_password_of(&state, id, &old_password, &verified).map(|right| right.then(|| hash_password(&new_password.0))))
+            .await?;
     let hash = hash.ok_or_else(|| ApiError::invalid(tr!("当前密码错误"), Some("old_password".into())))?;
     let hub = st.hub.clone();
     st.db

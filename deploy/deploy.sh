@@ -43,4 +43,4 @@ docker save "nexttodo:$TAG" | gzip | ssh "$HOST" 'gunzip | docker load'
 ssh "$HOST" "mkdir -p $DIR"
 scp deploy/compose.yaml "$HOST:$DIR/compose.yaml.new"
 ssh "$HOST" bash -s -- "$DIR" "$TAG" "$PORT" < deploy/switch.sh
-echo "已部署 nexttodo:$TAG 到 $HOST（127.0.0.1:$PORT）"
+echo "已部署 nexttodo:$TAG 到 ${HOST}（127.0.0.1:${PORT}）"

@@ -10,6 +10,7 @@ import type { RecapOf } from "../api/types/RecapOf";
 import { aiReady } from "../ai";
 import type { Board } from "../domain/board";
 import { dateOf, isoTime, localTime } from "../domain/dates";
+import { plain } from "../domain/recap";
 import { checkJobText } from "../domain/text";
 import { tr } from "../i18n";
 import { keptFilter, narrows, type NextFilter } from "../next-filter";
@@ -29,14 +30,6 @@ import { PromptChips, PromptList } from "./quick-prompts";
 /** The latest report asked for on the days from `from` to `to`. */
 export const reportOn = (board: Board, from: string, to: string): AiJob | undefined =>
   board.snapshot.ai_jobs.filter((j) => j.recap?.from === from && j.recap.to === to).sort((a, b) => b.created_at - a.created_at)[0];
-
-/** The report's words, as plain text to paste: no `#` before the titles, no `**` around what is bold, the lists'
- * items after `- `. */
-const plainReport = (report: string) =>
-  report
-    .split("\n")
-    .map((l) => l.replace(/^#{1,6}\s+/, "").replace(/^(\s*)[*+-]\s+/, "$1- ").replace(/\*\*(.+?)\*\*/g, "$1"))
-    .join("\n");
 
 /** Asks for a report on some days, by the dialog, or opens the settings where a model is chosen till one is;
  * `panel` is the dialog. `send` asks for it again as it was asked. */
@@ -208,7 +201,7 @@ export function RecapReport({
       )}
       {(report !== null || job.state === "failed") && (
         <div className="recap-report-actions">
-          {report !== null && button(Copy, tr("复制"), () => void copyText(plainReport(report)).then(() => snack(tr("已复制")), () => snack(tr("复制失败"))))}
+          {report !== null && button(Copy, tr("复制"), () => void copyText(plain(report)).then(() => snack(tr("已复制")), () => snack(tr("复制失败"))))}
           {report !== null &&
             button(ImageDown, tr("导出图片"), () =>
               void exported().then(

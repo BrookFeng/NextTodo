@@ -11,7 +11,7 @@ use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use schemars::JsonSchema;
 use serde::de::Error;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -171,6 +171,9 @@ filtered! {
         pub from: Option<Date>,
         #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
         pub to: Option<Date>,
+        #[serde(default)]
+        #[schemars(description = "同时给出每项的描述，默认 false；过程、交接这类细节常写在描述中")]
+        pub descriptions: bool,
     }
     {
     }
@@ -256,6 +259,10 @@ pub struct LogArgs {
     #[schemars(description = "仅列出删除了事项、文件夹或附件的批次")]
     #[serde(default)]
     pub deleted: bool,
+    #[schemars(
+        description = "关键词，写法同 search：仅列出改动的事项、文件夹或附件（改动前或改动后）符合的批次；同时提供 deleted 时，仅按删除的那些查找"
+    )]
+    pub query: Option<String>,
     #[schemars(description = "插件 ID：仅列出该插件做的改动")]
     pub plugin: Option<String>,
     #[schemars(description = "批次号：仅查看该批次，每类变化列出全部事项；提供此参数时其他参数无效")]
@@ -523,6 +530,35 @@ pub struct SortArgs {
     pub by: SortChoice,
 }
 
+/// Where ended tasks stay in place while their chain goes on, as `Prefs::keep_chains` keeps it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum KeepChains {
+    None,
+    Folders,
+    All,
+}
+
+impl From<Option<bool>> for KeepChains {
+    fn from(kept: Option<bool>) -> Self {
+        match kept {
+            None => Self::Folders,
+            Some(true) => Self::All,
+            Some(false) => Self::None,
+        }
+    }
+}
+
+impl From<KeepChains> for Option<bool> {
+    fn from(k: KeepChains) -> Self {
+        match k {
+            KeepChains::None => Some(false),
+            KeepChains::Folders => None,
+            KeepChains::All => Some(true),
+        }
+    }
+}
+
 /// How a folder lists its tasks as `sort` takes it: manual order, or `SortBy`.
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -667,8 +703,10 @@ pub struct SetPrefsArgs {
     pub countdown_all: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0", range(max = 20))]
     pub keep_done: Option<KeepDone>,
-    #[schemars(description = "有先后关系的一串事项全部结束前，文件夹和“接下来”中做完的保留在原处，默认 false")]
-    pub keep_chains: Option<bool>,
+    #[schemars(
+        description = "有先后关系的一串事项全部结束前，做完的在哪里保留在原处：folders 仅文件夹中（默认），all 文件夹和“接下来”中，none 都不保留；未提供则不修改"
+    )]
+    pub keep_chains: Option<KeepChains>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
@@ -802,9 +840,11 @@ pub struct TidyPromptInput {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CopyArgs {
-    #[schemars(description = "要复制的事项编号；与 folder 必须提供且仅提供一个")]
-    pub task: Option<TaskRef>,
-    #[schemars(description = "要复制的文件夹路径；与 task 必须提供且仅提供一个")]
+    /// Under its name while only one could be given, too.
+    #[serde(default, alias = "task", deserialize_with = "one_or_more")]
+    #[schemars(description = "要复制的事项编号，几项一起复制时它们之间的依赖也复制；与 folder 必须提供且仅提供一个")]
+    pub tasks: Vec<TaskRef>,
+    #[schemars(description = "要复制的文件夹路径；与 tasks 必须提供且仅提供一个")]
     pub folder: Option<String>,
     #[schemars(
         description = "副本放入的已有文件夹（排在最后），/ 即根目录；未提供时，事项的副本在原文件夹中，文件夹的副本与原文件夹同级（他人共享给我的文件夹的副本在根目录）"

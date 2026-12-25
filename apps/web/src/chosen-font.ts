@@ -12,6 +12,17 @@ declare global {
   var chosenFonts: { url: string; weight: string; text: string; drawn: number[][] }[] | undefined;
 }
 
+/** A font the page took up, `family` as it is called here, where it can be read, its weights and its characters. */
+export interface ChosenFace {
+  family: string;
+  url: string;
+  weight: string;
+  unicodeRange?: string;
+}
+
+/** Those the page took up, for plugins' frames to have as well (plugins/frame.ts). */
+export const chosenFaces: ChosenFace[] = [];
+
 /** The characters of a font for Chinese alone: it has Latin letters too, which the phone draws in the other. */
 const HAN = "U+2E80-9FFF, U+F900-FAFF, U+FF00-FFEF, U+20000-3FFFF";
 /** Those of one for Latin alone, in Chinese: without the dashes, quotes and dots, there as wide as a character. */
@@ -23,27 +34,25 @@ export function followChosenFont() {
   const root = document.documentElement;
   const canvas = document.createElement("canvas").getContext("2d")!;
   canvas.font = `250px ${getComputedStyle(root).getPropertyValue("--system-font")}`;
-  const names = globalThis.chosenFonts.flatMap(({ url, weight, text, drawn }, nth) => {
+  globalThis.chosenFonts.forEach(({ url, weight, text, drawn }, nth) => {
     const log = (is: ChosenFont) => appLog({ kind: "font", nth, is });
     const sides = [...text].flatMap((letter) => {
       const m = canvas.measureText(letter);
       return [-m.actualBoundingBoxLeft, -m.actualBoundingBoxAscent, m.actualBoundingBoxRight, m.actualBoundingBoxDescent];
     });
     // Whole pixels, the same but for rounding; any two makers' fonts are over 4 apart on one side at least.
-    if (drawn.some((known) => known.every((x, i) => Math.abs(x - sides[i]) <= 2))) {
-      log("same");
-      return [];
-    }
+    if (drawn.some((known) => known.every((x, i) => Math.abs(x - sides[i]) <= 2))) return log("same");
     log("given");
     const [latin, han] = [/[a-z]/i.test(text), /\p{Script=Han}/u.test(text)];
     const unicodeRange = latin && han ? undefined : han ? HAN : language === "zh" ? LATIN : undefined;
-    const face = new FontFace(`Chosen ${nth}`, `url(${JSON.stringify(url)})`, { display: "swap", weight, unicodeRange });
+    const family = `Chosen ${nth}`;
+    chosenFaces.push({ family, url, weight, unicodeRange });
+    const face = new FontFace(family, `url(${JSON.stringify(url)})`, { display: "swap", weight, unicodeRange });
     document.fonts.add(face);
     face.loaded.then(
       () => log("loaded"),
       () => log("failed"),
     );
-    return [`"Chosen ${nth}",`];
   });
-  if (names.length) root.style.setProperty("--chosen-font", names.join(" "));
+  if (chosenFaces.length) root.style.setProperty("--chosen-font", chosenFaces.map((f) => `"${f.family}",`).join(" "));
 }

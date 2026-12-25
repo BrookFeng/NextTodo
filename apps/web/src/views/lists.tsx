@@ -46,7 +46,7 @@ import { EditFilter } from "./filter";
 import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { useTags } from "./tags";
-import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
+import { type FolderView, deletedUrl, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
 import { HandleOverdue } from "./overdue";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
@@ -393,7 +393,7 @@ function useHeld() {
   const { board } = useView();
   const { linger, was, leaving } = useMarks();
   const prefs = usePrefs();
-  const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
+  const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains !== false, new Set(linger.keys()), leaving);
   const sortedBy = useBadgeSorts();
   return (folder: FolderId | null) => {
     const finished = board.ended(folder);
@@ -758,6 +758,10 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
       <p className="empty">
         <EmptyArt />
         {tr("未找到符合“{{v1}}”的事项或文件夹。", { v1: query.trim() })}
+        <br />
+        <button className="text-btn" onClick={() => go(deletedUrl(query.trim()))}>
+          {tr("在已删除的内容中查找")}
+        </button>
       </p>
     );
   const few = folders.length > FOLDERS_FOUND ? FOLDERS_FOUND - 1 : folders.length;

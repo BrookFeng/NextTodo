@@ -668,43 +668,95 @@ nt.actions.handle("books", async () =>
 - As in NextTodo, dragging or double-clicking picks out no text, except in inputs, editable places and `<nt-markdown>`; give other text that should be selectable and copyable `user-select: text`.
 - For colours, text sizes, corners and spacing, use the theme variables starting with `--nt-`: `--nt-surface`, `--nt-surface-low`, `--nt-surface-container`, `--nt-surface-high`, `--nt-group`, `--nt-text`, `--nt-text-variant`, `--nt-outline`, `--nt-outline-variant`, `--nt-primary`, `--nt-on-primary`, `--nt-primary-container`, `--nt-on-primary-container`, `--nt-success`, `--nt-warn`, `--nt-on-warn`, `--nt-error`, `--nt-error-container`, `--nt-press`, `--nt-chart-1` to `--nt-chart-5` for charts, the 14 such as `--nt-color-red` for folders' preset colours (since 1.2), `--nt-selection` and `--nt-on-selection` for what is selected, `--nt-inverse-surface`, `--nt-on-inverse-surface` and `--nt-inverse-primary` for the toasts' background, text and button, `--nt-rail` for the rail, `--nt-graph-ready`, `--nt-graph-waiting`, `--nt-graph-done` and `--nt-graph-edge` for the graph's nodes and edges (since 1.3), and `--nt-font`, `--nt-font-size`, `--nt-font-weight` (API 1.3 or later), `--nt-line-height`, `--nt-space`; shapes as the theme has them (since 1.2): a card's corners `--nt-radius`, edge and shadow `--nt-card-edge` (a `box-shadow` value), its distance from the page's sides `--nt-card-margin` (in a panel the page's root element holds the panel's room around it as `padding`: leave that be, and fill the content's width with `100%`, as `100vw` takes in the room on both sides; a panel is as tall as what it shows, so a height that follows the page's, such as `100vh`, makes it ever taller), where separators in a card start `--nt-separator-inset`, the corners of inputs `--nt-radius-small` and of buttons `--nt-radius-button`, large titles' `--nt-title-font`, `--nt-title-weight` and `--nt-title-tracking`, icons' stroke `--nt-icon-stroke`, cards' frosting `--nt-card-backdrop` (a `backdrop-filter` value). The page then follows the theme, light or dark and the text size.
 - Leave the page's background unpainted: NextTodo's own, its glass and the theme's background show through; for a surface use `<nt-card>` or `--nt-group`. On glass, NextTodo paints the same background under plugin pages and folder views, so `<nt-card>` is frosted as NextTodo's cards are; give cards of your own `-webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop)` (Safari before 18 needs the prefix). In panels, settings and menus, and over a picture the user picked, cards are see-through, not frosted.
+- What is in `<nt-card>` with `position: absolute` is placed by that card, and what sticks out of the card isn't seen. Give cards of your own `position: relative` too: without it only a frosted card places them, and in another theme they land somewhere else. Keep overlays and messages with `position: fixed` out of cards: a frosted card holds them inside it.
 - Style by theme only for what the components and variables can't do (since 1.2): the page's root element has `data-nt-theme` (`default`, `plain`, `paper`, `glass`; a plugin's theme's `base` when one is in use), `data-nt-controls` (whose controls; a plugin's theme can take another's), `data-nt-motion` (as whose dialogs and menus move, since 1.3) and `data-nt-scheme` (`light`, `dark`), and `nt.context.theme` is `{base, controls, motion, dark}` too.
 
 ## Themes
 
 Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header, options}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours, `folders`, `sounds`, `icons`, `empty`, `header`, `options` and the entries of `style` so marked 1.3 or later.
 
-A plugin with only themes needs no pages. Here is a whole one, ready to install, with warm colours in light and dark. Starting from the template, replace its `plugin.json` with this (the template's `index.html` and `src/` aren't in `plugin.json`, so they don't go into the package), run `npm run build`, install it from the file, then pick it in Settings → Appearance:
+A plugin with only themes needs no pages. A theme that only changes colours looks much like the built-in ones: give at least a background, `style`, and a picture or two (`header`, `icons` or `images`). Here is a whole one, “Sunset”: a gradient behind the pages, a title font, its own cards and checkboxes, two icons, and a setting sun over the large titles on phones. Starting from the template, replace its `plugin.json` with this (the template's `index.html` and `src/` aren't in `plugin.json`, so they don't go into the package):
 
 ```json
 {
-  "name": { "zh": "暖纸", "en": "Warm paper" },
-  "description": { "zh": "米色的底，暖色的字", "en": "Cream backgrounds with warm text" },
+  "name": { "zh": "落日", "en": "Sunset" },
+  "description": { "zh": "晚霞一样的底，圆润的卡片，标题上面一轮落日", "en": "Dusk behind rounded cards, and a setting sun over the titles" },
   "author": { "name": "Your name" },
   "version": "1.0.0",
-  "api": "1.0",
+  "api": "1.3",
   "categories": ["theme"],
   "icon": "icon.svg",
   "screens": ["phone", "computer"],
   "themes": [
     {
-      "id": "warm",
-      "name": { "zh": "暖纸", "en": "Warm paper" },
+      "id": "sunset",
+      "name": { "zh": "落日", "en": "Sunset" },
       "base": "default",
       "light": {
-        "surface": "#FBF8F2", "surface-low": "#F5F1EA", "surface-container": "#EFEAE2", "surface-high": "#E9E4DC", "group": "#FFFFFF",
-        "text": "#1F1B16", "text-variant": "#4D463C", "outline": "#7F7667", "outline-variant": "#D0C5B4",
-        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6"
+        "background-1": "#FFE3CC", "background-2": "#FFD3C7", "background-3": "#F6E4F3", "background-4": "#E6E3FA",
+        "surface": "#FFF6EF", "surface-low": "#FCEDE3", "surface-container": "#F8E5D9", "surface-high": "#F3DDD0", "group": "#FFFDFB",
+        "text": "#2B1A14", "text-variant": "#5E463C", "outline": "#8A6F63", "outline-variant": "#E6CFC2",
+        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6",
+        "accent": "#C2410C",
+        "title-font": "Georgia, Songti SC, Noto Serif CJK SC, SimSun, serif"
       },
       "dark": {
-        "surface": "#16130F", "surface-low": "#1E1A16", "surface-container": "#25211C", "surface-high": "#2D2924", "group": "#221E1A",
-        "text": "#ECE1D4", "text-variant": "#D0C5B4", "outline": "#99907F", "outline-variant": "#4D463C",
-        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A"
-      }
+        "background-1": "#3B1F2E", "background-2": "#4A2530", "background-3": "#1F1A33", "background-4": "#171629",
+        "surface": "#1A141C", "surface-low": "#211A24", "surface-container": "#29212D", "surface-high": "#322936", "group": "#251D29",
+        "text": "#F6E9E4", "text-variant": "#D8C4BF", "outline": "#A08D8E", "outline-variant": "#4C3F4B",
+        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A",
+        "accent": "#C2410C",
+        "title-font": "Georgia, Songti SC, Noto Serif CJK SC, SimSun, serif"
+      },
+      "style": {
+        "radius": { "card": 22, "control": 20, "dialog": 28 },
+        "edge": "shadow",
+        "shadow": { "x": 0, "y": 6, "blur": 20, "opacity": 10 },
+        "title": { "weight": 700, "tracking": 1 },
+        "rows": { "look": "cards", "done": "fade" },
+        "checkbox": { "shape": "rounded", "mark": "fill" },
+        "bar": { "look": "floating", "marker": "pill" },
+        "done": "burst"
+      },
+      "icons": { "next": "icons/next.svg", "calendar": "icons/calendar.svg" },
+      "header": { "light": "images/header.webp", "dark": "images/header.webp" }
     }
   ]
 }
 ```
+
+The icons are two SVG files:
+
+```xml
+<!-- icons/next.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17a6 6 0 0 1 12 0M2 17h20M7 21h10M12 4v3M4 9l2 2M20 9l-2 2"/></svg>
+
+<!-- icons/calendar.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="4"/><path d="M8 2v4M16 2v4M3 10h18"/><circle cx="12" cy="15.5" r="2"/></svg>
+```
+
+Draw the picture over the titles as `art/header.svg`; its colours let some of the page through, so one does for light and dark:
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" width="1170" height="300" viewBox="0 0 390 100">
+  <defs><linearGradient id="fade" x2="0" y2="1"><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <mask id="m"><rect width="390" height="100" fill="url(#fade)"/></mask></defs>
+  <g mask="url(#m)">
+    <circle cx="292" cy="54" r="30" fill="#FF8A4C"/>
+    <path d="M0 66q70-30 150-8t240-14v56H0z" fill="#E98A6B" opacity=".6"/>
+    <path d="M0 84q90-26 190-6t200-12v34H0z" fill="#A86C9B" opacity=".6"/>
+  </g>
+</svg>
+```
+
+Pictures are PNG, JPEG or WebP, so turn it into one, then build:
+
+```bash
+npx --yes sharp-cli -i art/header.svg -o images/header.webp
+npm run build
+```
+
+Install `dist/plugin.zip` from the file, then pick the theme in Settings → Appearance.
 
 `light` and `dark` give the same entries, each group all or none of it:
 

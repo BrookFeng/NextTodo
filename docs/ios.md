@@ -116,7 +116,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 - 网页打包在 App 里，随整包更新，不热更新，和桌面一样。
 - 版本：`CFBundleShortVersionString` 是 `<deploy/version>.<提交数>`，`CFBundleVersion` 是提交数，构建时写入；和同一次构建的 Android、桌面 App 一样。Xcode 直接构建的开发版是 0.1.0（构建号 0），和网页端的开发版一致。
-- App 不能自己安装新版本，只提醒：打开 App、回到前台时和运行期间（每 6 小时最多一次），取 SideStore 的软件源 `sidestore.json`：连服务器时取服务器转来的它这个版本的（`<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），本机模式和服务器较旧时取 GitHub 最新 Release 的（`https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，见[下载源](design/updates.md#下载源)）。里面的构建号（`buildVersion`）比已装的（`CFBundleVersion`）大时，设置“关于”里显示“有新版本”，下面写“1.1.N，在 iloader 或 SideStore 中更新”，打开 App 时用提示条提醒一次。检查失败时的处理和“关于”里的显示同[总体设计](design/updates.md)，连不上时写“无法连接服务器”或“无法连接 GitHub”。
+- App 不能自己安装新版本，只提醒：打开 App、回到前台时和运行期间（每 6 小时最多一次；关了[自动检查更新](design/updates.md)的，只在点“App 版本”时），取 SideStore 的软件源 `sidestore.json`：连服务器时取服务器转来的它这个版本的（`<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），本机模式和服务器较旧时取 GitHub 最新 Release 的（`https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，见[下载源](design/updates.md#下载源)）。里面的构建号（`buildVersion`）比已装的（`CFBundleVersion`）大时，设置“关于”里显示“有新版本”，下面写“1.1.N，在 iloader 或 SideStore 中更新”，打开 App 时用提示条提醒一次。检查失败时的处理和“关于”里的显示同[总体设计](design/updates.md)，连不上时写“无法连接服务器”或“无法连接 GitHub”。
 - 安装包由用户或 SideStore 下载，默认从 GitHub 最新 Release，所以 iOS App 可能比服务器新，服务器跟着 Release 升级即可（管理员在设置的“服务器”里一键升级）。想经服务器下载的，在 SideStore 里把软件源换成 `<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)。
 
 ## 运行日志

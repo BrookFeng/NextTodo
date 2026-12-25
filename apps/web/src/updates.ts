@@ -11,19 +11,13 @@ import { getVersion } from "@tauri-apps/api/app";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
-import { CapacitorHttp } from "./capacitor";
 import { NextTodo } from "./native";
 import { tr } from "./i18n";
-import { GITHUB, keep, latestFile, mirrors, on, type Mirror } from "./releases";
+import { Failed, type Failure, GITHUB, keep, latestFile, mirrors, on, read, type Mirror } from "./releases";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
  * install again with a sideloading tool, on iOS (`sidestore`) or HarmonyOS (`sideload`). */
 export type Pending = { kind: "apk"; version: string; url: string } | { kind: "restart"; version: string } | { kind: "sidestore"; version: string } | { kind: "sideload"; version: string } | null;
-
-/** Why updates could not be had, as the apps say (`Failure` in apps/desktop/src-tauri/src/updates.rs,
- * `kind` in apps/android): the place they come from out of reach, nothing to be had there for now, or
- * a version downloaded that would not install. */
-export type Failure = "offline" | "unavailable" | "install";
 
 /** When and where updates were last looked for, and why that failed if it did; whether a newer build
  * of the web app has been downloaded, for the next start. */
@@ -149,15 +143,14 @@ function source() {
   return local || (elsewhere && (server === null || newer(RELEASE_FILES, server))) ? GITHUB : serverUrl();
 }
 
-/** The JSON at `url`, failing as `check` tells of it. */
-async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
-  if (!res.ok) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
-  return res.json();
-}
+/** The JSON at `url`. */
+const readJson = async <T>(url: string): Promise<T> => JSON.parse(await read(url));
 
 /** The installed app's version, which on Android the web app's updates outgrow; null in a browser. */
 export const appVersion = async () => (phoneApp ? (await NextTodo.appInfo()).version : app === "desktop" ? getVersion() : null);
+
+/** Kept "off" on this device, in an app that looks for updates only when the user asks (docs/design/updates.md). */
+export const AUTO_UPDATE = "nexttodo.autoUpdate";
 
 /** How often to look again: the web app, Android's and a browser's, changes with nearly every release;
  * the desktop app is a download of a few MB. */
@@ -218,7 +211,7 @@ export async function check({ local: signedInLocal, server: version, now = false
  * app have moved elsewhere meanwhile. A server gives it relative to its address. */
 async function checkApk(of: string) {
   type Apk = { native: number; versionName: string; url: string };
-  const apk = of === GITHUB ? await latestFile("android.json", fetchJson<Apk>) : await fetchJson<Apk>(`${of}/app/android.json`);
+  const apk = of === GITHUB ? await latestFile<Apk>("android.json") : await readJson<Apk>(`${of}/app/android.json`);
   const installed = await NextTodo.appInfo();
   const offered = of === GITHUB ? newer(apk.versionName, installed.version) : apk.native > installed.native;
   if (of !== source()) return;
@@ -228,22 +221,17 @@ async function checkApk(of: string) {
 /** Tells of the version SideStore's source lists when it is newer: its only one, in the latest release's or the server's. */
 async function checkSideStore(of: string) {
   type Source = { apps: { versions: { version: string; buildVersion: string }[] }[] };
-  const listed = of === GITHUB ? await latestFile("sidestore.json", fetchJson<Source>) : await fetchJson<Source>(`${of}/app/github/sidestore.json`);
+  const listed = of === GITHUB ? await latestFile<Source>("sidestore.json") : await readJson<Source>(`${of}/app/github/sidestore.json`);
   const [{ version, buildVersion }] = listed.apps[0].versions;
   const offered = Number(buildVersion) > (await NextTodo.appInfo()).native;
   if (of !== source()) return;
   set(offered ? { kind: "sidestore", version } : null);
 }
 
-/** Tells of the HarmonyOS app's version in the latest release, or the server's, when it is newer. By native HTTP: the
- * releases' downloads allow no other origin, nor a server's files, and there no plugin takes the page's `fetch` over. */
+/** Tells of the HarmonyOS app's version in the latest release, or the server's, when it is newer. */
 async function checkHarmony(of: string) {
-  const read = async (url: string): Promise<{ version: string; versionCode: number }> => {
-    const res = await CapacitorHttp.request({ url, method: "GET" }).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
-    if (res.status !== 200) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
-    return JSON.parse(res.data);
-  };
-  const { version, versionCode } = of === GITHUB ? await latestFile("harmony.json", read) : await read(`${of}/app/github/harmony.json`);
+  type App = { version: string; versionCode: number };
+  const { version, versionCode } = of === GITHUB ? await latestFile<App>("harmony.json") : await readJson<App>(`${of}/app/github/harmony.json`);
   const offered = versionCode > (await NextTodo.appInfo()).native;
   if (of !== source()) return;
   set(offered ? { kind: "sideload", version } : null);
@@ -266,16 +254,6 @@ async function checkDesktop(of: string) {
   const got = await invoke<{ version: string | null; mirror: Mirror | null }>("update", { from, progress: downloading }).finally(() => ((downloading.onmessage = () => {}), track(null)));
   if (got.mirror) keep(got.mirror);
   if (got.version) set({ kind: "restart", version: got.version });
-}
-
-/** A failure of the page's own, with what went wrong for the console. */
-class Failed extends Error {
-  constructor(
-    readonly code: Failure,
-    message: string,
-  ) {
-    super(message);
-  }
 }
 
 /** The kind of failure `e` is: the desktop app rejects with it, Android with it as the code. Others,

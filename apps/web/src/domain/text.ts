@@ -129,6 +129,20 @@ export function checkTime(s: string): Checked {
 /** The longest a folder name may be, in characters. */
 export const MAX_NAME = 100;
 
+const PICTURE = "\\p{Extended_Pictographic}(?:\\uFE0F|\\p{Emoji_Modifier})?";
+/** An emoji, drawn as one rather than as text (☀, ★): a flag, a keycap, or a picture, several joined being one. */
+const EMOJI = new RegExp(
+  `^(?:\\p{Regional_Indicator}{2}|[0-9#*]\\uFE0F\\u20E3|(?=\\p{Emoji_Presentation}|\\p{Extended_Pictographic}[\\uFE0F\\p{Emoji_Modifier}])${PICTURE}(?:\\u200D${PICTURE})*)`,
+  "u",
+);
+
+/** The emoji `name` starts with and the name after it, 👔 and 工作 of 👔工作; none where there is no more to it. */
+export function leadEmoji(name: string): { emoji: string; rest: string } | null {
+  const [emoji] = EMOJI.exec(name) ?? [];
+  const rest = emoji && name.slice(emoji.length).trim();
+  return rest ? { emoji: emoji!, rest } : null;
+}
+
 export function checkFolderName(s: string): Checked {
   const c = line(s, tr("名称"), MAX_NAME);
   return c.ok && c.value.includes("/") ? { ok: false, error: tr("文件夹名称不能包含 /") } : c;

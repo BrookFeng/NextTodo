@@ -99,7 +99,7 @@ class AppActivity : BridgeActivity() {
                 if (request.url.path?.startsWith(Bridge.CAPACITOR_HTTP_INTERCEPTOR_START) == true && request.requestHeaders["Referer"]?.startsWith(page) != true) {
                     WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
                 } else {
-                    super.shouldInterceptRequest(view, request)
+                    ChosenFont.share(request.url, super.shouldInterceptRequest(view, request))
                 }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

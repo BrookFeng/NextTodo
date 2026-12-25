@@ -71,7 +71,7 @@ export function useDriveFields(
       {kind === "webdav" ? (
         <>
           {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云无需修改"))}
-          {field("user", tr("用户名"), dav.user, (user) => setDav({ ...dav, user }))}
+          {field("user", tr("用户名"), dav.user, (user) => setDav({ ...dav, user }), tr("坚果云须填写登录账号"))}
           {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), tr("坚果云须使用应用密码"), true)}
         </>
       ) : (

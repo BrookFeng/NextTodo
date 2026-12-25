@@ -342,10 +342,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Tags => read("tags", json!({}), j),
         Command::Tag(args) => write("tag", given(args), j),
         Command::Style(args) => write("style", given(args), j),
-        Command::Cp(CpArgs { item, to, name }) => {
-            let key = if is_task(&item) { "task" } else { "folder" };
+        Command::Cp(CpArgs { items: mut list, name }) => {
+            let to = if list.len() > 1 { list.pop_if(|last| !is_task(last)) } else { None };
+            let (tasks, folders) = items(&list);
             let mut args = json!({ "to": to, "name": name });
-            args[key] = item.into();
+            match (&tasks[..], &folders[..]) {
+                ([], [folder]) => args["folder"] = json!(folder),
+                ([_, ..], []) => args["tasks"] = json!(tasks),
+                _ => bail!(tr!("一次只能复制几个事项，或一个文件夹")),
+            }
             write("copy", args, j)
         }
         Command::Rm(RmArgs { items: list }) => {

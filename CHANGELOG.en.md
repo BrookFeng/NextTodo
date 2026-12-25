@@ -2,6 +2,95 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.5.1342 · 2026-12-25
+
+### New features
+
+#### Tasks
+
+- "More" in batch actions adds "Duplicate": the tasks picked are copied together, all to do and with the dependencies between them; the "Done" page has it too, to go through a string of steps again.
+- The recap can show the tasks' descriptions, turned on in its filter and copied along as text.
+
+#### AI and agents
+
+- Agents and the command line can copy several tasks at once, as `nexttodo cp 12 13 14 /Work` does, with the dependencies between them.
+- Agents can search the history of changes, and get each task's description in the recap.
+
+#### Apps
+
+- "Settings → About" has a "Check for updates automatically" switch, on by default.
+- "History" can be searched, and "Restore" brings back what is listed under "Deleted"; a search that finds no task can go on among what was deleted.
+
+### Improvements
+
+#### Tasks
+
+- Times in the add box can be written with a dot, like "lunch friday 12.30" or "call Ann 3.20pm".
+- Adding in a folder remembers the subfolder you last picked.
+- After adding by hand, "View" on the message opens the task just added.
+- In folders, done tasks of a chain linked by dependencies now stay in place, struck through, until the whole chain has ended; "Settings → Lists and adding" can turn that off.
+
+#### Next
+
+- In the filter dialog, how to use it is now said above the list it is about.
+
+#### Folders and tags
+
+- In the graph each chain has a block of its own on a light band, in the list's order, with the tasks linked to no others last, instead of all mixed together; on phones the tasks are wider and show more of their titles.
+- A folder or filter page whose name starts with an emoji, like "👔Work", has the emoji as its icon.
+
+#### Reminders
+
+- On Android, when the system held a reminder back, Next says how late it came and what to set.
+
+#### Widgets and quick windows
+
+- On Android, the quick add window opens faster, its card rising with the keyboard without a jump.
+
+#### Plugins
+
+- A plugin's package that GitHub won't give comes from a mirror in China instead.
+- When GitHub can't be reached to install a plugin, its package can be downloaded in the browser and installed from the file.
+- What plugins place in the cards on their pages stays in the same place in every theme.
+- On Android, plugins' pages use the font chosen for the phone too.
+
+#### Appearance
+
+- On HarmonyOS computers, the system's title bar is gone and the page reaches the top of the window in one color; drag the blank space at the top to move the window, double-click it to maximize or restore it.
+
+#### Accounts and sync
+
+- When Nutstore gets a wrong username or password, the message says what to enter.
+
+#### Server
+
+- After five wrong passwords in a row the next try has to wait a minute, longer after each one more, up to 15 minutes, so that passwords can't be found by trying.
+
+### Fixes
+
+#### Tasks
+
+- Fixed "Friday 12/25" in the add box being read as the nearest Friday only.
+
+#### Widgets and quick windows
+
+- Fixed the cursor starting before the draft when quick add is opened from a widget or the computer's quick window.
+
+#### Appearance
+
+- Fixed the phone's status bar icons being hard to see over the black background while viewing a picture in a light theme.
+- Fixed the phone apps' opening animation freezing and skipping to its end.
+- Fixed the details looking grey in the Glass theme when they cover the list in a narrower window; with a mouse, what shows of the list is no longer dimmed and stays clickable.
+
+#### Accounts and sync
+
+- Fixed no change syncing any more after a task or folder with attachments was copied, in local mode on Windows; once updated, syncing goes on by itself with all changes made since.
+
+#### Apps
+
+- Fixed checks for updates in local mode sometimes failing when GitHub can't be reached.
+- Fixed the phone apps in local mode giving the wrong reason when a check for updates fails offline.
+
 ## 1.4.1304 · 2026-12-24
 
 ### New features

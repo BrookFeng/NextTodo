@@ -178,7 +178,8 @@ open class NextTodoPlugin : Plugin() {
                 .put("calendar", Reminders.calendarOn(context))
                 .put("badge", Badge.here(context))
                 .put("overlay", Settings.canDrawOverlays(context))
-                .put("quiet", quiet()),
+                .put("quiet", quiet())
+                .put("held", Reminders.held(context)),
         )
     }
 
@@ -247,6 +248,7 @@ open class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun setSystemBars(call: PluginCall) {
         val look = Color.parseColor(call.getString("color")!!) to call.getBoolean("dark")!!
+        FirstCard.keepColor(context, look.first)
         activity.runOnUiThread {
             page = look
             paintBars()
@@ -646,12 +648,19 @@ open class NextTodoPlugin : Plugin() {
      * soon as the window has the focus, should it not yet, coming to the front. */
     @PluginMethod
     fun showKeyboard(call: PluginCall) {
-        activity.runOnUiThread {
-            val page = bridge.webView
-            page.requestFocus()
-            WindowCompat.getInsetsController(activity.window, page).show(WindowInsetsCompat.Type.ime())
-            call.resolve()
+        val page = bridge.webView
+        // The field is typed in a frame or two after the page has focused it. Shown before, the keyboard comes as for no
+        // text, a row of digits on it say, and then changes.
+        fun show(frames: Int) {
+            if (frames > 0 && !page.onCheckIsTextEditor()) return page.postOnAnimation { show(frames - 1) }
+            val ready = {
+                page.requestFocus()
+                WindowCompat.getInsetsController(activity.window, page).show(WindowInsetsCompat.Type.ime())
+                call.resolve()
+            }
+            (activity as? QuickAddActivity)?.takeOver(ready) ?: ready()
         }
+        activity.runOnUiThread { show(10) }
     }
 
     /** What another app shared, when it opened the quick add card: `text` and `files`, each a `path`
@@ -939,6 +948,9 @@ open class NextTodoPlugin : Plugin() {
 
         /** Hands the app's page `call` of a plugin's card (`CardCalls`); whether it is there. */
         fun cardCall(call: JSObject): Boolean = synchronized(movesLock) { appPage?.apply { notifyListeners(CARD_CALL, call, true) } } != null
+
+        /** Tells the app's page, where it is there, that the system held a reminder back (`Reminders.held`). */
+        fun reminderHeld(): Unit = synchronized(movesLock) { appPage?.notifyListeners("reminderHeld", JSObject()) }
 
         /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
          * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with no page

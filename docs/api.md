@@ -22,7 +22,7 @@
 | GET | `/auth/setup` | 不用登录：`{needed, pairing, computer?}`，`needed` 在服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员)；`pairing` 在这是一台[让其他设备连接](local/lan.md)的电脑时为 true，登录用配对码；经电脑给其他设备的端口问时另有 `computer`，电脑的编号，见[地址变了](local/lan.md#地址变了) |
 | POST | `/auth/setup` | 凭服务端日志里的设置码创建第一个管理员：`{code, username, password, display_name, device}`，成功后直接登录，同注册；已经有账号时 409 `conflict`，设置码不对时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/register` | 凭邀请码注册：`{invite, username, password, display_name, device}`，成功后直接登录 |
-| POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie |
+| POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie；[连续输错](design.md#账号)后要等一会儿，这期间 429 |
 | POST | `/auth/pair` | 凭[配对码](local/lan.md#配对)登录：`{code, device}` → `{secret, user}`，同登录；只在本机模式下有。配对码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/agent-code` | 不用登录：凭[接入码](design/agent-setup.md#接入码)生成 API 令牌：`{code, name}` → `{token, secret}`，同 `POST /tokens`，权限是接入码的。接入码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
@@ -35,8 +35,8 @@
 | GET | `/me/channels` | 服务器提供的每种[提醒方式](design/push.md#设置页)的设置：`[{kind, enabled, remind, digest, filter, hide, quiet, target?}]`，没改过的是默认的；`kind` 依次是 `email`（服务器配了发信邮箱才有）、`qq`（配了 QQ 机器人才有）、`feishu`、`dingtalk`、`wecom`、`webhook`，后四种的 `target` 是填的 `{url, secret?, body?, origin}`，没填过没有。只能用会话 |
 | PUT | `/me/channels/{kind}` | 改这种方式的设置，只给要改的：`enabled`、`remind`、`hide` 是布尔；`digest` 是每日汇总的发送时间 `HH:MM`，`null` 为不发；`filter` 是 `{starred?, folders?, direct?, tags?, except_folders?, except_tags?}`，写法同[保存的筛选](#跟着账号的设置)，`{}` 为全部；`quiet` 是免打扰 `{from, to}`，`null` 为关，开始和结束相同时 400；`target` 是群机器人和 Webhook 发到哪里 `{url, secret?, body?, origin}`，邮件和 QQ 的给了 400，地址不合[规定](design/push.md#群机器人和-webhook)时 400（`field` 是 `url`、`body` 或 `origin`） → 改后的设置。打开邮件要先验证过邮箱，QQ 要先绑定过，别的要先填过 `target`，否则 400（`field` 是 `enabled`）；服务器不提供时 404。只能用会话 |
 | POST | `/me/channels/{kind}/test` | 往这种方式发一条测试消息 → 204；邮件发到验证过的邮箱，QQ 发到绑定的 QQ，别的发到 `target`，没有时 400，发不出去时 502，别的方式的 `message` 写明对方回复了什么。只能用会话 |
-| POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话 |
-| POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
+| POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话。连续输错后 429，同登录 |
+| POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400，连续输错后 429，同登录；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
 | GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`；会话另有 `default_name`，登录时设备报的名称，改过名的 `name` 是改后的；经它登记了[设备](data-model.md#devices)的另有 `device`，那台设备的 ID（几台时是第一台），备注在设备上。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
 | PATCH | `/tokens/{id}` | 给会话改名 `{name}`，`null` 或空白改回默认名称；不是会话时 400。只能用会话。经这个会话登记的[设备](design.md#远程锁定和解锁)跟着改名（`device.alias`）；设备没改成时会话改回原名，网盘没有回应、可能已改成时不改回 |
 | POST | `/tokens` | 生成 API 令牌：`{name, scope}` → `{token, secret}` |
@@ -112,7 +112,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `task_colors` | 事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色 | `true` |
 | `countdown_all` | [倒数日](ui.md#事项行)插件开着时，所有事项的截止都写成还有几天；否则只有开了倒数日的[标签](design/tags.md#颜色和日历标记)上的 | `false` |
 | `keep_done` | 0–20 | 0 |
-| `keep_chains` | 和还没结束的事项有先后关系的已结束事项在文件夹和“接下来”里留不留在原处，见[设置](ui/settings.md) | `false` |
+| `keep_chains` | 和还没结束的事项有先后关系的已结束事项留不留在原处，见[设置](ui/settings.md)：`true` 文件夹和“接下来”里都留，`false` 都不留 | 只在文件夹里留 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`，没给 `sort_key` 移进别的文件夹的事项也一样；同一个改动里的几项按改动里的顺序 | `top` |
 | `hidden_from_next` | 文件夹的 ID：它们和里面的子文件夹的事项不在[接下来](design.md#接下来)里，筛选时选了它或它里面的文件夹的除外；删了的留着也不碍事 | `[]` |
@@ -326,7 +326,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |
-| 429 | `too_many` | 发[邮件提醒](design/push.md#邮箱)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
+| 429 | `too_many` | [连续输错密码](design.md#账号)，还没到能再试的时候；发[邮件提醒](design/push.md#邮箱)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
 | 502 | `github_unreachable` | 连不上 GitHub（装、更新插件，读社区插件，经服务器取安装包）：文案写明是服务器连不上，本机模式是这台设备或电脑连不上 |
 | 502 | `upstream` | 外部的服务出错：取 AI 整理的模型列表时模型接口出错，发验证码或测试邮件时发信服务器出错 |
 | 410 | `resync` | `since` 早于保留期、比最新的还大，或者服务端恢复过快照，需要重新下载 `/snapshot` |

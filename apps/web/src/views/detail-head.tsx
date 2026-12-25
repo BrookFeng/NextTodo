@@ -15,7 +15,7 @@ import { daysBefore, repeatText, usual } from "../domain/repeat";
 import { Tip } from "../ui/feedback";
 import { Bell, CirclePlay, Clock, Hourglass, Icon, Plus, Repeat, Tag as TagIcon, Users } from "../ui/icons";
 import { MenuButton, type MenuItem } from "../ui/menu";
-import { FolderGlyph } from "./folder-look";
+import { FolderGlyph, placeBesideGlyph } from "./folder-look";
 import { Reminders } from "./remind";
 import { dueClass } from "./rows";
 import { namesOf } from "./share";
@@ -29,7 +29,7 @@ export function FolderPath({ board, folder, onClick, onReveal }: { board: Board;
   const inner = (
     <>
       <FolderGlyph board={board} id={folder} size={14} />
-      <span>{board.place(folder)}</span>
+      <span>{placeBesideGlyph(board, folder)}</span>
     </>
   );
   return (

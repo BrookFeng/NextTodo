@@ -456,6 +456,42 @@ async fn a_task_copies_open_again_with_its_attachments_and_no_dependencies() {
 }
 
 #[tokio::test]
+async fn tasks_copied_together_keep_the_dependencies_between_them_and_no_others() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    // 审价 → 盖章 → 归档, waiting for one that is not copied, with one more after them.
+    for (title, after) in [("报价", json!([])), ("审价", json!([1])), ("盖章", json!([2])), ("归档", json!([3])), ("付款", json!([3]))]
+    {
+        t.ok(&s, "add", json!({ "title": title, "folder": "/合同", "after": after })).await;
+    }
+    t.ok(&s, "done", json!({ "tasks": [1, 2] })).await;
+    let copied = t.ok(&s, "copy", json!({ "tasks": [4, 3, 2, 3] })).await;
+    let list = t.ok(&s, "list", json!({ "folder": "/合同" })).await["data"]["tasks"].clone();
+    let titles = |list: &Value| list.as_array().unwrap().iter().map(|x| x["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!(titles(&list), ["盖章", "付款", "归档", "审价", "盖章", "归档"], "after the rest, in the order they were in");
+    assert_eq!(numbers(&list)[3..], [8, 7, 6], "numbered as they were given");
+    assert_eq!(list[3]["status"], "ready", "waiting for no other, open again");
+    let [first, second, third] = numbers(&list)[3..].try_into().unwrap();
+    let graph = t.ok(&s, "graph", json!({ "folder": "/合同" })).await["data"].clone();
+    let between: Vec<(i64, i64)> = graph["edges"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{graph}"))
+        .iter()
+        .map(|e| (e["before"].as_i64().unwrap(), e["after"].as_i64().unwrap()))
+        .filter(|(before, after)| [first, second, third].iter().any(|n| n == before || n == after))
+        .collect();
+    assert_eq!(between, [(first, second), (second, third)]);
+    t.ok(&s, "undo", json!({ "batch": copied["data"]["batch"] })).await;
+    assert_eq!(titles(&t.ok(&s, "list", json!({ "folder": "/合同" })).await["data"]["tasks"]), ["盖章", "付款", "归档"]);
+
+    // Into one folder, from wherever they are.
+    t.ok(&s, "copy", json!({ "tasks": [2, 3], "to": "/" })).await;
+    let root = t.ok(&s, "list", json!({})).await["data"]["tasks"].clone();
+    assert_eq!(titles(&root), ["审价", "盖章"]);
+    assert_eq!(root[1]["status"], "waiting");
+}
+
+#[tokio::test]
 async fn a_repeating_task_moved_this_time_only_goes_on_from_the_day_it_was_due() {
     let t = TestApp::new();
     let s = t.admin().await;

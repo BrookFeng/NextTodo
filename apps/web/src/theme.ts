@@ -340,7 +340,7 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
     const shown = kind === "gradient" && theirs !== undefined ? { surface: backdrop(a, night).surface, backdrop: theirs } : behind(a, kind, night, picture?.url);
     // What opens over the page is on a gradient, whatever is behind the page: a picture would be sharp under its text.
     const pane = theirs !== undefined && !look?.images ? theirs : behind(a, "gradient", night).backdrop;
-    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop, "--pane": pane }, glassLook(g));
+    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop, "--pane-backdrop": pane }, glassLook(g));
     // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
     // the gradient the widget has.
     if (kind === "desktop") made["--widget-backdrop"] = theirs ?? behind(a, "gradient", night).backdrop;
@@ -400,12 +400,29 @@ export function applyTheme() {
       else localStorage.removeItem(key);
     }
   }
-  // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
-  if (app === "ios") void SystemBars.setStyle({ style: night ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
-  // The quick add card leaves the bars to the app it is over.
-  else if ((app === "android" || app === "harmony") && !beside) void NextTodo.setSystemBars({ color: surface, dark: night });
+  bars = { color: surface, dark: night };
+  showBars();
   // The next start's launch screen in this look, as far as Android can (docs/ui.md#启动画面).
   if (app === "android" && !beside) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
+}
+
+let bars: { color: string; dark: boolean } | undefined;
+let black = false;
+
+/** The icons of the system's bars, and of a HarmonyOS computer's window's buttons, as the page under them needs. */
+function showBars() {
+  if (!bars) return;
+  const dark = bars.dark || black;
+  // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
+  if (app === "ios") void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+  // The quick add card leaves the bars to the app it is over.
+  else if ((app === "android" || app === "harmony") && !beside) void NextTodo.setSystemBars({ color: bars.color, dark });
+}
+
+/** Something black covers the whole page, a picture, or is gone again. */
+export function coverInBlack(on: boolean) {
+  black = on;
+  showBars();
 }
 
 let native: { look: NativeLook; variables: PublicVariables } | undefined;

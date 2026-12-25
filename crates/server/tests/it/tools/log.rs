@@ -317,6 +317,55 @@ async fn the_log_pages_back_finds_deletions_and_says_what_is_undone() {
 }
 
 #[tokio::test]
+async fn the_log_finds_what_was_changed_as_it_was_and_what_was_deleted() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "mkdir", json!({ "path": "/法务" })).await;
+    t.ok(&s, "add", json!({ "title": "寄合同", "description": "给李老师", "tags": ["早上"], "folder": "/法务" })).await;
+    t.ok(&s, "add", json!({ "title": "买菜" })).await;
+    t.ok(&s, "edit", json!({ "task": 2, "title": "买水果" })).await;
+    t.ok(&s, "attach", json!({ "task": 2, "name": "清单.txt", "data": "5rC05p6c" })).await;
+    let snap = t.snapshot(&s).await;
+    let id = |kind: &str, i: usize| snap[kind][i]["id"].clone();
+    t.ok(&s, "delete", json!({ "tasks": [1] })).await;
+    // One batch deletes an attachment and retitles its task.
+    let r = t
+        .mutate(
+            &s,
+            json!([{ "op": "attachment.delete", "id": id("attachments", 0) }, { "op": "task.update", "id": snap["attachments"][0]["task_id"], "title": "买梨" }]),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.ok(&s, "delete", json!({ "folders": ["/法务"] })).await;
+    let found = |args: Value| {
+        let t = &t;
+        let s = s.clone();
+        async move {
+            let log = t.ok(&s, "log", args).await["data"].clone();
+            log.as_array()
+                .unwrap()
+                .iter()
+                .map(|b| (b["head"]["kind"].as_str().unwrap().to_owned(), b["only_deletes"] == true))
+                .collect::<Vec<_>>()
+        }
+    };
+    let batch = |kind: &str, only_deletes: bool| (kind.to_owned(), only_deletes);
+    // By its words in the title and the description, by its tag and by its number; deleted, that alone.
+    for query in ["李老师 合同", "#早上", "#1"] {
+        assert_eq!(found(json!({ "query": query })).await, [batch("task_deleted", true), batch("task_created", false)], "{query}");
+        assert_eq!(found(json!({ "query": query, "deleted": true })).await, [batch("task_deleted", true)], "{query}");
+    }
+    // As it was called before a change, however far back, the limit being of those found.
+    assert_eq!(found(json!({ "query": "买菜", "limit": 2 })).await, [batch("task_edited", false), batch("task_created", false)]);
+    // Of what a batch deletes, not of what else it changes; undoing it does more than bring that back.
+    assert_eq!(found(json!({ "query": "清单", "deleted": true })).await.iter().map(|b| b.1).collect::<Vec<_>>(), [false]);
+    assert_eq!(found(json!({ "query": "买梨", "deleted": true })).await, []);
+    assert_eq!(found(json!({ "query": "法务", "deleted": true })).await, [batch("folder_deleted", true)]);
+    assert!(text(&t.ok(&s, "log", json!({ "query": "预算" })).await).contains("未找到符合“预算”的改动"));
+    assert_eq!(t.tool(&s, "log", json!({ "query": " " })).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn undoing_says_what_it_left_alone_as_it_changed_again_since() {
     let t = TestApp::new();
     let s = t.admin().await;

@@ -127,6 +127,15 @@
 /* A banner takes the top of the window, the buttons too: beside them, as high as the phone layout's bar. */
 .macos .banners > .banner:first-child { min-height: calc(56px / var(--zoom)); padding-left: calc(84px / var(--zoom)); }
 
+/* ---------- HarmonyOS app on a computer ---------- */
+/* The window's buttons are at the top right, over the page, as far down as `--system-top` (docs/harmonyos.md#电脑). The columns
+   go up to the top all the same; what is in the middle and the details starts that much lower as it takes to clear them. Under
+   a banner, which clears them itself, all is as anywhere. */
+.harmony-computer .app.desk:not(.with-banner) { --drop: max(0px, var(--system-top) - 24px); padding-top: 0; }
+.harmony-computer .desk:not(.with-banner) .main { padding-top: var(--drop); }
+.harmony-computer .desk:not(.with-banner) .detail-pane { padding-top: calc(var(--drop) + 6px); }
+.harmony-computer .desk:not(.with-banner) .side-closed > .side-toggle { top: calc(31px + var(--drop)); }
+
 /* ---------- the desktop app's menu bar or tray panel ---------- */
 /* On macOS, Linux and Windows 10 the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */
 :is(.macos, .linux, .windows10).in-panel, :is(.macos, .linux, .windows10).in-panel body { background: transparent; }

@@ -32,6 +32,20 @@ const snapshot = {
 } as unknown as Snapshot;
 const board = new Board(snapshot, { today: "2026-12-04" }, "me");
 
+test("a folder is written without the emoji its name starts with too, but where another is so named", () => {
+  const named = (names: [string, string | null, string][]) =>
+    new Board({ ...snapshot, folders: names.map(([id, parent_id, name], i) => ({ ...snapshot.folders[0], id, parent_id, name, sort_key: String(i) })), shares: [] }, { today: "2026-12-04" }, "me");
+  const emoji = named([["work", null, "👔工作"], ["weekly", "work", "📝 周报"], ["plain", null, "生活"], ["home", null, "🏠生活"]]);
+  expect(["写完 @工作", "写完 @👔工作", "写完 @工作/周报", "写完 @周报"].map((text) => takeFolder(text, emoji))).toEqual([
+    ["写完", "work"],
+    ["写完", "work"],
+    ["写完", "weekly"],
+    ["写完", "weekly"],
+  ]);
+  expect(takeFolder("买菜 @生活", emoji)).toEqual(["买菜", "plain"]);
+  expect(foldersFor(emoji, "工").map((o) => o.written)).toEqual(["👔工作"]);
+});
+
 describe("takeFolder", () => {
   test.each([
     ["写完 @工作/周报", "写完", "work-weekly"],

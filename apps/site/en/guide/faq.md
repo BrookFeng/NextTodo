@@ -50,7 +50,7 @@ Yes, though it isn't on the App Store: install it from a computer with iloader, 
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 
-Yes. Phones, tablets and computers on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account, see [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
+Yes. Phones, tablets and computers on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account. The first time takes a computer or an Android phone; after that it can all be done on the HarmonyOS phone. See [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
 
 ### On HarmonyOS, installing says the app identity in pack.info doesn't match the HAP's manifest {#harmony-identity}
 
@@ -91,9 +91,12 @@ You need a server only to sync in real time across networks, or to share folders
 
 Yes. Add an AAAA record for your domain pointing to the server's IPv6 address, and have the reverse proxy take IPv6 requests (Caddy does by default; Nginx needs a line `listen [::]:443 ssl;`). With Docker, the container doesn't need IPv6; see [server](./server#proxy). Without a domain, write the IPv6 address in brackets: `[2408:8207::1]` with HTTPS (see [IP address only](./server#ip)), or the whole `http://[2408:8207::1]:8080` for [plain HTTP](./server#http). The phones and computers connecting to it need IPv6 too: mobile data usually has it, but some office and school networks don't, and it can't be reached from there.
 
-### Nutstore says "Drive authentication failed (HTTP 401)" {#jianguoyun-401}
+### Nutstore says "Drive authentication failed (HTTP 401)" or "The drive refused the request (HTTP 400)" {#jianguoyun-401}
 
-Most likely the password is wrong: it must be Nutstore's **app password**, not the one you sign in to Nutstore with. App passwords are made on Nutstore's website, see [Nutstore's app password](./local#nutstore-s-app-password).
+Most likely the password or the username is wrong:
+
+- The password must be Nutstore's **app password**, not the one you sign in to Nutstore with. App passwords are made on Nutstore's website, see [Nutstore's app password](./local#nutstore-s-app-password).
+- The username must be the account you sign in to Nutstore with, usually an email address, not your display name. With Chinese characters in either, the message says HTTP 400.
 
 <img src="../../../../docs/images/en/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Nutstore username and app password filled in">
 
@@ -278,10 +281,13 @@ Both are NextTodo's reminders. With "Pop-up reminders" on, a card pops up at the
 
 ### On Android, reminders stop soon after the app goes to the background {#background}
 
-On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again:
+On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again, and the top of Next says "The last reminder came … late". Set it up like this:
 
 1. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row.
-2. Allow autostart, and set the battery saver to "No restrictions". On Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
+2. Allow it to start by itself and run in the background, and lift the battery limits; each brand calls these something else:
+   - Xiaomi, Redmi (HyperOS): allow "Autostart", and set the battery saver to "No restrictions". Autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
+   - Honor, Huawei: under "Apps → App launch" in the system settings, turn off "Manage automatically" for NextTodo, and turn on "Auto-launch", "Secondary launch" and "Run in background".
+   - OPPO, OnePlus, vivo and others: search the system settings for "auto-launch" and "battery usage", and let NextTodo start by itself and run in the background.
 3. If reminders still come late or not at all (on OPPO and OnePlus phones, say), turn on "Alarm mode" in "Settings → Reminders": reminders are set as alarms, which usually come on time more reliably, though the status bar may show an alarm icon.
 4. If the system still often closes the app, turn on "Backup reminders" in "Settings → Reminders": when the app doesn't remind you on time, the system calendar does a minute later, even with the app closed. The calendar's reminders have no "Done" button; deal with the task in the app. Turn it off before uninstalling the app, or the calendar goes on reminding you; if the app is gone already, delete the "NextTodo reminders" calendar in the calendar app.
 
@@ -359,7 +365,9 @@ As "Images AI read" in "Settings → AI" says: with "Keep", all stay on the task
 
 From TickTick, use the "TickTick import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin" (NextTodo 1.2 or later). In a browser on a computer, open ticktick.com, click your avatar → Settings → Account → Backup & Restore → Generate Backup, and you get a .csv file; open the plugin, choose that file, look over the preview and import. Lists, subtasks, tags, repeats, reminders and times done come along, and it can be undone; see [Use plugins](./using-plugins).
 
-From others with no plugin yet, like Microsoft To Do, copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup). With many tasks, and an app that can export a file, hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time. To connect it, tap "Copy the connect message" in "Settings → Agents" and send it to the agent: the code is in that message. Then tell it "Import the tasks in this file into NextTodo, a folder for each list, leaving out those already done".
+From Microsoft To Do, use the "Microsoft To Do import" plugin: sign in to Microsoft and it brings your lists and tasks over in one go; see [Move from Microsoft To Do](./from-microsoft-todo).
+
+From others with no plugin yet, copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup). With many tasks, and an app that can export a file, hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time. To connect it, tap "Copy the connect message" in "Settings → Agents" and send it to the agent: the code is in that message. Then tell it "Import the tasks in this file into NextTodo, a folder for each list, leaving out those already done".
 
 From Outlook, Google Calendar, Apple Calendar and others that export .ics files, use the "Calendar import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin", open it, tap "Choose an .ics file", look over the events listed and import them: repeats and reminders come along; see [Use plugins](./using-plugins). Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them to AI.
 
@@ -381,7 +389,7 @@ Yes. NextTodo has an API, a command line and MCP, which do all the app can: writ
 
 ### A time I typed in the add box wasn't picked up {#typed-time}
 
-Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. So is how often: "team meeting every friday 3pm", "practice every day", "gym every mon, wed and fri" or "standup every weekday at 9:30am" repeats that way once added. Still up past midnight and writing "tomorrow" for the day about to start? Tap "Make it today" beside the due time. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
+Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. So is how often: "team meeting every friday 3pm", "practice every day", "gym every mon, wed and fri" or "standup every weekday at 9:30am" repeats that way once added. A dot does for the colon after a day or before am or pm, like "lunch friday 12.30" or "call Ann 3.20pm"; "23.12" by itself may be a date, so write "23:12". Still up past midnight and writing "tomorrow" for the day about to start? Tap "Make it today" beside the due time. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
 
 ### Can I make a process a template to reuse? {#template}
 
@@ -518,7 +526,7 @@ Tasks repeating every day or week are drawn on NextTodo's calendar each time. To
 
 ### Can I get a deleted task back? {#restore}
 
-Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, and undo that change there; see [History](./basics#log). History keeps 90 days and lists the last 7 at first: for older ones tap "Show changes older than 7 days" at the bottom, then "Load more" if it's not there yet.
+Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, search for words from its title or description, and tap "Restore" on the right; see [History](./basics#log). When a search finds nothing and it may have been deleted, "Look among what was deleted" under it takes you there. History keeps only 90 days: what was deleted earlier can't be brought back.
 
 ### Can I put everything back as it was a few days ago? {#go-back}
 
@@ -553,7 +561,7 @@ The sound when done is off by default, and set on each device: turned on on the 
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
-You don't need the GitHub app; having it changes nothing. Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps. In local mode on a computer, NextTodo follows the system's proxy settings: turning on "System proxy" in your proxy app is enough (automatic configuration by a PAC script isn't supported); on a phone, use a proxy that works as a VPN. If GitHub still can't be reached, on a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
+You don't need the GitHub app; having it changes nothing. Community plugins and installs from GitHub are fetched by the server (in local mode, by this device): it asks GitHub for the latest version, then downloads the package, from a mirror in China when GitHub won't give it (one released less than half a day ago may not be there yet). They fail only when it can't even ask for the latest version, and the message says which side can't reach GitHub. With a server, no proxy on your phone or computer helps. In local mode on a computer, NextTodo follows the system's proxy settings: turning on "System proxy" in your proxy app is enough (automatic configuration by a PAC script isn't supported); on a phone, use a proxy that works as a VPN. If it still can't but your browser can open GitHub, tap "Download in the browser" in the dialog that opens, then "Install from file" and pick the `plugin.zip` it downloaded. You can also download it on another device, bring it over, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
 
 ### A plugin has a new version but never updates {#plugin-update}
 

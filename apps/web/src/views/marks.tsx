@@ -2,14 +2,17 @@
 // folding away, and the tasks it unlocked flash.
 
 import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation } from "wouter";
+import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
+import { openMain } from "../desktop";
 import type { Dated } from "../domain/board";
 import { useView } from "../session";
 import { pace } from "../theme";
 import { tr } from "../i18n";
 import type { Snack } from "../ui/feedback";
-import { opensHere, useSelection } from "./nav";
+import { addedUrl, opensHere, useSelection } from "./nav";
 
 interface Marks {
   /** Ticked, for as long as what ticking does takes. */
@@ -38,6 +41,8 @@ interface Marking {
   /** 查看 on the snackbar of what unlocked these: the one's details, or a dialog listing them; in the main window from
    * a widget with no room for it. None without any. */
   viewing(unlocked: Task[]): Snack["more"];
+  /** Likewise of what `change` added: the one's details, or the page listing them. */
+  viewingAdded(change: MutationId, added: TaskId[]): Snack["more"];
   /** Puts that dialog away. */
   unlist(): void;
 }
@@ -63,7 +68,10 @@ const POP_MS = 550;
 export function MarksProvider({ children }: { children: ReactNode }) {
   const { board } = useView();
   const [marks, setMarks] = useState(NONE);
+  const user = board.me;
+  const [, navigate] = useLocation();
   const { select: selectNow } = useSelection();
+  // As the page is when a snackbar's 查看 is clicked, which may be another than when it showed.
   const select = useRef(selectNow);
   useEffect(() => {
     select.current = selectNow;
@@ -109,8 +117,16 @@ export function MarksProvider({ children }: { children: ReactNode }) {
         const ids = unlocked.map((t) => t.id);
         // A small widget has no room to list several.
         if (!ids.length || (ids.length > 1 && !opensHere())) return;
-        // On the page as it is by then, which the user may have left meanwhile.
         return { label: tr("查看"), onClick: () => (ids.length === 1 ? select.current(ids[0]) : setMarks((m) => ({ ...m, listed: ids }))) };
+      },
+      viewingAdded(change, added) {
+        if (!added.length) return;
+        const list = () => {
+          const url = addedUrl(user, change, added);
+          if (opensHere()) navigate(url);
+          else void openMain(url);
+        };
+        return { label: tr("查看"), onClick: () => (added.length === 1 ? select.current(added[0]) : list()) };
       },
       unlist: () => setMarks((m) => ({ ...m, listed: null })),
       completed(id, unlocked, by, was) {
@@ -140,7 +156,7 @@ export function MarksProvider({ children }: { children: ReactNode }) {
       change("fresh", [id], false);
     };
     return [marking, undone] as const;
-  }, []);
+  }, [user, navigate]);
   // A time just done taken back while it lingers, by its undo, from the history or on another device: the
   // task as it is again.
   useLayoutEffect(() => {

@@ -74,6 +74,7 @@ struct Index {
         }))
         .onLoadIntercept((event) => openOutside(event.data))
         .onRenderExited(() => rendererGone())
+        .onTouch((event) => Shell.touched(event))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .width('100%')
         .height('100%')

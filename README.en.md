@@ -17,71 +17,44 @@
 </picture>
 
 <p align="center">
-  <a href="https://www.bilibili.com/video/BV1adW76wEpD"><img src="docs/images/video-cover.webp" width="640" alt="Video: see only what you can do now"></a>
-  <br>
   <a href="https://www.bilibili.com/video/BV1adW76wEpD">▶ Watch the introduction on Bilibili (2 minutes, in Chinese)</a>
 </p>
 
-## About
-
-Tasks can depend on one another, forming a directed acyclic graph. From it NextTodo works out each task's state: one whose prerequisites have all ended (done or dropped) and whose Available from time has come can be started; the rest wait. The home page always lists what you can do now; finish one, and the follow-ups it unlocks appear right away.
-
-The app can work on its own device, with no server or account, and sync between devices through a cloud drive. Or it can connect to a server you run yourself, syncing the web, Android, iOS, HarmonyOS, macOS, Windows and Linux in real time, and still working offline. Agents can manage all your tasks through the command line and MCP; every change is recorded and can be undone.
-
 ## Features
 
-- **Only what you can do now**: Next lists the tasks you can start; finish one, and the tasks it unlocks show up.
-- **Order at a glance**: a folder's tasks are listed in order, with a rail on the left drawing the dependencies; in the graph, draw lines to add more.
-- **Folders and tags**: nest folders as deep as you like to keep projects apart; tags sort and filter tasks across folders; the filters you use often can be pages like Today and Inbox.
-- **Due dates, repeats and reminders**: set due times and spans, Available from, repeats (by the lunar calendar and days off too) and several reminders, with a notification on time.
-- **Calendar**: your schedule by month, by week or as a timeline, with lunar dates, festivals, days off and made-up workdays.
-- **Shared folders**: share a folder to split up a project, and assign tasks to people; everyone sees only what's theirs.
-- **AI**: hand a long note you jotted down to a model you set up, and it turns it into tasks in order.
-- **Agents**: agents manage all your tasks through the command line, MCP and the HTTP API.
-- **Plugins**: add plugins such as a Pomodoro timer, habits or themes as you need them, or [write your own](https://juniexd.github.io/NextTodo/en/guide/plugins).
-- **Undo**: 90 days of changes are on record; undo them one by one, and find what was deleted by mistake.
-- **Sync, and offline**: use it on one device, or sync your devices through a cloud drive or your own server; it works offline and catches up once online.
-- **Widgets and the mini window**: widgets on Android, HarmonyOS, Mac and Windows, and on computers also a mini window from the menu bar or tray, to see, check off and add tasks without opening the app.
+### See only what you can do now
 
-How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/guide/basics) on the website.
+The home page, Next, lists only tasks whose prerequisites are done and whose time has come. The rest appear once they can be done, with no need to go over the whole list every day.
+
+### The order at a glance
+
+Tasks in a folder are listed in order, with a track on the left showing the dependencies. The graph shows the structure of the whole project: which tasks can go on at the same time, and which are still waiting. Draw a line in it to set what comes first.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/graph-dark.webp">
-  <img src="docs/images/en/graph-light.webp" alt="The graph">
+  <img src="docs/images/en/graph-light.webp" alt="Graph: the tasks of a project and their order">
 </picture>
+
+### AI
+
+Enter a passage of text, or attach screenshots and photos, and AI turns it into tasks with their times and order, added once you confirm. It needs a model you set up: DeepSeek, Qwen, OpenAI and others, or one that runs locally.
+
+### Agents
+
+Claude Code, Codex and other agents can manage all your tasks: break down plans, update progress, write weekly reports. Copy the connect message in the settings and send it to the agent to connect it. Every change an agent makes is recorded and can be undone.
+
+### Every platform, offline too
+
+Android, iOS, HarmonyOS, macOS, Windows, Linux and the web share one interface. Widgets and the menu bar window let you view, complete and add tasks without opening the app. It works offline and syncs once online.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/phones-dark.webp">
   <img src="docs/images/en/phones-light.webp" alt="Next, a folder and the graph on phones">
 </picture>
 
-## Get started
+### Your data under your control
 
-### 1. Install the app
-
-| Platform | Download | Requires |
-|---|---|---|
-| Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
-| iOS | Install [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa) from a computer, see [Download and install](https://juniexd.github.io/NextTodo/en/guide/install#ios) | iOS 16.4 or later |
-| HarmonyOS | Install [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) with a sideloading tool, see [Download and install](https://juniexd.github.io/NextTodo/en/guide/install#harmonyos) | HarmonyOS 5 or later |
-| macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple silicon, macOS 14 or later |
-| macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel, macOS 14 or later |
-| Windows | [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 or 11, x64 |
-| Linux | [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) | Ubuntu 22.04, Debian 12 or later, x86_64 |
-| Linux | [NextTodo-linux-x64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) | Fedora 38, openSUSE Tumbleweed or later, x86_64 |
-| Linux | [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage) | Other distributions with glibc 2.39 or later, x86_64 |
-| Linux | [NextTodo-linux-arm64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.deb), [NextTodo-linux-arm64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.rpm) | As the two above, on ARM64 (such as UOS V25 and deepin 23) |
-| Web | Open the [app page](https://juniexd.github.io/NextTodo/app/): no server, the data stays in that browser; on a phone it can be added to the home screen | No sync with other devices |
-| Web | Open the server's address in a browser; it can be installed as a PWA | A server set up first |
-
-The iOS app isn't on the App Store: install it from a computer with [iloader](https://github.com/nab138/iloader) and your own Apple ID, at no cost, installing it again every 7 days with your data kept, or refresh it on the phone with [SideStore](https://sidestore.io). The HarmonyOS app isn't on Huawei's AppGallery: a sideloading tool signs and installs it with your own Huawei account; Huawei phones on HarmonyOS 4 and earlier take the Android installer. The macOS and Windows installers aren't commercially signed. macOS blocks the first launch: click "Open Anyway" in System Settings → Privacy & Security. When Windows shows SmartScreen, click "More info → Run anyway"; a double-click installs for the current user, running as administrator installs for all users. On Linux, install the deb with `sudo apt install ./NextTodo-linux-x64.deb`, on Fedora the rpm with `sudo dnf install ./NextTodo-linux-x64.rpm`; make the AppImage executable and run it. See [Download and install](https://juniexd.github.io/NextTodo/en/guide/install) on the website.
-
-### 2. Choose how to use it
-
-The first time the app opens, pick one of two ways; their data is kept apart:
-
-- **Use on this device**: no server or account; the data stays on the device, with backup and restore. Several devices can sync through a cloud drive, or phones can connect to the app on a computer.
-- **Connect to a server**: sync between devices, and use the web version too. Set up the server first, with Docker or without, as [Deploy a server](https://juniexd.github.io/NextTodo/en/guide/server) on the website shows; the details are in the [deployment docs](docs/deploy.md) (in Chinese).
+No account is needed, and the data stays on your device. Several devices can sync through a cloud drive over WebDAV, or a phone can connect directly to a computer. To work with others, deploy a server of your own.
 
 <p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/modes-alone-dark.svg"><img src="docs/images/en/modes-alone-light.svg" width="49%" alt="One device: no account, the data stays on this phone or computer, backed up to a file"></picture>
@@ -90,68 +63,38 @@ The first time the app opens, pick one of two ways; their data is kept apart:
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/modes-server-dark.svg"><img src="docs/images/en/modes-server-light.svg" width="49%" alt="Your own server: phones, computers and the web, other people and agents all on the server, in real time"></picture>
 </p>
 
-### 3. Connect agents
+### More
 
-In the app, click "Copy the connect message" in Settings → Agents and send the message to an agent that can run commands (WorkBuddy, Claude Code, Codex and others): it installs the command line, connects and learns how to use NextTodo by itself. For a client that only speaks MCP, create a token by hand in the same dialog and fill in the MCP address and request header the page gives (in local mode, the `nexttodo mcp` command and environment variables). To install the command line yourself, use the desktop app's settings, or the script:
+- **Repeats and reminders**: repeat by week, month, lunar calendar or adjusted workdays, with several reminders for a task.
+- **Calendar**: month, week and timeline views, with public holidays marked.
+- **Shared folders**: users of the same server can share folders and assign tasks.
+- **Plugins**: over 50 from the community, including a pomodoro timer, habits, a Gantt chart and themes; you can also [write your own](https://juniexd.github.io/NextTodo/en/guide/plugins).
+- **Undo and restore**: changes of the last 90 days can be undone, and deleted items restored.
 
-```sh
-curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh
-```
+[Try it online](https://juniexd.github.io/NextTodo/app/) in a browser, with no installation or account.
 
-See [Connect agents](https://juniexd.github.io/NextTodo/en/guide/agent) on the website; the tools and the plan format are in [agent docs](docs/agent.md) (in Chinese).
+## Download
 
-More in the [guide](https://juniexd.github.io/NextTodo/en/guide/).
+| Platform | Package | Requirements |
+|---|---|---|
+| Android | [APK](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
+| iOS | [IPA](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa), [installed from a computer](https://juniexd.github.io/NextTodo/en/guide/install#ios) | iOS 16.4 or later |
+| HarmonyOS | [HAP](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap), [installed with a sideloading tool](https://juniexd.github.io/NextTodo/en/guide/install#harmonyos) | HarmonyOS 5 or later; on earlier versions, use the Android app |
+| macOS | [Apple silicon](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) · [Intel](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | macOS 14 or later |
+| Windows | [EXE](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 or 11 |
+| Linux | [deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) · [rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) · [AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)<br>ARM64: [deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.deb) · [rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.rpm) | Ubuntu 22.04, Debian 12, Fedora 38 or later, and others |
 
-## Development
+The macOS and Windows packages are not commercially signed. If the system blocks them the first time, follow [Download and install](https://juniexd.github.io/NextTodo/en/guide/install). To sync devices in real time through a server, see [Deploy a server](https://juniexd.github.io/NextTodo/en/guide/server).
 
-| What | Command |
-|---|---|
-| Run every check (Rust, the server built for the browser, generated types, the web app, the desktop app's shell, Android native lint, doc links), first clearing build caches not rebuilt for a while | `pnpm install --frozen-lockfile && ./check.sh` |
-| Install the browsers the checks use, once (some of the web app's tests run in Chromium and WebKit) | `cd apps/web && pnpm exec playwright install chromium-headless-shell webkit` |
-| Turn on the commit checks (commit messages, whether the changelog says it, changes to Android's native part) | `git config core.hooksPath .githooks` |
-| Start a development server (`127.0.0.1:8080`) | `cargo run -p nexttodo-server -- --data .dev-data serve` |
-| Make an admin | `cargo run -p nexttodo-server -- --data .dev-data create-admin <username>` |
-| Web development (`127.0.0.1:5173`, proxied to the development server) | `cd apps/web && pnpm install && pnpm dev` |
-| Check the web app | `cd apps/web && pnpm check` |
-| App page development ([local mode in the browser](docs/local/web.md), `/NextTodo/app/`, its server in the page) | `apps/web/scripts/wasm.sh && cd apps/web && pnpm dev --mode app` |
-| Install the command line `nexttodo` | `cargo install --path crates/cli` |
-| Point the command line at the development server | `nexttodo login --url http://127.0.0.1:8080` |
-| Package the iOS app (an unsigned IPA) | `cd apps/web && pnpm ios:build` |
-| Build a release (the server image's contents and every installer) | `deploy/build.sh` |
-| Preview the website | `cd apps/site && pnpm dev` |
+Tasks can be imported in one go from [Microsoft To Do](https://juniexd.github.io/NextTodo/en/guide/from-microsoft-todo), and from [TickTick and calendars](https://juniexd.github.io/NextTodo/en/guide/faq#import). New users may start with [Get started](https://juniexd.github.io/NextTodo/en/guide/).
 
-Building the Android, iOS and desktop apps is covered in [Android](docs/android.md#构建和签名), [iOS](docs/ios.md#构建和发布) and [Desktop](docs/desktop.md#构建), releasing in [Deployment](docs/deploy.md#构建发布). Read [AGENTS.md](AGENTS.md) before contributing. The development docs are in Chinese.
+## Feedback
 
-## Docs
+Questions and suggestions are welcome in [Issues](https://github.com/JunieXD/NextTodo/issues).
 
-| Doc | About |
-|---|---|
-| [Design](docs/design.md) | Scope, concepts and rules, sync, tech stack, deployment and updates |
-| [Interface](docs/ui.md) | Layout, interactions and visual rules |
-| [Data model](docs/data-model.md) | The database's tables and rules |
-| [API](docs/api.md) | The REST API and the sync protocol |
-| [Agents](docs/agent.md) | The command line, MCP and the tools |
-| [AI](docs/ai.md) | Organizing into tasks, organizing folders, model setups |
-| [Local mode](docs/local.md) | Working without a server, backup and restore, cloud drive sync |
-| [Web](docs/web.md) | The front end's structure, local data and sync |
-| [Android](docs/android.md) | The Android app and widgets |
-| [iOS](docs/ios.md) | The iOS app, reminders and installing |
-| [Desktop](docs/desktop.md) | The macOS, Windows and Linux apps |
-| [Deployment](docs/deploy.md) | Running your own server, upgrades, backups, building releases and the website |
+## Support the project
 
-## Community
-
-QQ group 1135479637: [join](https://qm.qq.com/q/yz6W1Q9NFS) or scan with QQ. Questions and ideas are also welcome in [GitHub Issues](https://github.com/JunieXD/NextTodo/issues).
-
-<img src="docs/images/qq-group.png" width="200" alt="The QQ group's QR code">
-
-## Sponsor
-
-NextTodo will always be free and open source. If it helps you, you can buy the author a milk tea on the website's [Sponsor](https://juniexd.github.io/NextTodo/en/sponsor) page, where the thank-you list is too.
-
-## License
-
-[MIT](LICENSE)
+NextTodo is open source under the [MIT](LICENSE) license and will always be free. If you find it useful, a star or a [sponsorship](https://juniexd.github.io/NextTodo/en/sponsor) is appreciated. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md) (in Chinese).
 
 ## Friends
 

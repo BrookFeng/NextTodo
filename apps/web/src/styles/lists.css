@@ -13,7 +13,7 @@
 /* Two cards one after the other, with no title between them, apart all the same. */
 :is(.group, section, .empty) + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
-.row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
+.row + .row::before, .rail-list + .row::before, .recap-note + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: var(--row-pad-y, 10px) 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
 .row:active > .row-inner, .row.pressed > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .row.selected > .row-inner { background: var(--secondary-container); }
@@ -202,6 +202,8 @@
    on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
 .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-wait: var(--tc-wait-l); --tc-faint: var(--tc-faint-l); }
 :root[data-scheme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-wait: var(--tc-wait-d); --tc-faint: var(--tc-faint-d); }
+/* The emoji a folder's or a filter's name starts with, as its icon. */
+.emoji-glyph { display: inline-grid; flex: none; place-items: center; line-height: 1; white-space: nowrap; }
 /* A task's marks in its folder's colour (docs/ui.md#事项的颜色). */
 :is(.check, .dot, .rail circle, .cal-dots i).fc { --primary: var(--fc-accent); --on-primary: var(--fc-on); }
 .node.ready.fc { --ring: var(--tc); background: var(--tc); color: var(--tc-on); }
@@ -281,6 +283,7 @@
 /* The change log: what was done as an icon, to what, how and by whom, and when on the right. */
 .log-list { --sep-left: 60px; }
 .log-row > .row-inner { width: 100%; text-align: start; }
+.log-restore { flex: none; margin: -8px -14px -8px -6px; }
 /* A run's batches unfolded under it, a step in (docs/ui/history.md). */
 .log-list .fold { --sep-left: 76px; }
 .log-list .fold .log-row > .row-inner { padding-left: 32px; }
@@ -488,6 +491,8 @@ label.row { cursor: pointer; }
 /* Under a filter's name, whether it is a page; over the folders, whether those inside them count. */
 .filter-paged { margin-bottom: 14px; }
 .filter-inside { margin-bottom: 8px; }
+/* Of all the group under it, whose title it follows. */
+.modal .group-note.filter-how { margin: 0 32px 8px; }
 /* The filters kept (docs/design/tags.md#保存的筛选), on as many lines as they take, saving and editing them
    last. */
 .kept-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px; }
@@ -523,6 +528,10 @@ label.row { cursor: pointer; }
 .graph-defs { position: absolute; width: 0; height: 0; }
 #arrow path, #arrow-hl path { fill: none; stroke: var(--graph-edge); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #arrow-hl path { stroke: var(--primary); }
+/* Under a chain, to tell it from the next: over the dots, under its lines and tasks, as round as they are; so light that the
+   lines a theme gives show on it as on the page. */
+.graph-band { position: absolute; z-index: -1; top: 0; left: 0; border-radius: calc(var(--node-r, 14px) + 6px); background: var(--surface-low); pointer-events: none; }
+@supports (color: color-mix(in srgb, red, red)) { .graph-band { background: color-mix(in srgb, var(--on-surface), transparent 96%); } }
 .react-flow__handle { visibility: hidden; }
 /* React Flow turns off pointer events on nodes it has no handlers for; the tasks handle their own. */
 .react-flow__node .node { pointer-events: auto; }
@@ -601,6 +610,11 @@ label.row { cursor: pointer; }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* A task's description under it, 4 lines of it till unfolded, in line with its title. */
+.recap-note { margin: -4px 0 0; padding: 0 16px 12px 52px; }
+.recap-note .md { padding: 0; font-size: 14px; line-height: 1.6; color: var(--on-surface-variant); cursor: auto; }
+.recap-note .folded .md { max-height: 6.4em; overflow: hidden; }
+.recap-note .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
 /* The AI's report on the days shown (docs/ui/recap.md#ai-总结), above what is listed: 8 lines of its Markdown till
    unfolded, fading out where they are cut. */
 .recap-report { margin-top: 4px; margin-bottom: 16px; }

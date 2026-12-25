@@ -53,6 +53,7 @@ mod tls;
 pub mod tools;
 #[cfg(not(target_family = "wasm"))]
 pub mod transfer;
+mod tries;
 #[cfg(not(target_family = "wasm"))]
 pub mod upgrade;
 pub mod ws;
@@ -160,6 +161,8 @@ pub struct AppState {
     pub setup: Option<Arc<str>>,
     /// In local mode, the code other devices sign in with (docs/local/lan.md#配对).
     pub pairing: Arc<pairing::Pairing>,
+    /// The wrong passwords in a row.
+    pub tries: Arc<tries::Tries>,
     /// The codes agents get their tokens with (docs/design/agent-setup.md#接入码).
     pub agent_codes: Arc<agent_setup::AgentCodes>,
     /// The devices running plugins' actions for agents, and the runs they were handed (docs/design/plugins/agent.md).
@@ -201,6 +204,7 @@ impl AppState {
             drive: Arc::default(),
             setup: None,
             pairing: Arc::default(),
+            tries: Arc::default(),
             runners: Arc::default(),
             agent_codes: Arc::default(),
             #[cfg(feature = "mail")]

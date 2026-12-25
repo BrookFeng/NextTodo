@@ -263,13 +263,13 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
     t.ok(&s, "mkdir", json!({ "path": "/工作" })).await;
     let shown = t.ok(&s, "prefs", json!({})).await;
     assert!(text(&shown).contains("有具体时间的事项默认提醒：不提醒"), "{shown}");
-    assert_eq!(shown["data"]["add_to"], Value::Null);
+    assert_eq!((&shown["data"]["add_to"], &shown["data"]["keep_chains"]), (&Value::Null, &json!("folders")));
 
     let set = t
         .ok(
             &s,
             "set_prefs",
-            json!({ "remind_timed": ["30m", 0], "remind_dated": "1d", "week_start": "sunday", "keep_done": 3, "keep_chains": true, "add_to": "/工作" }),
+            json!({ "remind_timed": ["30m", 0], "remind_dated": "1d", "week_start": "sunday", "keep_done": 3, "keep_chains": "all", "add_to": "/工作" }),
         )
         .await;
     // The first to come first, as the app lists them.
@@ -279,7 +279,7 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
     assert_eq!(data["remind_dated"], json!(["1d 09:00"]));
     assert_eq!(
         (&data["week_start"], &data["keep_done"], &data["keep_chains"], &data["add_to"]),
-        (&json!("sunday"), &json!(3), &json!(true), &json!("/工作"))
+        (&json!("sunday"), &json!(3), &json!("all"), &json!("/工作"))
     );
 
     // Only what is given changes; null takes one back to the default.

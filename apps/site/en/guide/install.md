@@ -122,16 +122,18 @@ If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" a
 
 Requires a phone, tablet or computer on HarmonyOS 5 or later (HarmonyOS NEXT). Huawei phones on HarmonyOS 4 and earlier take the Android installer, see [Android](#android).
 
-NextTodo isn't on Huawei's AppGallery: install it with a sideloading tool, which signs the app with your own Huawei account, at no cost.
+NextTodo isn't on Huawei's AppGallery: install it with a sideloading tool, which signs the app with your own Huawei account, at no cost. The first time takes a computer or an Android phone: HarmonyOS can't install its first sideloading tool by itself.
 
-1. Install a sideloading tool (such as Xiaobai Debug Assistant or Qingqi Installer) and sign in to your Huawei account as it explains.
-2. As the tool explains, turn on developer mode and wireless debugging on the phone (or tablet, or HarmonyOS computer), and connect the tool to it.
+1. On a computer or an Android phone, install a sideloading tool (such as Xiaobai Debug Assistant or HoKit) and sign in to your Huawei account as it explains.
+2. As the tool explains, turn on developer mode and wireless debugging on the HarmonyOS phone (or tablet, or computer), and connect the tool to it.
 3. Download [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) and install it with the tool.
 4. Open NextTodo and [choose how to use it](./#modes).
 
 ::: warning Reinstall before the signature expires
 Apps the tool signs expire: after 14 days with a Huawei account not verified with your real name, after 180 days with one that is. Before then, install it again with the same account in the tool; your data stays.
 :::
+
+To do without the other device from then on, also install a sideloading tool that runs on HarmonyOS (such as Qingqi Installer) that first time: installing, updating and reinstalling before the signature expires all happen on the HarmonyOS phone.
 
 ### Reminders {#harmonyos-reminders}
 
@@ -304,4 +306,5 @@ The app page and the web version opened over HTTPS check for new versions themse
 The version is in "Settings → About":
 
 - Tap "App version" ("Web version" on the app page and the web version over HTTPS) to check for updates now; the result shows below it, including when the server or GitHub can't be reached.
+- To update only when you choose, turn off "Check for updates automatically": the app stops checking, downloading and telling of new versions by itself, and you tap "App version" when you want one. Devices that sync through a cloud drive are best updated together: an older app may not be able to read what an updated one saved, and stops to ask for an update.
 - Android connected to a server rarely needs a new installer, so the installer's version is often older than the app version. When they differ, the installer's is written below "App version" too.

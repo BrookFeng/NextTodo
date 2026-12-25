@@ -10,7 +10,7 @@ import { tagAt } from "../domain/tags";
 import { useView } from "../session";
 import { SafeAreaContext } from "../ui/feedback";
 import { composing } from "../ui/keys";
-import { FolderGlyph } from "./folder-look";
+import { FolderGlyph, placeBesideGlyph } from "./folder-look";
 import { TagDot, useTagColor, useTags } from "./tags";
 
 /** The most listed to complete one being written. */
@@ -71,7 +71,7 @@ export function useCompletion(field: RefObject<HTMLTextAreaElement | null>, text
               shows: (
                 <>
                   <FolderGlyph board={board} id={o.id} size={16} />
-                  <span>{board.place(o.id)}</span>
+                  <span>{placeBesideGlyph(board, o.id)}</span>
                 </>
               ),
             }));

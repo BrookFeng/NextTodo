@@ -47,9 +47,9 @@ import { useMedia } from "../ui/hooks";
 import { Bell, Icon, Puzzle, Search, X } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
-import { language, tr } from "../i18n";
+import { BETWEEN, language, tr } from "../i18n";
 import { sizeLabel } from "./attachments";
-import { FolderGlyph } from "./folder-look";
+import { FolderGlyph, placeBesideGlyph } from "./folder-look";
 import { PictureViewer } from "./picture-viewer";
 import { pluginPageUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
@@ -229,7 +229,7 @@ export function AddPluginPage() {
           </>
         )}
       </p>
-      {github && <Community checking={checking} onPick={(id) => install.fromRepo(id, id)} />}
+      {github && <Community checking={checking} onPick={(p) => install.fromRepo(p.repository ?? p.id, p.id, said(p.name))} />}
       {install.element}
     </>
   );
@@ -283,7 +283,7 @@ let lastListed: { server: string; plugins: ListedPlugin[] } | null = null;
 const AT_ONCE = 20;
 
 /** The community list: searched, of a category, sorted as picked. */
-function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(id: PluginId): void }) {
+function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(p: ListedPlugin): void }) {
   const [, navigate] = useLocation();
   const { board } = useView();
   const [list, setList] = useState(() => (lastListed?.server === serverUrl() ? lastListed.plugins : null));
@@ -387,7 +387,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
             }}
           />
           {shown.slice(0, count).map((p) => (
-            <button key={p.id} className="row" onClick={() => (installed(p.id) ? navigate(pluginUrl(p.id)) : onPick(p.id))}>
+            <button key={p.id} className="row" onClick={() => (installed(p.id) ? navigate(pluginUrl(p.id)) : onPick(p))}>
               <div className="row-inner">
                 {/* Drawn as installed ones' are: the shape alone, in the text's colour. */}
                 {p.icon ? (
@@ -641,7 +641,7 @@ function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[]
             <div key={f} className="row">
               <div className="row-inner">
                 <FolderGlyph board={board} id={f} size={22} />
-                <span className="folder-main">{board.place(f)}</span>
+                <span className="folder-main">{placeBesideGlyph(board, f)}</span>
                 <span className="row-value">
                   <Tip label={tr("移除")}>
                     <button type="button" className="icon-btn sm" onClick={() => onChange(folders.filter((x) => x !== f))}>
@@ -914,10 +914,17 @@ function limits(m: Manifest): string[] {
 const recentlyChecked = new Map<string, { at: number; checked: CheckedPackage }>();
 const RECENTLY_MS = 10 * 60_000;
 
+/** The repository `said`, its address or `owner/name` as people write it, as the server reads it
+ * (`PluginId::repository` in crates/core). */
+const repoIn = (said: string) => /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/.exec(said.trim())?.[1];
+
+/** A plugin that can't be had, GitHub being out of reach, as `why` says: by its name, or its repository's. */
+type OutOfReach = { repo: string; name: string; why: string };
+
 /** Installing from a package the user picks or from GitHub: `pick` opens the picker, `fromRepo` downloads a
- * repository's latest release, `offer` asks to install one checked already; `element`, the picker and the
- * dialog to confirm; `busy`, the key of what is being checked meanwhile. With `id`, an update of that plugin
- * alone. */
+ * repository's latest release, of the plugin by `name` if known, `offer` asks to install one checked already;
+ * `element`, the picker and the dialogs; `busy`, the key of what is being checked meanwhile. With `id`, an update of
+ * that plugin alone. */
 function useInstall(id?: PluginId) {
   const [, navigate] = useLocation();
   const { board } = useView();
@@ -926,8 +933,9 @@ function useInstall(id?: PluginId) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [checked, setChecked] = useState<CheckedPackage | null>(null);
+  const [away, setAway] = useState<OutOfReach | null>(null);
   const installed = (plugin: PluginId) => board.snapshot.plugins.find((p) => p.id === plugin)?.package;
-  const check = async (key: string, asked: () => Promise<CheckedPackage>) => {
+  const check = async (key: string, asked: () => Promise<CheckedPackage>, from?: { repo: string; name?: string }) => {
     setBusy(key);
     try {
       const c = await asked();
@@ -936,8 +944,10 @@ function useInstall(id?: PluginId) {
       if (had && !c.plugin.startsWith("file/") && had.manifest.version === c.manifest.version) return snack(tr("已是最新版本"));
       setChecked(c);
     } catch (e) {
-      const help = helpWith(e);
-      snack({ text: forUser(tr("检查插件包"), e), ...(help && { action: tr("查看办法"), onAction: () => openHelp(help) }) });
+      const [help, why] = [helpWith(e), forUser(tr("检查插件包"), e)];
+      const repo = help && !id && from && repoIn(from.repo);
+      if (repo) return setAway({ repo, name: from.name ?? repo, why });
+      snack({ text: why, ...(help && { action: tr("查看办法"), onAction: () => openHelp(help) }) });
     } finally {
       setBusy(null);
     }
@@ -948,7 +958,7 @@ function useInstall(id?: PluginId) {
       await fileRequest("PUT", uploaded, new AbortController().signal, { blob: zip, type: "application/zip" });
       return api<CheckedPackage>("POST", "/plugins/check", { file: uploaded }, CHECK_TIMEOUT_MS);
     });
-  const fromRepo = (repo: string, key: string) =>
+  const fromRepo = (repo: string, key: string, name?: string) =>
     void (
       busy === null &&
       check(key, async () => {
@@ -958,8 +968,9 @@ function useInstall(id?: PluginId) {
         const c = await api<CheckedPackage>("POST", "/plugins/check", { repo }, CHECK_TIMEOUT_MS);
         if (!id && !installed(c.plugin)) recentlyChecked.set(at, { at: Date.now(), checked: c });
         return c;
-      })
+      }, { repo, name })
     );
+  const pick = () => busy === null && input.current!.click();
   const install = (c: CheckedPackage, on: Enabled | undefined, scope: FolderId[] | null) => {
     setChecked(null);
     // Installed, its package is the plugin's: those checked under another address too.
@@ -991,10 +1002,35 @@ function useInstall(id?: PluginId) {
           if (file) void chosen(file);
         }}
       />
+      {away && <ByBrowser of={away} onPick={() => (setAway(null), pick())} onClose={() => setAway(null)} />}
       {checked && <InstallDialog checked={checked} installed={installed(checked.plugin)?.manifest} onClose={() => setChecked(null)} onInstall={install} />}
     </>
   );
-  return { pick: () => busy === null && input.current!.click(), fromRepo, offer: setChecked, busy, element };
+  return { pick, fromRepo, offer: setChecked, busy, element };
+}
+
+/** What to do about a plugin the server, or this device in local mode, can't download: the browser may reach GitHub
+ * all the same, through a proxy the app doesn't use, say; what it downloads is then picked as a file. */
+function ByBrowser({ of, onPick, onClose }: { of: OutOfReach; onPick(): void; onClose(): void }) {
+  const at = `https://github.com/${of.repo}`;
+  const open = (url: string) => void window.open(url, "_blank", "noopener");
+  return (
+    <Modal title={tr("无法安装“{{name}}”", { name: of.name })} onClose={onClose}>
+      <p className="group-note">
+        {of.why}
+        <br />
+        {tr("如浏览器可打开 GitHub，请用它下载插件包，再从文件安装。")}
+        {BETWEEN}
+        <Help to="faq#plugin-github">{tr("查看办法")}</Help>
+      </p>
+      <div className="group settings">
+        <Action label={tr("用浏览器下载")} value="plugin.zip" onClick={() => open(`${at}/releases/latest/download/plugin.zip`)} />
+        <Action label={tr("从文件安装")} onClick={onPick} />
+        <Action label={tr("插件的仓库")} value={of.repo} onClick={() => open(at)} />
+      </div>
+      <p className="group-note">{tr("从文件安装的插件不自动更新")}</p>
+    </Modal>
+  );
 }
 
 /** Checking a package unpacks and packs it again: 20 MB on a slow server. */

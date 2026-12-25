@@ -1,10 +1,11 @@
 // The change log (docs/ui/history.md): the batches the user sees, newest first, of the last week until
 // asked for more, today's, yesterday's and those before apart, each opened to be undone; or only those
-// that delete something. As the `log` tool gives them, fetched from the top again as changes come in,
-// and undone by the `undo` tool: the local log has only the latest.
+// that delete something, to restore it; or those a search finds. As the `log` tool gives them, fetched from the
+// top again as changes come in, and undone by the `undo` tool: the local log has only the latest.
 
 import { ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "wouter";
 import { api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
 import type { LogBatch } from "../api/types/LogBatch";
@@ -15,7 +16,7 @@ import { Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useNow } from "../ui/hooks";
-import { Icon, Plus, Repeat, Trash2, Undo2 } from "../ui/icons";
+import { Icon, Plus, Repeat, Search, Trash2, Undo2 } from "../ui/icons";
 import { type LogGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { LookValue } from "./folder-look";
 import { tr } from "../i18n";
@@ -26,12 +27,23 @@ const PAGE = 50;
 const RECENT_MS = 7 * 24 * 3600_000;
 /** How soon after each other the same change to one task after another goes with the last. */
 const BURST_MS = 10 * 60_000;
+/** How long after the last letter typed the log is searched, which the server does. */
+const TYPING_MS = 300;
 
-const log = async (args: { limit?: number; deleted?: boolean; before?: number; batch?: number }) =>
+const log = async (args: { limit?: number; deleted?: boolean; query?: string; before?: number; batch?: number }) =>
   (await api<{ data: LogBatch[] }>("POST", "/tools/log", args)).data;
 
-const page = (deleted: boolean, before?: number) => log({ limit: PAGE, deleted, before });
+/** Which batches a list is of. */
+interface Of {
+  deleted: boolean;
+  query: string;
+}
 
+const same = <T extends Of>(a: T | null | undefined, b: Of): a is T => a?.deleted === b.deleted && a.query === b.query;
+
+const page = ({ deleted, query }: Of, before?: number) => log({ limit: PAGE, deleted, ...(query && { query }), before });
+
+/** The address may ask for what was deleted alone, searched for `q` (`deletedUrl`). */
 export function LogPage() {
   const { store } = useSession();
   const seq = useSyncExternalStore(store.subscribe, () => store.since);
@@ -39,13 +51,21 @@ export function LogPage() {
   const now = useNow();
   const { board } = useView();
   const closed = useClosedGroups(board.me);
-  const [deleted, setDeleted] = useState(false);
-  /** Whether those older than a week show too. */
-  const [older, setOlder] = useState(false);
-  /** The batches shown, of all or the deleted, and whether there are older ones; none while the first page
+  const [params] = useSearchParams();
+  const [deleted, setDeleted] = useState(params.has("deleted"));
+  const [typed, setTyped] = useState(params.get("q") ?? "");
+  const [query, setQuery] = useState(typed.trim());
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(typed.trim()), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  /** Whether those older than a week show too, as those found do. */
+  const [asksOlder, setOlder] = useState(false);
+  const older = asksOlder || query !== "";
+  /** The batches shown, of all or the deleted, or found, and whether there are older ones; none while the first page
    * comes. Those of the other kept while these are asked for, so that the page doesn't empty meanwhile. */
-  const [shown, setShown] = useState<{ deleted: boolean; batches: LogBatch[]; more: boolean } | null>(null);
-  const current = shown?.deleted === deleted;
+  const [shown, setShown] = useState<(Of & { batches: LogBatch[]; more: boolean }) | null>(null);
+  const current = same(shown, { deleted, query });
   const batches = shown?.batches ?? null;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -60,19 +80,20 @@ export function LogPage() {
   const asked = useRef(0);
   /** The oldest batch shown, and of which list: changes coming in fetch it again as far back, keeping the
    * place. */
-  const oldest = useRef<{ deleted: boolean; batch?: number }>(undefined);
+  const oldest = useRef<Of & { batch?: number }>(undefined);
   useEffect(() => {
-    oldest.current = shown ? { deleted: shown.deleted, batch: shown.batches.at(-1)?.batch } : undefined;
+    oldest.current = shown ? { deleted: shown.deleted, query: shown.query, batch: shown.batches.at(-1)?.batch } : undefined;
   }, [shown]);
 
   useEffect(() => {
     const at = ++asked.current;
-    const back = oldest.current?.deleted === deleted ? oldest.current.batch : undefined;
+    const of = { deleted, query };
+    const back = same(oldest.current, of) ? oldest.current.batch : undefined;
     void (async () => {
-      let list = await page(deleted);
+      let list = await page(of);
       let full = list.length === PAGE;
       while (full && back !== undefined && list[list.length - 1].batch > back && at === asked.current) {
-        const next = await page(deleted, list[list.length - 1].batch);
+        const next = await page(of, list[list.length - 1].batch);
         list = [...list, ...next];
         full = next.length === PAGE;
       }
@@ -84,25 +105,25 @@ export function LogPage() {
         asked.current++;
         // A page loaded meanwhile stays, and whether there are more after it.
         setShown((s) =>
-          back !== undefined && s?.deleted === deleted && s.batches.length && s.batches[s.batches.length - 1].batch < back
-            ? { deleted, batches: [...fresh, ...s.batches.filter((b) => b.batch < back)], more: s.more }
-            : { deleted, batches: fresh, more },
+          back !== undefined && same(s, of) && s.batches.length && s.batches[s.batches.length - 1].batch < back
+            ? { ...of, batches: [...fresh, ...s.batches.filter((b) => b.batch < back)], more: s.more }
+            : { ...of, batches: fresh, more },
         );
         setFailed(null);
       },
       (e: unknown) => {
         if (at !== asked.current) return;
         // Not the other list under this one's error.
-        setShown((s) => (s?.deleted === deleted ? s : null));
+        setShown((s) => (same(s, of) ? s : null));
         setFailed(forUser(tr("读取改动记录"), e));
       },
     );
-  }, [deleted, seq, tries]);
+  }, [deleted, query, seq, tries]);
 
   const loadMore = (list: LogBatch[]) => {
     const at = asked.current;
     setLoading(true);
-    page(deleted, list[list.length - 1].batch)
+    page({ deleted, query }, list[list.length - 1].batch)
       .then(
         (next) => {
           if (at !== asked.current) return;
@@ -113,8 +134,8 @@ export function LogPage() {
       .finally(() => setLoading(false));
   };
 
-  /** Whether it changed something. */
-  const undo = (batch: number) => {
+  /** Undoes `batch`, said to the user as restoring what it deleted if it `restores`; whether that changed something. */
+  const undo = (batch: number, restores = false) => {
     setUndoing((s) => new Set(s).add(batch));
     // Its changes (docs/agent.md#输出): none when what the batch changed is gone or changed back; and what it left alone,
     // changed again since, which servers older than the app don't say.
@@ -123,14 +144,14 @@ export function LogPage() {
         ({ data }) => {
           const changed = data.changes.length > 0;
           if (changed) setShown((s) => s && { ...s, batches: s.batches.map((b) => (b.batch === batch ? { ...b, undone: true } : b)) });
-          const said = changed ? tr("已撤销") : tr("无变化");
+          const said = !changed ? tr("无变化") : restores ? tr("已恢复", { context: "deleted" }) : tr("已撤销");
           const kept = data.kept ?? [];
           const items = kept.length > 1 ? tr("{{item}} 等 {{count}} 项", { count: kept.length, item: kept[0].text }) : kept[0]?.text;
           snack(items ? tr("{{said}}，保留之后的修改：{{items}}", { said, items }) : said);
           return changed;
         },
         (e: unknown) => {
-          snack(forUser(tr("撤销"), e));
+          snack(forUser(restores ? tr("恢复") : tr("撤销"), e));
           return false;
         },
       )
@@ -173,6 +194,10 @@ export function LogPage() {
           }}
         />
       </div>
+      <label className="search">
+        <Icon of={Search} size={18} />
+        <input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={deleted ? tr("搜索已删除的") : tr("搜索改动")} autoComplete="off" />
+      </label>
       {failed ? (
         <p className="empty">
           {failed}
@@ -185,12 +210,31 @@ export function LogPage() {
         current &&
         recent &&
         !recent.length && (
-          <p className="empty">{hidden ? (deleted ? tr("7 天内暂无删除") : tr("7 天内暂无改动")) : deleted ? tr("90 天内暂无删除") : tr("90 天内暂无改动")}</p>
+          <p className="empty">
+            {query
+              ? tr("90 天内未找到符合“{{query}}”的改动。", { query })
+              : hidden
+                ? deleted
+                  ? tr("7 天内暂无删除")
+                  : tr("7 天内暂无改动")
+                : deleted
+                  ? tr("90 天内暂无删除")
+                  : tr("90 天内暂无改动")}
+          </p>
         )
       )}
       {groups.map(([group, label]) => {
         const list = recent?.filter((b) => groupOf(b) === group) ?? [];
         const open = !closed.has(group);
+        const row = (b: LogBatch) => (
+          <LogRow
+            key={b.batch}
+            batch={b}
+            when={when(b)}
+            onOpen={() => setOpen(b.batch)}
+            restore={shown?.deleted && b.only_deletes && !b.undone ? { off: undoing.has(b.batch), run: () => void undo(b.batch, true) } : undefined}
+          />
+        );
         return (
           list.length > 0 && (
             <section key={group}>
@@ -199,7 +243,7 @@ export function LogPage() {
                 <div className="group log-list">
                   {bursts(list).map((run) =>
                     run.length === 1 ? (
-                      <LogRow key={run[0].batch} batch={run[0]} when={when(run[0])} onOpen={() => setOpen(run[0].batch)} />
+                      row(run[0])
                     ) : (
                       <Burst
                         key={run[0].batch}
@@ -213,8 +257,8 @@ export function LogPage() {
                             return now;
                           })
                         }
-                        when={when}
-                        onOpen={setOpen}
+                        when={when(run[0])}
+                        row={row}
                       />
                     ),
                   )}
@@ -236,6 +280,7 @@ export function LogPage() {
           </button>
         )
       )}
+      {current && !hidden && !shown.more && shown.batches.length > 0 && <p className="group-note">{tr("改动记录保留 90 天")}</p>}
       {open !== null && (
         <LogDetail
           key={open}
@@ -293,27 +338,42 @@ function bursts(list: LogBatch[]): LogBatch[][] {
   return runs;
 }
 
-/** A batch in the list: what it did to what, then how and who, and when. */
-function LogRow({ batch: b, when, onOpen }: { batch: LogBatch; when: string; onOpen(): void }) {
+/** A batch in the list: what it did to what, then how and who, and when; with a button to `restore` what it deleted. */
+function LogRow({ batch: b, when, onOpen, restore }: { batch: LogBatch; when: string; onOpen(): void; restore?: { off: boolean; run(): void } }) {
   const [of, look] = iconOf(b.head.kind);
-  return (
+  const said = (
+    <>
+      <span className={`log-icon ${look}`}>
+        <Icon of={of} size={16} />
+      </span>
+      <span className="log-main">
+        <span className="log-title">{b.head.title}</span>
+        <span className="log-sub">{[b.undone && tr("已撤销"), b.head.detail, b.source].filter(Boolean).join(" · ")}</span>
+      </span>
+      <span className="log-time">{when}</span>
+    </>
+  );
+  return restore ? (
+    <div className="row log-row opens">
+      <button className="row-open" aria-label={b.head.title} onClick={onOpen} />
+      <div className="row-inner">
+        {said}
+        <button className="text-btn log-restore" disabled={restore.off} onClick={restore.run}>
+          {tr("恢复")}
+        </button>
+      </div>
+    </div>
+  ) : (
     <div className={`row log-row${b.undone ? " undone" : ""}`}>
       <button className="row-inner" onClick={onOpen}>
-        <span className={`log-icon ${look}`}>
-          <Icon of={of} size={16} />
-        </span>
-        <span className="log-main">
-          <span className="log-title">{b.head.title}</span>
-          <span className="log-sub">{[b.undone && tr("已撤销"), b.head.detail, b.source].filter(Boolean).join(" · ")}</span>
-        </span>
-        <span className="log-time">{when}</span>
+        {said}
       </button>
     </div>
   );
 }
 
-/** Batches that went together, as one row that opens into them. */
-function Burst({ run, open, onToggle, when, onOpen }: { run: LogBatch[]; open: boolean; onToggle(open: boolean): void; when(b: LogBatch): string; onOpen(batch: number): void }) {
+/** Batches that went together, the latest `when`, as one row that opens into a `row` of each. */
+function Burst({ run, open, onToggle, when, row }: { run: LogBatch[]; open: boolean; onToggle(open: boolean): void; when: string; row(b: LogBatch): ReactNode }) {
   const [first] = run;
   const [of, look] = iconOf(first.head.kind);
   const names = run
@@ -332,16 +392,12 @@ function Burst({ run, open, onToggle, when, onOpen }: { run: LogBatch[]; open: b
             <span className="log-sub">{[run.length > 3 ? tr("{{items}} 等", { items: names }) : names, first.source].join(" · ")}</span>
           </span>
           <span className="log-time">
-            {when(first)}
+            {when}
             <Icon of={ChevronDown} size={14} />
           </span>
         </button>
       </div>
-      <Fold open={open}>
-        {run.map((b) => (
-          <LogRow key={b.batch} batch={b} when={when(b)} onOpen={() => onOpen(b.batch)} />
-        ))}
-      </Fold>
+      <Fold open={open}>{run.map(row)}</Fold>
     </>
   );
 }

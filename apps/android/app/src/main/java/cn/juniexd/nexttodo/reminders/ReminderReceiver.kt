@@ -27,6 +27,7 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ALARM, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 RunLog.say("woken by ${intent.action?.substringAfterLast('.')}")
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.started(context)
                 // On the screen, the app hands them over as they change.
                 val asking = Reminders.asking(context)
                 if (asking == null || AppActivity.visible || !Reminders.due(context)) return Card.show(context, Reminders.show(context))

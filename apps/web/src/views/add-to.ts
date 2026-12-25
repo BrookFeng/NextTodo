@@ -1,7 +1,7 @@
 // Where the quick add bars that have a folder to pick put a task (docs/ui.md#其他): the folder last
-// picked, kept on this device for each user, apart for “接下来”, for the calendar and for each page of a filter; or,
-// fixed in the settings, going with the account (`prefs.ts`), that one, which picking another overrides until the next
-// add.
+// picked, kept on this device for each user, apart for “接下来”, for the calendar, for each page of a filter and, of
+// those in it, for each folder's own; or, fixed in the settings, going with the account (`prefs.ts`), that one, which
+// picking another overrides until the next add; a folder's page then adds to that folder.
 
 import { useSyncExternalStore } from "react";
 import type { FilterPageId } from "../api/types/FilterPageId";
@@ -14,9 +14,9 @@ import { prefsOf } from "../prefs";
 /** The page a bar is on, or what filter's. */
 export type AddsOn = FilterPage | PagedFilter;
 
-const ofFilter = (user: string, page: FilterPageId | "") => `nexttodo.addTo:${user}:${page}`;
+const own = (user: string, page: FilterPageId | FolderId | "root" | "") => `nexttodo.addTo:${user}:${page}`;
 
-const picked = (page: AddsOn, user: string) => (typeof page === "string" ? `${page === "next" ? "nexttodo.addTo" : "nexttodo.calendarAddTo"}:${user}` : ofFilter(user, page.page));
+const picked = (page: AddsOn, user: string) => (typeof page === "string" ? `${page === "next" ? "nexttodo.addTo" : "nexttodo.calendarAddTo"}:${user}` : own(user, page.page));
 
 const parse = (saved: string | null): FolderId | null | undefined => (saved === null ? undefined : JSON.parse(saved));
 
@@ -38,9 +38,18 @@ export function useAddTo(board: Board, page: AddsOn, listed?: FolderId | null): 
 
 export const pickAddTo = (user: string, page: AddsOn, f: FolderId | null) => keep(picked(page, user), JSON.stringify(f));
 
+/** The folder in `folder` last picked on its page, which may be gone since or moved out of it; none while one is fixed. */
+export function useAddIn(board: Board, folder: FolderId | null | undefined): FolderId | null | undefined {
+  const last = parse(useSyncExternalStore(onKept, () => (folder === undefined ? null : localStorage.getItem(own(board.me, folder ?? "root")))));
+  return fixedAddTo(board) === undefined ? last : undefined;
+}
+
+/** Keeps `f`, in `folder`, as picked on its page; `folder` itself, what a bar there starts from, as none. */
+export const pickAddIn = (user: string, folder: FolderId | null, f: FolderId | null) => keep(own(user, folder ?? "root"), f === folder ? null : JSON.stringify(f));
+
 /** As a folder is fixed: the bars go on from it, not from the ones last picked. */
 export function unpickAddTo(user: string) {
-  for (const key of [picked("next", user), picked("calendar", user), ...keysFrom(ofFilter(user, ""))]) keep(key, null);
+  for (const key of [picked("next", user), picked("calendar", user), ...keysFrom(own(user, ""))]) keep(key, null);
 }
 
 /** After a bar on `page` has added to `used`: a folder picked over the fixed one was for that once. Not

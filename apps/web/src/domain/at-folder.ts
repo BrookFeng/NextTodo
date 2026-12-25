@@ -3,7 +3,7 @@
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
 import { holds } from "./search";
-import { type Span, endsTag, opens, starts, without } from "./text";
+import { type Span, endsTag, leadEmoji, opens, starts, without } from "./text";
 
 /** Whether `c`, after a folder written in text, ends it: the end, a blank or a stop, but not a `/`, which
  * goes on to a folder inside. */
@@ -19,17 +19,29 @@ function writings(board: Board, f: FolderId): string[] {
   return [...names.map((_, i) => names.slice(-1 - i).join("/")), path.replace(/^@/, "")];
 }
 
-/** Each way of writing a folder the user can add to, in lower case, and the folders it may be. */
+/** A folder's name, or a way of writing one, without the emoji its names start with: `工作/周报` for `👔工作/📝周报`. */
+const bare = (way: string) =>
+  way
+    .split("/")
+    .map((name) => leadEmoji(name)?.rest ?? name)
+    .join("/");
+
+/** Each way of writing a folder the user can add to, in lower case, and the folders it may be; without its emoji too,
+ * where none is written so. */
 function written(board: Board): Map<string, FolderId[]> {
-  const ways = new Map<string, FolderId[]>();
+  const [ways, bared] = [new Map<string, FolderId[]>(), new Map<string, FolderId[]>()];
+  const add = (to: Map<string, FolderId[]>, way: string, f: FolderId) => {
+    const key = way.toLowerCase();
+    to.set(key, [...(to.get(key) ?? []), f]);
+  };
   for (const f of board.folderTree()) {
     if (f === null || !board.editable(f)) continue;
     for (const w of writings(board, f)) {
-      const key = w.toLowerCase();
-      ways.set(key, [...(ways.get(key) ?? []), f]);
+      add(ways, w, f);
+      if (bare(w) !== w) add(bared, bare(w), f);
     }
   }
-  return ways;
+  return new Map([...bared, ...ways]);
 }
 
 /** `text` without the first folder written in it, trimmed, and that folder. Of the ways of writing a
@@ -90,7 +102,7 @@ export function foldersFor(board: Board, typed: string): FolderOption[] {
     const own = forms.find((w) => ways.get(w.toLowerCase())!.length === 1);
     const has = t.includes("/") ? forms.some((w) => w.toLowerCase().includes(t)) : holds(name, t);
     const full = forms.some((w) => w.toLowerCase() === t);
-    return own && has ? [{ id: f, written: own, full, first: name.startsWith(t) }] : [];
+    return own && has ? [{ id: f, written: own, full, first: name.startsWith(t) || bare(name).startsWith(t) }] : [];
   });
   return [...all.filter((o) => o.first), ...all.filter((o) => !o.first)].map(({ id, written, full }) => ({ id, written, full }));
 }
