@@ -45,6 +45,17 @@ def ask(url, method="GET", headers=None, body=None, stay=False):
         return e.code, e.headers, e.read()
 
 
+def github(url, **asked):
+    """As `ask`; where GitHub turns it away, fails or can't be reached, the run ends rather than asking on."""
+    try:
+        status, headers, said = ask(url, **asked)
+    except (OSError, HTTPException) as e:
+        raise Later(f"GitHub can't be reached ({url}: {e})") from e
+    if status == 429 or status >= 500:
+        raise Later(f"GitHub answers {status} ({url})")
+    return status, headers, said
+
+
 def atomgit(token, path, method="GET", body=None):
     """What AtomGit's API answers for `path`, asked again later where it is asked too often."""
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
@@ -77,9 +88,7 @@ def latest(plugin):
     a release."""
     url = f"{GITHUB}/{plugin}/releases/latest"
     for _ in range(3):
-        status, headers, _ = ask(url, "HEAD", stay=True)
-        if status == 429:
-            raise Later("GitHub's website gives no more for now")
+        status, headers, _ = github(url, method="HEAD", stay=True)
         if status == 404:
             return None
         if status >= 400:
@@ -95,8 +104,8 @@ def latest(plugin):
 def package(plugin):
     """The tag, the address and the SHA-256 of `plugin`'s latest package, none without one to mirror; and how many of the API's
     calls are left."""
-    status, headers, said = ask(f"{GITHUB_API}/repos/{plugin}/releases/latest", headers={"Accept": "application/vnd.github+json"})
-    if status in (403, 429):
+    status, headers, said = github(f"{GITHUB_API}/repos/{plugin}/releases/latest", headers={"Accept": "application/vnd.github+json"})
+    if status == 403:
         raise Later("GitHub's API gives no more this hour")
     if status != 200:
         raise RuntimeError(f"its latest release by the API: {status}")
@@ -110,7 +119,7 @@ def package(plugin):
 
 def copy(token, plugin, tag, url, digest, made):
     """Puts the package at `url` in its release, `made` already where a run stopped before its file was in."""
-    status, _, zipped = ask(url)
+    status, _, zipped = github(url)
     if status != 200 or f"sha256:{hashlib.sha256(zipped).hexdigest()}" != digest:
         raise RuntimeError(f"{tag}'s plugin.zip is not what GitHub says it is ({status})")
     at = name(plugin, tag)

@@ -48,7 +48,7 @@
 
 国内的服务器多半连得上 GitHub 的 API，却常常下载不了 Release 的附件，插件装不上、更新不了。所以包在 AtomGit 上另有一份：
 
-- 复制的任务在维护者的服务器上跑，不在 GitHub 上，也不用谁的 GitHub 账号：`deploy/mirror/mirror.py`（Python 标准库），systemd 的 `nexttodo-mirror.timer` 每 6 小时跑一次。读社区列表，每个插件先看 `github.com/<仓库>/releases/latest` 跳转到的标签（不占 API 次数），AtomGit 的仓库 `JunieXD/nexttodo-plugins` 里没有这个版本的，才问一次 API，下载 `plugin.zip`、按 GitHub 给的 SHA-256（附件的 `digest`）核对，传到标签为 `<插件 ID 的 / 换成 -->--<Release 的标签>`、名字为 `<插件 ID> <标签>` 的 Release 里。每个插件留最新的两个版本，移出列表的删掉。API 每小时剩不到 32 次（留给同一台机器上的 NextTodo）、或 GitHub 要求稍候时停下，下一次接着，所以第一次要跑几轮才齐。GitHub 没给 SHA-256 的（它开始记录之前上传的附件）、超过 20 MB 的不复制。
+- 复制的任务在维护者的服务器上跑，不在 GitHub 上，也不用谁的 GitHub 账号：`deploy/mirror/mirror.py`（Python 标准库），systemd 的 `nexttodo-mirror.timer` 每 6 小时跑一次。读社区列表，每个插件先看 `github.com/<仓库>/releases/latest` 跳转到的标签（不占 API 次数），AtomGit 的仓库 `JunieXD/nexttodo-plugins` 里没有这个版本的，才问一次 API，下载 `plugin.zip`、按 GitHub 给的 SHA-256（附件的 `digest`）核对，传到标签为 `<插件 ID 的 / 换成 -->--<Release 的标签>`、名字为 `<插件 ID> <标签>` 的 Release 里。每个插件留最新的两个版本，移出列表的删掉。API 每小时剩不到 32 次（留给同一台机器上的 NextTodo），或 GitHub 限流、出错（5xx）、连不上时停下，下一次接着，所以第一次要跑几轮才齐。GitHub 没给 SHA-256 的（它开始记录之前上传的附件）、超过 20 MB 的不复制。
 - 部署和更新这个任务用 `deploy/mirror.sh <服务器>`：第一次问 AtomGit 的访问令牌，存在服务器的 `/etc/nexttodo-mirror/token`，只有 root 读得到，运行时由 systemd 交给一个临时的用户（`DynamicUser`、`LoadCredential`）；装好先跑一次。换令牌加 `token` 再跑。出错的写进日志，看 `journalctl -u nexttodo-mirror`，下一次照样重试。
 - 服务端从 GitHub 下载包失败（连不上、出错、找不到，或 20 秒收不到数据）时，改从镜像下载同一个版本（`https://atomgit.com/JunieXD/nexttodo-plugins/releases/download/<标签>/plugin.zip`），下完按 API 给的 SHA-256 核对，对不上的不装，报“镜像中的插件包与 GitHub 上的不一致”，镜像被换了也装不上；镜像里还没有这个版本的（新版本发布后半天内）照旧报 GitHub 的错误。没有 SHA-256 可比的不用镜像：API 次数用完、从网站取到版本的时候，和 GitHub 没给 SHA-256 的附件。
 - 版本、更新说明和停用名单仍从 GitHub 取；下载量只数 GitHub 的：AtomGit 的匿名接口限得紧，不去数。列表上的图标（统计时取的）仍只从 GitHub 下载。
