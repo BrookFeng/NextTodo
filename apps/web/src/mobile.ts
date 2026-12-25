@@ -119,6 +119,9 @@ export interface NextTodoPlugin {
   openExactAlarmSettings(): Promise<void>;
   /** Shows the system bars as over a page of `color`, `#rrggbb` (docs/android.md#结构). */
   setSystemBars(o: { color: string; dark: boolean }): Promise<void>;
+  /** The HarmonyOS app on a computer alone: its window goes along with the pointer pressed now, or is maximized and back. */
+  moveWindow(): Promise<void>;
+  zoomWindow(): Promise<void>;
   setLaunchLook(o: { theme: Theme; accent: "emerald" | Preset; scheme: Scheme }): Promise<void>;
   /** The system settings choosing the sound and vibration of reminders (docs/android/reminders.md#通知). */
   openReminderSound(): Promise<void>;

@@ -54,6 +54,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - What plugins place in the cards on their pages stays in the same place in every theme.
 - On Android, plugins' pages use the font chosen for the phone too.
 
+#### Appearance
+
+- On HarmonyOS computers, the system's title bar is gone and the page reaches the top of the window in one color; drag the blank space at the top to move the window, double-click it to maximize or restore it.
+
 #### Accounts and sync
 
 - When Nutstore gets a wrong username or password, the message says what to enter.

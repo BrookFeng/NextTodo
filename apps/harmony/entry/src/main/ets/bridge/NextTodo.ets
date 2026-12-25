@@ -112,10 +112,15 @@ export const nextTodoPlugin: Plugin = {
     return undefined;
   }),
   'setSystemBars': async (args: Args) => {
-    // Dark page, light icons.
-    const icons = args['dark'] as boolean ? '#FFFFFF' : '#000000';
-    await Shell.window.setWindowSystemBarProperties({ statusBarContentColor: icons, navigationBarContentColor: icons });
-    Shell.window.setWindowBackgroundColor(args['color'] as string);
+    await Shell.colorBars(args['color'] as string, args['dark'] as boolean);
+    return undefined;
+  },
+  'moveWindow': async () => {
+    Shell.move();
+    return undefined;
+  },
+  'zoomWindow': async () => {
+    await Shell.zoom();
     return undefined;
   },
   'openAppSettings': async () => {

@@ -1,6 +1,5 @@
 import { UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
-import { deviceInfo } from '@kit.BasicServicesKit';
 import { rpc } from '@kit.IPCKit';
 import { forgetAttachments } from '../bridge/Attachments';
 import { openLocal, writeOut } from '../bridge/Local';
@@ -9,7 +8,7 @@ import { watching } from '../bridge/Safety';
 import { pull } from '../bridge/Server';
 import { keepShared } from '../bridge/Shared';
 import { completeFromCard } from '../bridge/Widgets';
-import { Shell } from '../shell/Shell';
+import { drawsTitleBar, onComputer, Shell } from '../shell/Shell';
 import { Files } from '../widgets/Files';
 import { Completing } from '../widgets/Kept';
 import { failed, log, started } from '../widgets/RunLog';
@@ -82,10 +81,15 @@ export default class EntryAbility extends UIAbility {
     Shell.window = stage.getMainWindowSync();
     // The page runs under the system's bars, keeping clear of them by what `Shell.writeInsets` gives it.
     Shell.window.setWindowLayoutFullScreen(true);
-    if (deviceInfo.deviceType === '2in1') {
+    if (onComputer) {
       stage.setWindowRectAutoSave(true);
     }
-    stage.loadContent('pages/Index');
+    stage.loadContent('pages/Index', () => {
+      // The window has its title bar only now.
+      if (drawsTitleBar) {
+        Shell.drawToTop();
+      }
+    });
   }
 
   onForeground(): void {
