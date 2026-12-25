@@ -43,7 +43,7 @@ The app can work on its own device, with no server or account, and sync between 
 - **Sync, and offline**: use it on one device, or sync your devices through a cloud drive or your own server; it works offline and catches up once online.
 - **Widgets and the mini window**: widgets on Android, HarmonyOS, Mac and Windows, and on computers also a mini window from the menu bar or tray, to see, check off and add tasks without opening the app.
 
-How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/guide/basics) on the website.
+How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/guide/basics) on the website. Coming from Microsoft To Do, see [Move from Microsoft To Do](https://juniexd.github.io/NextTodo/en/guide/from-microsoft-todo); from TickTick or a calendar app, the [FAQ](https://juniexd.github.io/NextTodo/en/guide/faq#import).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/graph-dark.webp">

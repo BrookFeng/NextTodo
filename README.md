@@ -43,7 +43,7 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 - **多端同步，离线可用**：可以只在本机使用，也可以借网盘或自己部署的服务器在各设备之间同步；断网照常使用，联网后自动补上。
 - **小组件和小窗**：Android、鸿蒙、Mac 和 Windows 上有桌面小组件，电脑上还可以从菜单栏或托盘弹出小窗，不打开 App 也能查看、勾选和添加。
 
-各功能的详细用法见官网的[基本用法](https://juniexd.github.io/NextTodo/guide/basics)。
+各功能的详细用法见官网的[基本用法](https://juniexd.github.io/NextTodo/guide/basics)。从 Microsoft To Do 换过来的，见[从 Microsoft To Do 搬过来](https://juniexd.github.io/NextTodo/guide/from-microsoft-todo)；滴答清单、日历 App 等见[常见问题](https://juniexd.github.io/NextTodo/guide/faq#import)。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/graph-dark.webp">
