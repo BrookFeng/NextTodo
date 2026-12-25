@@ -83,6 +83,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Apps
 
+- Fixed checks for updates in local mode sometimes failing when GitHub can't be reached.
 - Fixed the phone apps in local mode giving the wrong reason when a check for updates fails offline.
 
 ## 1.4.1304 · 2026-12-24

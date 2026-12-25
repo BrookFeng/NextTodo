@@ -2,6 +2,7 @@
 // from GitHub, or from its mirror on AtomGit when GitHub is slow or out of reach. The place that last
 // answered is asked first.
 
+import { phoneApp } from "./api/http";
 import { CapacitorHttp, uncapped } from "./capacitor";
 import { tr } from "./i18n";
 
@@ -9,9 +10,13 @@ import { tr } from "./i18n";
 export const GITHUB = "https://github.com/JunieXD/NextTodo/releases";
 /** The same files on AtomGit, under the same paths. */
 const ATOMGIT = "https://atomgit.com/JunieXD/NextTodo/releases";
-/** The latest release's tag, from APIs that allow any origin. AtomGit has no address for the latest
- * release's files, and answers a page where there is no file. */
+/** The latest release, from APIs that allow any origin. AtomGit's counts the requests of everyone without an
+ * account against one limit, which is often used up. */
 const LATEST = { github: "https://api.github.com/repos/JunieXD/NextTodo/releases/latest", atomgit: "https://api.atomgit.com/api/v5/repos/JunieXD/NextTodo/releases/latest" };
+
+/** AtomGit's branches and tags, as git reads them: outside that limit, but for no other origin. It has no
+ * address for the latest release's files, and answers a page where there is no file. */
+const ATOMGIT_REFS = "https://atomgit.com/JunieXD/NextTodo.git/info/refs?service=git-upload-pack";
 
 export type Mirror = keyof typeof LATEST;
 
@@ -30,7 +35,7 @@ export class Failed extends Error {
   }
 }
 
-/** What `url` says, where updates are looked for. The phone apps ask by native HTTP, as neither the releases'
+/** The text at `url`, where updates are looked for. The phone apps ask by native HTTP, as neither the releases'
  * files nor a server's allow another origin: Capacitor takes their `fetch` over, on HarmonyOS nothing does. */
 export async function read(url: string): Promise<string> {
   const asked = uncapped ? CapacitorHttp.request({ url, method: "GET" }).then(({ status, data }) => new Response(data, { status })) : fetch(url);
@@ -79,7 +84,14 @@ async function answered<T>(m: Mirror, ask: (m: Mirror) => Promise<T>): Promise<T
 }
 
 /** The latest release's tag on `m`: `v0.1.212`. */
-const tag = async (m: Mirror) => (JSON.parse(await read(LATEST[m])) as { tag_name: string }).tag_name;
+async function tag(m: Mirror): Promise<string> {
+  if (m === "github" || !phoneApp) return (JSON.parse(await read(LATEST[m])) as { tag_name: string }).tag_name;
+  // One a line: `<commit> refs/tags/v0.1.212`.
+  const tags = [...(await read(ATOMGIT_REFS)).matchAll(/ refs\/tags\/(v\d+\.\d+\.\d+)$/gm)].map(([, name]) => name);
+  const newest = tags.sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
+  if (!newest) throw new Failed("unavailable", `${ATOMGIT_REFS} has no release`);
+  return newest;
+}
 
 /** The latest release's version: `0.1.212`. */
 export const latestVersion = () => first(async (m) => (await tag(m)).replace(/^v/, ""));

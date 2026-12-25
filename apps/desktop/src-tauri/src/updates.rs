@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use nexttodo_server::upgrade::Version;
 use serde::{Deserialize, Serialize};
 
 use tauri::ipc::Channel;
@@ -69,8 +70,10 @@ pub enum Mirror {
 /// A release's files on GitHub, as the manifests name them; on AtomGit under the same paths.
 const GITHUB: &str = "https://github.com/JunieXD/NextTodo/releases";
 const ATOMGIT: &str = "https://atomgit.com/JunieXD/NextTodo/releases";
-/// AtomGit has no address for the latest release's files: its API names the release.
-const ATOMGIT_LATEST: &str = "https://api.atomgit.com/api/v5/repos/JunieXD/NextTodo/releases/latest";
+/// AtomGit's branches and tags, as git reads them. It has no address for the latest release's files, and its
+/// API, which names the release, counts the requests of everyone without an account against one limit, which
+/// is often used up.
+const ATOMGIT_REFS: &str = "https://atomgit.com/JunieXD/NextTodo.git/info/refs?service=git-upload-pack";
 /// How long a place may take to give the manifest before the other is asked.
 const PATIENCE: Duration = Duration::from_secs(10);
 
@@ -88,17 +91,18 @@ impl Mirror {
         let url = match self {
             Mirror::Github => format!("{GITHUB}/latest/download/desktop.json"),
             Mirror::Atomgit => {
-                #[derive(Deserialize)]
-                struct Release {
-                    tag_name: String,
-                }
-                let release: Release = serde_json::from_slice(&get(ATOMGIT_LATEST).await?)
-                    .map_err(|e| Failure::Unavailable.logged("checking for updates", e))?;
-                format!("{ATOMGIT}/download/{}/desktop.json", release.tag_name)
+                let version = newest(&String::from_utf8_lossy(&get(ATOMGIT_REFS).await?))
+                    .ok_or_else(|| Failure::Unavailable.logged("checking for updates", "no release among AtomGit's tags"))?;
+                format!("{ATOMGIT}/download/v{version}/desktop.json")
             }
         };
         manifest(&url).await
     }
+}
+
+/// The newest release in `refs`, one a line: `<commit> refs/tags/v0.1.212`.
+fn newest(refs: &str) -> Option<Version> {
+    refs.lines().filter_map(|line| line.split_once(" refs/tags/v")?.1.parse().ok()).max()
 }
 
 /// What a look for updates found: the version downloaded, if there was a newer one; and the place of
@@ -324,4 +328,15 @@ fn install_rpm(bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
         return Err(format!("pkexec rpm -U：{status}").into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_newest_release_goes_by_its_numbers() {
+        let refs = "001e# service=git-upload-pack\n0000014f680b8259 HEAD\0multi_ack thin-pack\n003d680b8259 refs/heads/main\n\
+                    0041025fc263 refs/tags/v1.10.2001\n004118664901 refs/tags/v1.2.1154\n0041680b8259 refs/tags/v1.9.1990\n0000";
+        assert_eq!(super::newest(refs), Some("1.10.2001".parse().unwrap()));
+        assert_eq!(super::newest("<!DOCTYPE html>"), None);
+    }
 }
