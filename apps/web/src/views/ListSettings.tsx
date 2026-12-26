@@ -238,7 +238,7 @@ function AddTo() {
   const gone = fixed !== undefined && !board.inTree(fixed);
   const setPrefs = useSetPrefs();
   const fix = (f: FolderId | null) => {
-    unpickAddTo(board.me);
+    unpickAddTo(board);
     setPrefs({ add_to: { folder: f } });
   };
   // The bars go on from the folder last picked as if it were the one they show now, so that they stay
@@ -277,7 +277,7 @@ function AddTo() {
           ? tr("“接下来”和日历的快速添加栏各自使用上次选择的文件夹，文件夹页使用上次选择的子文件夹。")
           : gone
             ? tr("该文件夹已删除、归档或不再共享，恢复前改用默认位置，也可另选其他文件夹。")
-            : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次。")}
+            : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次；文件夹页仍使用上次选择的子文件夹。")}
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}
     </>
