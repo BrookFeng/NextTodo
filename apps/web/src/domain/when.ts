@@ -64,10 +64,13 @@ const ZH_DAY_NUM = "[二三]?十[一二三四五六七八九]?|[一二三四五�
 const ZH_DIGIT = /[零〇一二两三四五六七八九十百千万]/;
 // Not 如今天气.
 const ZH_DAY = new RegExp(`(?<![如现当古迄])(?:${Object.keys(ZH_DAYS).sort((a, b) => b.length - a.length).join("|")})`, "y");
-const ZH_WEEK = /(?:(下|这|本)个?)?(?:周|星期|礼拜)([一二三四五六日天])/y;
-// The other days written after one of the week: the 三五 of 周一三五, the 日 of 周六日 but not of 周六日程.
-const MORE_WEEK = /(?:[、/]?[一二三四五六日]){2,}|[、/][一二三四五六日](?![点分刻天\d])|(?<=六)日(?![程常报记本语用子])/y;
-const ZH_MONTH_DAY = `(\\d{1,2}|十[一二]?|[一二三四五六七八九])\\s*月\\s*(\\d{1,2}|${ZH_DAY_NUM})\\s*[日号]`;
+// 下周五, and 下周周五 and 下周的周五.
+const ZH_WEEK = /(?:(下|这|本)个?(?:(?:周|星期|礼拜)\s*的?\s*(?=周|星期|礼拜))?)?(?:周|星期|礼拜)([一二三四五六日天])/y;
+// The other days written after one of the week: the 三五 of 周一三五, the 周日 of 周六周日, the 日 of 周六日 but not of 周六日程.
+const MORE_WEEK = /(?:[、/]?[一二三四五六日]){2,}|[、/][一二三四五六日](?![点分刻天\d])|(?:(?:周|星期|礼拜)[一二三四五六日天])+|(?<=六)日(?![程常报记本语用子])/y;
+// Before a time, or the part of the day it is in: what else a number is a day by, as in 12月31晚上8点.
+const TIMED = `(?=\\s*(?:${Object.keys(PERIODS).join("|")}|[早晚]\\s*(?:\\d|(?:${ZH_NUM})\\s*点))|\\s+\\d{1,2}\\s*[:：点])`;
+const ZH_MONTH_DAY = `(\\d{1,2}|十[一二]?|[一二三四五六七八九])\\s*月\\s*(\\d{1,2}|${ZH_DAY_NUM})(?:\\s*[日号]|(?<=\\d)${TIMED})`;
 // Not 3 号楼, 2 号线, 五号电池 and the like.
 const NUMBERED = "号(?![楼线店门院馆厅房室位床台车机码字球窗口电])";
 // After a date in digits: 12/25号, 2026-12-25日, but not the 日 of 12/25日语课.
@@ -78,8 +81,11 @@ const YEARS: Record<string, number> = { 今: 0, 明: 1, 去: -1, 前: -2 };
 const MONTH_DAY = new RegExp(`${ZH_MONTH_DAY}|(\\d{1,2})(?:/|\\.(?=\\d{1,2}${SIGN}))(\\d{1,2})(?:${SIGN}|(?![\\d/]))`, "y");
 const OF_MONTH = new RegExp(`(本|这个?|下个?)月\\s*(\\d{1,2}|${ZH_DAY_NUM})\\s*[日号]`, "y");
 const DAY_OF = new RegExp(`(\\d{1,2}|${ZH_DAY_NUM})\\s*(?:${NUMBERED}|(日))`, "y");
-// The day of the week beside a date, which says no more: 12月25日（周五）, Jan 19 (Tue).
-const WEEK_NOTE = new RegExp(`\\s*(?:[（(]\\s*(?:(?:周|星期|礼拜)?([一二三四五六日天])|(${EN_WEEK_NAMES}))\\.?\\s*[)）]|(?:[,，]\\s*)?(?:周|星期|礼拜)([一二三四五六日天]))`, "iy");
+// The day of the week beside a date, which says no more: 12月25日（周五）, Jan 19 (Tue), Jan 19, Tue.
+const WEEK_NOTE = new RegExp(
+  `\\s*(?:[（(]\\s*(?:(?:周|星期|礼拜)?([一二三四五六日天])|(${EN_WEEK_NAMES}))\\.?\\s*[)）]|(?:[,，]\\s*)?(?:周|星期|礼拜)([一二三四五六日天])|,\\s*(${Object.keys(EN_WEEK).join("|")})(?![a-z]))`,
+  "iy",
+);
 // Between a day of the week and the date it is, and after it: 周五（12月25日）, Fri, Jan 19.
 const DATE_NOTE = /\s*[（(,，]?\s*/y;
 const OPEN = /\s*[（(]\s*/y;
@@ -87,8 +93,21 @@ const NOTE_END = /\s*[)）]/y;
 // The same in short, 周五 12.25, 明天（12/9）, which may be a time or a part of something too; and on to another, 周五 12.25-12.27.
 const SHORT_DATE = `(\\d{1,2})[./](\\d{1,2})(?![./]?\\d)${SIGN}?`;
 const SHORT_NOTE = new RegExp(`\\s*(?:[（(]\\s*${SHORT_DATE}\\s*[)）]|(?:[,，]\\s*)?${SHORT_DATE}(\\s*[-–—~～到至]\\s*${SHORT_DATE})?)`, "y");
-// Days that are gone, come again, go by another or are no one day: 昨天, 上周五, 每周, 次日, 第二天, 下个月, 周末.
-const ZH_OTHER = new RegExp(`[当那次隔][天晚日]|第\\s*(?:\\d{1,2}|${ZH_NUM})\\s*[天晚日]|每\\s*(?:\\d{1,3}|${ZH_NUM})\\s*个?(?:周|星期|礼拜)[一二三四五六日天]?|大?前[天晚]|昨[天晚日]|(?:每个?|上上?个?|下下?个?|这个?|本)?(?:周|星期|礼拜)末|(?:每个?|上上?个?|下下?个?|这个?|本)(?:(?:周|星期|礼拜)[一二三四五六日天]?|月(?:[底末初]|\\s*(?:\\d{1,2}|${ZH_DAY_NUM})\\s*[日号])?)`, "y");
+// Days that are gone, come again, go by another, by the lunar calendar or are no one day: 昨天, 上周五, 每周, 次日, 第二天, 农历八月十五,
+// 下个月, 月初, 周末, 改天.
+const ZH_OF_WEEK = "(?:周|星期|礼拜)(?:(?:\\s*的?\\s*(?:周|星期|礼拜))?[一二三四五六日天])?";
+const LUNAR_MONTH = "闰?(?:[正冬腊]|十[一二]?|[一二三四五六七八九])月\\s*";
+const LUNAR_DAY = `(?:初[一二三四五六七八九十]|廿[一二三四五六七八九]?|${ZH_DAY_NUM})`;
+const ZH_OTHER = new RegExp(
+  `[当那次隔][天晚日]|[前后头]一[天晚日]|头[天晚]|改天|过[几两]天|(?:[几数]|[一二两三四五六七八九]{2})\\s*(?:天|个?(?:周|星期|礼拜|月))[以之]?后|第\\s*(?:\\d{1,2}|${ZH_NUM})\\s*(?:[天晚日]|个?${ZH_OF_WEEK}后?)|每\\s*(?:\\d{1,3}|${ZH_NUM})\\s*个?(?:周|星期|礼拜)[一二三四五六日天]?|大?前[天晚]|昨[天晚日]|(?:每个?|上上?个?|下下?个?|这个?|本)?(?:周|星期|礼拜)末|(?:每个?|上上?个?|下下?个?|这个?|本)(?:${ZH_OF_WEEK}|月(?:[底末初]|\\s*(?:\\d{1,2}|${ZH_DAY_NUM})\\s*[日号])?)|月?[上中下]旬|[月年]初|月中(?!午)|(?:农历|阴历|旧历)\\s*(?:(?:\\d{1,2}月\\s*|${LUNAR_MONTH})?(?:\\d{1,2}|${LUNAR_DAY})\\s*[日号]?)?`,
+  "y",
+);
+// Days with a name, and those that may be lunar ones; a time right after is theirs, 元旦早上9点 and 八月十五晚上8点, but by themselves
+// they are more often in some thing's name, as in 元旦晚会.
+const ZH_NAMED = new RegExp(
+  `(?:元宵|清明|端午|七夕|中秋|重阳|国庆|圣诞|腊八)节?|元旦|春节|除夕|平安夜|跨年|小年|冬至|夏至|(?:情人|妇女|植树|劳动|青年|母亲|儿童|父亲|教师|万圣|感恩|光棍)节|双(?:十[一二]|1[12])|(?<![${ZH_DIGIT.source.slice(1, -1)}第\\d])(?:[五六]一|十一|618)|年?三十|大?年初[一二三四五六七八九十]|${LUNAR_MONTH}${LUNAR_DAY}(?!\\s*[日号])`,
+  "y",
+);
 // Several days of a month, their numbers first: 25-27号, 12月25-27日; and what may be a day or not, before a time: 12-25
 // 15:00, 12.25下午3点, 12.25 14.20.
 const ZH_DAYS_OF = new RegExp(`(?:\\d{4}\\s*年\\s*)?(?:\\d{1,2}\\s*月\\s*)?\\d{1,2}\\s*[-–—~～到至]\\s*\\d{1,2}\\s*(?:${NUMBERED}|日)|\\d{1,2}[-.]\\d{1,2}(?=\\s*(?:${Object.keys(PERIODS).join("|")}|[早晚]\\s*\\d)|\\s+\\d{1,2}\\s*[:：点.])`, "y");
@@ -106,11 +125,15 @@ const EN_MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const NTH = "\\d{1,2}(?:st|nd|rd|th)?";
 // Jan 19, January 19th, 19 Jan and 19th of January, with a year or without.
 const EN_MONTH_DAY = new RegExp(`(?:(${EN_MONTH})\\.?\\s+(${NTH})|(${NTH})\\s+(?:of\\s+)?(${EN_MONTH})\\.?)(?:,?\\s+(20\\d\\d))?`, "iy");
-// As ZH_OTHER, and ZH_DAYS_OF: last Friday, next week, 19-21 Jan.
-const EN_OTHER = new RegExp(`yesterday|(?:last|every|each)\\s+(?:${EN_WEEK_NAMES}|week(?:end)?|month|year|night)|(?:next|this)\\s+(?:week(?:end)?|month|year)|week(?:end|day)s?|${NTH}\\s*(?:[-–—]|to)\\s*${NTH}\\s+(?:of\\s+)?(?:${EN_MONTH})\\.?(?:,?\\s+20\\d\\d)?`, "iy");
+// As ZH_OTHER, and ZH_DAYS_OF: last Friday, next week, 19-21 Jan, Black Friday.
+const EN_OTHER = new RegExp(`yesterday|(?:good|black)\\s+friday|cyber\\s+monday|easter\\s+(?:sunday|monday)|(?:last|every|each)\\s+(?:${EN_WEEK_NAMES}|week(?:end)?|month|year|night)|(?:next|this)\\s+(?:week(?:end)?|month|year)|week(?:end|day)s?|${NTH}\\s*(?:[-–—]|to)\\s*${NTH}\\s+(?:of\\s+)?(?:${EN_MONTH})\\.?(?:,?\\s+20\\d\\d)?`, "iy");
+const EN_NAMED = /christmas(?:\s+(?:day|eve))?|xmas|new\s+year['’]?s?(?:\s+(?:day|eve))?|thanksgiving|halloween|easter|boxing\s+day|(?:valentine|mother|father)['’]?s\s+day|labou?r\s+day/iy;
 // What joins several days: 周五、周六, 今天和明天; and the last of them where it is none by itself: the 27日 of 12月25日到27日, the
 // 21 of Jan 19 to 21, the Sun of Fri-Sun.
 const AND = /\s*[、/和及或&]\s*|\s+(?:and|or)\s+/iy;
+// And days of the week in English one after another: the wed of mon, wed and fri.
+const EN_WEEK_END = new RegExp(`(?:^|[^a-z])(?:${EN_WEEK_NAMES})$`, "i");
+const EN_NEXT = new RegExp(`(?:\\s*,)?\\s*(?=(?:${EN_WEEK_NAMES})(?![a-z]))`, "iy");
 const ENDS_LIST = /\d{1,2}(?!\d)\s*(?:$|[\d,.;]|at\b)/iy;
 const LAST_DAY = new RegExp(`(\\d{1,2})(?!\\d)(?:st|nd|rd|th)?(\\s*(?:${NUMBERED}|日))?(?:,?\\s+20\\d\\d)?|(?:sat|sun)(?![a-z])`, "iy");
 const JOIN = /\s*(?:[,，]\s*)?(?:at\s+)?/iy;
@@ -143,12 +166,16 @@ const AMOUNT = new RegExp(
 );
 // And what before it: ¥14.20, 9.30-14.20, 3.14.20, 版本 14.20, Ubuntu 22.04.
 const NO_TIME = /(?:[\p{Script=Latin}\p{N}\p{Sc}./+×*=]|\d\s*[-–—~～到至]|版本?)$/u;
-// A part of a while: 3天, 5分钟, 两个小时, 一个半小时, 半个钟头; after it the blanks before the next part.
-const ZH_PART = new RegExp(`(?:(\\d{1,3}|${ZH_NUM})\\s*(?:(天)|(分钟)|(?:个(?:\\s*(半))?\\s*)?(?:小时|钟头))|半(?:\\s*个)?\\s*(?:小时|钟头))\\s*`, "y");
+// A part of a while: 3个月, 两周, 3天, 5分钟, 两个小时, 一个半小时, 半个钟头; after it the blanks before the next part.
+const ZH_PART = new RegExp(
+  `(?:(\\d{1,3}|${ZH_NUM})\\s*(?:(个\\s*月)|(个?\\s*(?:周|星期|礼拜))|(天)|(分钟)|(?:个(?:\\s*(半))?\\s*)?(?:小时|钟头))|(半\\s*个\\s*月)|半(?:\\s*个)?\\s*(?:小时|钟头))\\s*`,
+  "y",
+);
 // What ends a while from now: 后, 以后, 之后; not the 后 of 后端 or 后台.
 const ZH_LATER = /[以之]?后(?![端台])/y;
+const OF_WEEK = /\s*的(?=周|星期|礼拜)/y;
 const EN_IN = /in\s+/iy;
-const EN_PART = /(?:(\d{1,3})\s*(?:(days?)|(minutes?|mins?)|hours?|hrs?)|an?\s+(?:(day)|hour)|(half)\s+an\s+hour)/iy;
+const EN_PART = /(?:(\d{1,3})\s*(?:(months?)|(weeks?)|(days?)|(minutes?|mins?)|hours?|hrs?)|an?\s+(?:(month)|(week)|(day)|hour)|(half)\s+an\s+hour)/iy;
 const EN_AND = /\s*(?:,\s*)?(?:and\s+)?/iy;
 // What makes it part of a while not read, as in an hour and a half or in 1.5 hours, or one from another time than
 // now, as in 2 hours before departure; not a time of the day, as in 3 days 3pm.
@@ -165,6 +192,13 @@ const ZH_EVERY = new RegExp(
   `每个?(?:周|星期|礼拜)末|(?:每个?)?工作日(?![志程报历])|每\\s*(?:(天|日)都?|(早|晚)上?(?![期宴])|(?:(\\d{1,3}|${ZH_NUM})\\s*)?(?:(天)|(${ZH_WEEKS})|(个?月)|(年))|(?:个|一)?季度|半年)`,
   "y",
 );
+// 每天 after the days of the week it is on, each week's then with no 每 before them: 周一到周五每天, 工作日每晚, 每周六周日每天.
+const ZH_DAILY = /\s*[,，]?\s*每(?:([早晚])上?(?![期宴])|[天日]都?)(?!的)/y;
+const ZH_DAYS_EACH = /(?:周|星期|礼拜)(末)?/y;
+// Between the day something starts repeating on and how often: 从明天开始每天, 1月1日起，每周五.
+const ZH_SINCE = /\s*(开始|起)?\s*[,，]?\s*/y;
+const EN_SINCE = /\s*(?:,\s*)?(?:starting|beginning|from)\s+(?:on\s+)?/iy;
+const SINCE_LEAD = /(?:[从自]|(?<!\S)(?:starting|beginning|from)\s+(?:on\s+)?)$/i;
 const ZH_ON_WEEK = /\s*的?\s*(?:周|星期|礼拜)/y;
 const ZH_MONTH_DAYS = new RegExp(`\\s*的?\\s*((?:\\d{1,2}|${ZH_DAY_NUM})(?:\\s*[日号]?\\s*[、/，,和及]\\s*(?:\\d{1,2}|${ZH_DAY_NUM}))*)\\s*(?:${NUMBERED}|日)(?!\\s*[-–—~～到至]\\s*\\d)`, "y");
 const ZH_LAST_DAY = /\s*的?\s*(?:底|末|最后一[天日])/y;
@@ -181,6 +215,12 @@ const ONCE = /\s*[一1]\s*次/y;
 const EN_ON_WEEKDAYS = new RegExp(`\\s+(?:on|from)\\s+${EN_WEEKDAYS}(?![a-z])`, "iy");
 const EN_ON_DAYS = new RegExp(`\\s+on\\s+the\\s+(\\d{1,2}(?:st|nd|rd|th)(?:${EN_ALSO}(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))*)`, "iy");
 const EN_NUMS = ["", "", "two", "three", "four", "five", "six"];
+// The same, how often last: on the 1st of every month, the last day of each month; and the first Monday of every month, every
+// first Monday of the month.
+const EN_DAYS_EVERY = new RegExp(`(?:on\\s+)?(?:the\\s+)?(?:(last)\\s+day|(\\d{1,2}(?:st|nd|rd|th)(?:${EN_ALSO}(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th))*)(?:\\s+day)?)\\s+(?:of\\s+)?(?:every|each)\\s+month`, "iy");
+const EN_NTHS: Record<string, number> = { first: 1, "1st": 1, second: 2, "2nd": 2, third: 3, "3rd": 3, fourth: 4, "4th": 4, last: -1 };
+const EN_NTH = `(${Object.keys(EN_NTHS).join("|")})\\s+(${EN_WEEK_NAMES})`;
+const EN_NTH_EVERY = new RegExp(`(?:on\\s+)?(?:the\\s+)?${EN_NTH}\\s+(?:of\\s+)?(?:every|each)\\s+month|every\\s+${EN_NTH}\\s+of\\s+the\\s+month`, "iy");
 
 /** Where `re` matches `text` at `i`, and where that ends. */
 function at(re: RegExp, text: string, i: number): [RegExpExecArray, number] | null {
@@ -235,53 +275,65 @@ interface Day {
   tomorrow?: true;
 }
 
-/** How long is written at `i` in `text`, as 3天后 or in 5 minutes: its parts added up, written from days down
- * to minutes, as 1小时30分钟后; in days and minutes, and where it ends. A part written after one as long or
+/** How long is written at `i` in `text`, as 3天后 or in 5 minutes: its parts added up, written from months down
+ * to minutes, as 1小时30分钟后; in months, days and minutes, and where it ends. A part written after one as long or
  * shorter is a while of its own: the 2天后 of 复习1小时 2天后. */
-function durationAt(text: string, i: number): { days: number; minutes: number; to: number } | null {
+function durationAt(text: string, i: number): { months: number; days: number; minutes: number; to: number } | null {
   const prev = prevChar(text, i);
   // Not the 十 of 九十分钟后, the 234 of 1234分钟后, the 5 of 1.5小时后, nor the 一天 of 第一天 or 第 1 天.
   if ((prev && (/[\p{N}.．]/u.test(prev) || ZH_DIGIT.test(prev))) || text[writtenTo(text, i) - 1] === "第") return null;
   // How long each part is by the unit, which goes down part by part.
-  let [days, minutes, j, unit] = [0, 0, i, Infinity];
+  let [months, days, minutes, j, unit] = [0, 0, 0, i, Infinity];
   for (let part = at(ZH_PART, text, j); part; part = at(ZH_PART, text, j)) {
-    const [, n, day, mins, half] = part[0];
-    const each = day ? 1440 : mins ? 1 : 60;
+    const [, n, month, week, day, mins, half, halfMonth] = part[0];
+    const each = month || halfMonth ? 43200 : week ? 10080 : day ? 1440 : mins ? 1 : 60;
     if (each >= unit) break;
     const count = n === undefined ? 0 : num(n);
-    if (day) days += count;
+    if (month) months += count;
+    else if (week || day || halfMonth) days += halfMonth ? 15 : week ? count * 7 : count;
     else minutes += n === undefined ? 30 : mins ? count : count * 60 + (half ? 30 : 0);
     [j, unit] = [part[1], each];
   }
   if (j > i) {
     const later = at(ZH_LATER, text, j);
-    return later && (days || minutes) ? { days, minutes, to: later[1] } : null;
+    return later && (months || days || minutes) ? { months, days, minutes, to: later[1] } : null;
   }
   // Nor the in of check-in.
   const opening = apart(prev) && prev !== "-" && at(EN_IN, text, i);
   if (!opening) return null;
   j = opening[1];
   for (let part = at(EN_PART, text, j); part; part = at(EN_PART, text, at(EN_AND, text, j)![1])) {
-    const [, n, day, mins, aDay, half] = part[0];
-    const each = day || aDay ? 1440 : mins ? 1 : 60;
+    const [, n, months_, weeks, days_, mins, aMonth, aWeek, aDay, half] = part[0];
+    const [month, week, day] = [months_ ?? aMonth, weeks ?? aWeek, days_ ?? aDay];
+    const each = month ? 43200 : week ? 10080 : day ? 1440 : mins ? 1 : 60;
     if (each >= unit) break;
     const count = n === undefined ? 1 : Number(n);
-    if (day || aDay) days += count;
+    if (month) months += count;
+    else if (week || day) days += week ? count * 7 : count;
     else minutes += half ? 30 : mins ? count : count * 60;
     [j, unit] = [part[1], each];
   }
   // Nor what is part of a word, as the in a day of a day-long workshop.
   const ends = apart(nextChar(text, j)) && text[j] !== "-" && !at(EN_ON, text, j);
-  return j > opening[1] && ends && (days || minutes) ? { days, minutes, to: j } : null;
+  return j > opening[1] && ends && (months || days || minutes) ? { months, days, minutes, to: j } : null;
 }
 
 /** The day so long from `today` at `time` as is written at `i` in `text`, and the minute when it says minutes
- * or hours, which it can only at a `time`: so long after, past a change of the clocks too. */
+ * or hours, which it can only at a `time`: so long after, past a change of the clocks too. None for several, as 1天后、3天后. */
 function laterAt(text: string, i: number, today: Date, time: string | undefined): Day | null {
   const d = durationAt(text, i);
   if (!d) return null;
-  const day = plus(today, d.days);
-  if (!d.minutes) return { date: day, to: d.to };
+  let to = d.to;
+  for (let next = at(AND, text, to); next; next = at(AND, text, to)) {
+    const more = durationAt(text, next[1]);
+    if (!more) break;
+    to = more.to;
+  }
+  if (to > d.to) return { date: null, to };
+  const [y, m] = [today.getFullYear(), today.getMonth() + d.months];
+  const day = plus(new Date(y, m, Math.min(today.getDate(), new Date(y, m + 1, 0).getDate())), d.days);
+  // 两周后的周五 is more often some other day.
+  if (!d.minutes) return nearDay(text, at(OF_WEEK, text, d.to)?.[1] ?? d.to, today, day);
   if (time === undefined) return null;
   const then = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutesOf(time));
   const moment = new Date(then.getTime() + d.minutes * 60_000);
@@ -299,7 +351,7 @@ function inAnother(text: string, i: number) {
 function weekNote(text: string, to: number) {
   const m = at(WEEK_NOTE, text, to);
   if (!m) return null;
-  const [note, zhIn, en, zh] = m[0];
+  const [note, zhIn, enIn, zh, en = enIn] = m[0];
   const wd = en ? { ...EN_WEEK, sat: 6, sun: 0 }[en.toLowerCase()] : "日一二三四五六天".indexOf(zhIn ?? zh) % 7;
   return { wd, to: m[1], bracketed: /[（(]/.test(note) };
 }
@@ -329,7 +381,7 @@ function dateAt(text: string, i: number, today: Date, noted = false): Day | null
   }
   if (!noted && inAnother(text, i)) return null;
   const md = at(MONTH_DAY, text, i);
-  if (md && (!noted || /[日号]$/.test(md[0][0]))) return read(md[1], num(md[0][1] ?? md[0][3]), num(md[0][2] ?? md[0][4]));
+  if (md && (!noted || /月/.test(md[0][0]))) return read(md[1], num(md[0][1] ?? md[0][3]), num(md[0][2] ?? md[0][4]));
   const en = apart(prevChar(text, i)) && at(EN_MONTH_DAY, text, i);
   if (!en || !apart(nextChar(text, en[1]))) return null;
   const [, month, after, before, monthAfter, year] = en[0];
@@ -396,7 +448,7 @@ function lastTo(text: string, first: Day, today: Date, weekStart: WeekStart): nu
   const time = timeAt(text, at(JOIN, text, first.to)![1], true, first.period);
   for (const to of time ? [first.to, time.to] : [first.to]) {
     const until = at(UNTIL, text, to);
-    const next = until ?? at(AND, text, to);
+    const next = until ?? at(AND, text, to) ?? (to === first.to && EN_WEEK_END.test(text.slice(Math.max(0, to - 10), to)) ? at(EN_NEXT, text, to) : null);
     if (!next) continue;
     // Jan 19 and 21 3pm, but Jan 19 and 30 people.
     const bare = until !== null || /[/&]/.test(next[0][0]) || (/[a-z]/i.test(next[0][0]) && !!at(ENDS_LIST, text, next[1]));
@@ -443,6 +495,8 @@ function oneDayAt(text: string, i: number, today: Date, weekStart: WeekStart): D
   }
   const other = at(ZH_OTHER, text, i) ?? (!/[\w./-]/.test(prevChar(text, i) ?? "") && at(ZH_DAYS_OF, text, i));
   if (other) return noDay(text, other[1], today);
+  const named = at(ZH_NAMED, text, i);
+  if (named && leads(text, named[1], today)) return noDay(text, named[1], today);
   // Nor a size, 大一号; and 3日 is as well how long, but with a time and not as in 连续3日.
   const of = !inDate && !/[大小]/.test(last) && at(DAY_OF, text, i);
   if (of) {
@@ -459,7 +513,15 @@ function oneDayAt(text: string, i: number, today: Date, weekStart: WeekStart): D
     return weekdayOr(text, en[1], today, weekday(today, EN_WEEK[wd], which === "next", weekStart));
   }
   const enOther = at(EN_OTHER, text, i);
-  return enOther && apart(nextChar(text, enOther[1])) ? noDay(text, enOther[1], today) : null;
+  if (enOther && apart(nextChar(text, enOther[1]))) return noDay(text, enOther[1], today);
+  const enNamed = at(EN_NAMED, text, i);
+  return enNamed && apart(nextChar(text, enNamed[1])) && (/\bon\s+$/i.test(text.slice(Math.max(0, i - 4), i)) || leads(text, enNamed[1], today)) ? noDay(text, enNamed[1], today) : null;
+}
+
+/** Whether a time follows a day written up to `to` in `text`, or how often. */
+function leads(text: string, to: number, today: Date): boolean {
+  const j = at(JOIN, text, to)![1];
+  return timesAt(text, j, true) !== null || oftenAt(text, j, isoDate(today)) !== null;
 }
 
 /** The end of a month or a year written at `i` in `text`, or the first day of the next, and where it ends; not
@@ -651,18 +713,39 @@ function onTo(days: number[], until: number): number[] | null {
   return until > from ? [...days, ...Array.from({ length: until - from }, (_, k) => from + 1 + k)] : null;
 }
 
+/** On a day of the week `wd`, Monday 1 to Sunday 7, the `nth` of the month, -1 the last. */
+const monthlyOn = (today: string, every: number, nth: number, wd: number, to: number): Often => ({
+  repeat: { ...EVERY_DAY, every, unit: "month", days: [wd], nth: [nth] },
+  first: firstNth(today, [nth], [wd]),
+  to,
+  loose: false,
+});
+
+/** `o`, on days of the week, with the 每天 after them. */
+function eachOf(text: string, o: Often): Often {
+  const each = at(ZH_DAILY, text, o.to);
+  return each ? { ...o, to: each[1], period: SHORT_PERIODS[each[0][1]], loose: false } : o;
+}
+
+/** How often is written at `i` in `text`, counted from the day `today`. */
 function oftenAt(text: string, i: number, today: string): Often | null {
   const every = (n: number, unit: Repeat["unit"], to: number, period?: Period): Often | null => {
     const once = at(ONCE, text, to);
     return n < 1 || n > 365 ? null : { repeat: { ...EVERY_DAY, every: n, unit }, first: today, to: once?.[1] ?? to, period, loose: !once };
   };
+  const named = at(ZH_DAYS_EACH, text, i);
+  const own = named && (named[0][1] ? { days: WEEKEND, to: named[1] } : weekdaysAt(text, named[1]));
+  if (own && own.days.length > 1) {
+    const o = eachOf(text, weekly(today, 1, own.days, own.to));
+    return o.to > own.to ? o : null;
+  }
   const zh = at(ZH_EVERY, text, i);
   if (zh) {
     const [[all, daily, part, number, days, weeks, months, years], to] = zh;
     // Not 每天的开销.
     if (daily || part || days) return /的/.test(text[to] ?? "") ? null : every(number ? num(number) : 1, "day", to, part ? SHORT_PERIODS[part] : undefined);
-    if (all.endsWith("工作日")) return { ...weekly(today, 1, WORKDAYS, to), loose: all === "工作日" };
-    if (all.endsWith("末")) return weekly(today, 1, WEEKEND, to);
+    if (all.endsWith("工作日")) return eachOf(text, { ...weekly(today, 1, WORKDAYS, to), loose: all === "工作日" });
+    if (all.endsWith("末")) return eachOf(text, weekly(today, 1, WEEKEND, to));
     if (all.endsWith("季度")) return every(3, "month", to);
     if (all.endsWith("半年")) return every(6, "month", to);
     const n = number ? num(number) : 1;
@@ -670,7 +753,7 @@ function oftenAt(text: string, i: number, today: string): Often | null {
     if (weeks) {
       const j = number ? at(ZH_ON_WEEK, text, to)?.[1] : to;
       const on = j === undefined ? null : weekdaysAt(text, j);
-      return on ? weekly(today, n, on.days, on.to) : at(ONCE, text, to) || !new RegExp(ZH_WD).test(text[j ?? to] ?? "") ? every(n, "week", to) : null;
+      return on ? eachOf(text, weekly(today, n, on.days, on.to)) : at(ONCE, text, to) || !new RegExp(ZH_WD).test(text[j ?? to] ?? "") ? every(n, "week", to) : null;
     }
     if (years) {
       const md = at(MONTH_DAY, text, /的/.test(text[to] ?? "") ? to + 1 : to);
@@ -686,8 +769,7 @@ function oftenAt(text: string, i: number, today: string): Often | null {
       const nth = at(ZH_NTH, text, to);
       if (nth) {
         const [, which, , wd] = nth[0];
-        const [weeks, on] = [[which ? num(which) : -1], ["一二三四五六日天".indexOf(wd.replace("天", "日")) + 1]];
-        return { repeat: { ...EVERY_DAY, every: n, unit: "month", days: on, nth: weeks }, first: firstNth(today, weeks, on), to: nth[1], loose: false };
+        return monthlyOn(today, n, which ? num(which) : -1, "一二三四五六日天".indexOf(wd.replace("天", "日")) + 1, nth[1]);
       }
       const on = at(ZH_MONTH_DAYS, text, to);
       return on ? monthly(today, n, on[0][1].split(/\s*[日号]?\s*[、/，,和及]\s*/).map(num), on[1]) : every(n, "month", to);
@@ -695,6 +777,13 @@ function oftenAt(text: string, i: number, today: string): Often | null {
     return null;
   }
   if (!apart(prevChar(text, i))) return null;
+  const nth = at(EN_NTH_EVERY, text, i);
+  if (nth && apart(nextChar(text, nth[1]))) {
+    const [which, wd] = nth[0].slice(1).filter(Boolean);
+    return monthlyOn(today, 1, EN_NTHS[which.toLowerCase()], enWeekdays(wd)![0], nth[1]);
+  }
+  const days = at(EN_DAYS_EVERY, text, i);
+  if (days && apart(nextChar(text, days[1]))) return monthly(today, 1, days[0][1] ? [31] : days[0][2].match(/\d+/g)!.map(Number), days[1]);
   const en = at(EN_EVERY, text, i);
   if (!en || !apart(nextChar(text, en[1]))) return null;
   const [[, part, some, number, unit, names, until], to] = en;
@@ -724,6 +813,23 @@ function meant(text: string, i: number, o: Often): boolean {
   return (apart(prevChar(text, i)) || after === undefined) && (numbered || apart(after));
 }
 
+/** How often something repeats, `o` written at `i` in `text`, counted from the day it starts on if that is said right after it, as in
+ * every weekday starting Monday. */
+function oftenFrom(text: string, i: number, o: Often, today: Date, weekStart: WeekStart): Often {
+  const from = at(EN_SINCE, text, o.to);
+  const start = from && oneDayAt(text, from[1], today, weekStart);
+  return start?.date ? { ...oftenAt(text, i, isoDate(start.date))!, to: start.to, loose: false } : o;
+}
+
+/** How often something repeats that starts on the day `since` written in `text`, counted from then, if that is said right after it:
+ * 从明天开始每天, 1月1日起每周五, Friday every 2 weeks. */
+function oftenSince(text: string, since: Day): Often | null {
+  if (!since.date || since.time) return null;
+  const [[, start], i] = at(ZH_SINCE, text, since.to)!;
+  const o = oftenAt(text, i, isoDate(since.date));
+  return o && (start || !o.loose || meant(text, i, o) || timesAt(text, at(JOIN, text, o.to)![1], true)) ? { ...o, loose: false } : null;
+}
+
 /** The first due written in `text` `now`, but those written as one of `plain`, which are left as words, and
  * those in what is `taken`: tags and folders written there. */
 export function findDue(text: string, now: Now, weekStart: WeekStart, plain: readonly string[] = [], taken: readonly Span[] = []): Written | null {
@@ -734,8 +840,10 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     // Nothing written starts with a space; looked past at once, as runs of them, a table's empty cells,
     // would each be looked back over.
     if (/\s/.test(text[i]) || taken.some((s) => i >= s.from && i < s.to)) continue;
-    const often = oftenAt(text, i, now.today);
-    const d: Day | null = often ? { ...often, date: day(often.first) } : (laterAt(text, i, today, now.time) ?? dayAt(text, i, today, weekStart) ?? overnight(text, i, today, weekStart));
+    const says = oftenAt(text, i, now.today);
+    const since = says ? null : (laterAt(text, i, today, now.time) ?? dayAt(text, i, today, weekStart) ?? overnight(text, i, today, weekStart));
+    const often = says ? oftenFrom(text, i, says, today, weekStart) : since && oftenSince(text, since);
+    const d: Day | null = often ? { ...often, date: day(often.first) } : since;
     const j = d ? at(JOIN, text, d.to)![1] : i;
     // None follows one to the minute.
     const read = d?.time ? null : timesAt(text, j, d !== null, d?.period);
@@ -757,7 +865,10 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     const repeat = (often ?? again)?.repeat;
     // With no day to come, all of it is passed over: its time is none of today.
     if (said?.date === null) {
-      i = Math.max(t?.to ?? 0, said.to) - 1;
+      const to = Math.max(t?.to ?? 0, said.to);
+      // Nor is how often within those days, as in 12月30日到31日每天9点 and 下周每天.
+      const each = oftenAt(text, at(JOIN, text, to)![1], now.today);
+      i = (each ? (timesAt(text, at(JOIN, text, each.to)![1], true, each.period)?.to ?? each.to) : to) - 1;
       continue;
     }
     const passed = t !== null && !before(now, now.today, t.starts ?? t.time);
@@ -771,10 +882,13 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     const due = repeat && passed && falls === now.today ? nextDue(repeat, falls, falls)! : falls;
     // In English with the word that leads to it, unless that is part of a tag or a folder.
     const lead = /[a-z\d]/i.test(text[i]) && LEAD.exec(text.slice(Math.max(0, i - 12), i));
-    const from = lead && !taken.some((s) => i - lead[0].length < s.to && s.from < i) ? i - lead[0].length : i;
+    let from = lead && !taken.some((s) => i - lead[0].length < s.to && s.from < i) ? i - lead[0].length : i;
     let to = on?.to ?? t?.to ?? d!.to;
-    // And what goes with it: 周五前, 明天的.
+    // And what goes with it: 周五前, 明天的, 从明天开始.
     for (const more of [ZH_BEFORE, ZH_OF]) to = at(more, text, to)?.[1] ?? to;
+    const starts = SINCE_LEAD.exec(text.slice(Math.max(0, i - 14), i));
+    const start = at(ZH_SINCE, text, to)!;
+    if (starts && (start[0][1] || (since && often))) [from, to] = [i - starts[0].length, start[0][1] ? start[1] : to];
     const w: Written = { from, to, date: due, ...(time && { time }), ...(t?.starts && { starts: t.starts }), ...(repeat && { repeat }), ...(said?.tomorrow && !late && { tomorrow: true }) };
     if (taken.some((s) => w.from < s.to && s.from < w.to)) continue;
     if (!plain.includes(text.slice(w.from, w.to))) {
