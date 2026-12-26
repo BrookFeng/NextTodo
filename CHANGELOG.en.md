@@ -25,6 +25,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - With a fixed folder set for quick add, adding in a folder still remembers the subfolder last picked there.
 
+#### Appearance
+
+- Stars are gold in both light and dark.
+
 #### Apps
 
 - Smaller installers: the desktop apps by about a fifth, the HarmonyOS app by about a third.

@@ -71,9 +71,9 @@
 .d-path > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* As small as the path beside it: with the mouse, the ring lit about it 24 across. */
 .d-where .icon-btn { flex: none; width: 32px; height: 32px; }
-/* Hollow in the secondary colour, filled amber once starred (docs/design/tags.md#星标); still shown where it can only be
+/* Hollow in the secondary colour, filled in gold once starred (docs/design/tags.md#星标); still shown where it can only be
    viewed. */
-.d-star.on { color: var(--warn); }
+.d-star.on { color: var(--preset-amber); }
 .d-star.on svg { fill: currentColor; }
 .d-number { padding: 0 4px; color: var(--on-surface-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .d-head { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }

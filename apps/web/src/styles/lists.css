@@ -76,7 +76,7 @@
 .end-badges { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; }
 .below-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
 .below-badges > .badge-html { align-self: stretch; max-height: 4.5em; }
-.title-star { flex: none; align-self: center; display: inline-flex; color: var(--warn); }
+.title-star { flex: none; align-self: center; display: inline-flex; color: var(--preset-amber); }
 .title-star svg { width: .9em; height: .9em; fill: currentColor; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .task:is(.waiting, .paused, .archived, .done-today) .task-title { color: var(--on-surface-variant); }
