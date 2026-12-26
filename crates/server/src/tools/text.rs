@@ -7,10 +7,12 @@ use nexttodo_core::model::{
     Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site,
     SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
+use nexttodo_core::reminders::Zone;
 use nexttodo_core::{i18n, lunar, tr};
 
 use super::args::KeepChains;
 use super::typed::{by_remind_text, remind_text};
+use crate::reminders::Local;
 use serde_json::{Value, json};
 
 /// How much of a title is shown where a task is only mentioned, not listed.
@@ -765,13 +767,18 @@ pub fn ago(now: i64, then: i64) -> String {
     }
 }
 
-/// How long `t` took from being created to being done (docs/design.md#完成时间); none for one given up
-/// or repeated.
-pub fn took(t: &Task) -> Option<String> {
+/// How long `t` took to being done from being created, or from when it could be done or its span started in `zone`, had that
+/// come, the last of them (docs/design.md#完成时间), as `fixtures/took.json` has it; none for one given up or repeated.
+pub fn took(t: &Task, zone: Option<&Local>) -> Option<String> {
     if t.dropped || t.completions.is_some() {
         return None;
     }
-    duration(t.done_at? - t.created_at)
+    let done = t.done_at?;
+    let midnight = Time::try_from("00:00".to_owned()).expect("HH:MM");
+    let at = |date: &Date, time: Option<&Time>| zone?.moment(date, time.unwrap_or(&midnight));
+    let start = t.start.as_ref().and_then(|date| at(date, t.start_time.as_ref()));
+    let from = t.due.as_ref().and_then(|due| due.from.as_ref()).and_then(|from| at(&from.date, from.time()));
+    duration(done - [start, from].into_iter().flatten().filter(|at| *at <= done).fold(t.created_at, i64::max))
 }
 
 /// `45 分钟`, `3 小时 20 分钟`, `2 天 4 小时`, as `fixtures/duration.json` has them; none under a minute.
@@ -813,6 +820,12 @@ pub fn job_item(j: &AiJob) -> String {
 
 #[cfg(test)]
 mod tests {
+    use nexttodo_core::model::Task;
+    use nexttodo_core::reminders::Zone;
+    use serde_json::{Value, json};
+
+    use crate::reminders::Local;
+
     #[derive(serde::Deserialize)]
     struct Case {
         ms: i64,
@@ -824,6 +837,27 @@ mod tests {
         let cases: Vec<Case> = serde_json::from_str(include_str!("../../../../fixtures/duration.json")).unwrap();
         for c in cases {
             assert_eq!(super::duration(c.ms), c.text, "{}", c.ms);
+        }
+    }
+
+    #[test]
+    fn how_long_a_task_took_reads_as_the_fixture_has_it() {
+        let zone = Local::named("Asia/Shanghai").unwrap();
+        let at = |s: &Value| {
+            let (date, time) = s.as_str().unwrap().split_once(' ').unwrap();
+            zone.moment(&date.to_owned().try_into().unwrap(), &time.to_owned().try_into().unwrap()).unwrap()
+        };
+        let cases: Vec<Value> = serde_json::from_str(include_str!("../../../../fixtures/took.json")).unwrap();
+        for c in cases {
+            let me = "019a4b2c-0000-7000-8000-0000000000ee";
+            let mut t = json!({
+                "id": "019a4b2c-0000-7000-8000-000000000001", "number": 1, "folder_id": null, "title": "写周报", "description": "", "due": null, "sort_key": "a0",
+                "created_at": at(&c["created"]), "done_at": at(&c["done"]), "dropped": false, "updated_at": 0, "assignees": [],
+                "created_by": me, "updated_by": me, "created_via": null, "updated_via": null,
+            });
+            t.as_object_mut().unwrap().extend(c["task"].as_object().cloned().unwrap_or_default());
+            let t: Task = serde_json::from_value(t).unwrap();
+            assert_eq!(super::took(&t, Some(&zone)).as_deref(), c["text"].as_str(), "{}", c["why"]);
         }
     }
 }

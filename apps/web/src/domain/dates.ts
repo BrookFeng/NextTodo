@@ -207,6 +207,9 @@ export function startLabel(date: string, time: string | undefined, now: Date): s
   return time ? tr("{{when}} 起可做", { when: formatDue({ date, time }, now) }) : tr("{{when}}起可做", { when: formatDue({ date }, now) });
 }
 
+/** When `date` comes to its time, or begins without one. */
+const beginning = ({ date, time }: { date: string; time?: string }) => (time ? deadline({ date, time }) : day(date)).getTime();
+
 /** `3 天后开始`, `40 分钟后开始`, `进行中 · 剩余 40 分钟`: where `due`'s span is as of `now`, by the hour within a
  * day of a start at a time or on its date, by the date otherwise, as `dueIn`; under way, `进行中` only for one
  * that can be done (`ready`), others saying what they wait for. None without a span, or once due
@@ -214,7 +217,7 @@ export function startLabel(date: string, time: string | undefined, now: Date): s
 export function spanIn(due: Due, now: Date, ready: boolean): string | null {
   const f = due.from;
   if (!f || deadline(due) <= now) return null;
-  const ms = (f.time ? deadline({ date: f.date, time: f.time }) : day(f.date)).getTime() - now.getTime();
+  const ms = beginning(f) - now.getTime();
   if (ms <= 0) {
     const left = dueIn(due, now);
     return ready ? (left ? tr("进行中 · {{left}}", { left }) : tr("进行中")) : left;
@@ -314,10 +317,13 @@ export function ago(ms: number, now: Date): string {
   return tr("{{count}} 天前", { count: Math.floor(s / 86_400) });
 }
 
-/** How long `t` took from being created to being done (docs/design.md#完成时间); none for one given up
- * or repeated. */
+/** How long `t` took to being done from being created, or from when it could be done or its span started, had that come, the
+ * last of them (docs/design.md#完成时间), as `fixtures/took.json` has it; none for one given up or repeated. */
 export function took(t: Task): string | null {
-  return t.done_at === null || t.dropped || t.completions ? null : duration(t.done_at - t.created_at);
+  const done = t.done_at;
+  if (done === null || t.dropped || t.completions) return null;
+  const starts = [...(t.start ? [{ date: t.start, time: t.start_time }] : []), ...(t.due?.from ? [t.due.from] : [])].map(beginning);
+  return duration(done - Math.max(t.created_at, ...starts.filter((at) => at <= done)));
 }
 
 /** `45 分钟`, `3 小时 20 分钟`, `2 天 4 小时`, as `fixtures/duration.json` has them; none under a minute. */

@@ -126,7 +126,7 @@ Tap the circle on the left of a task to complete it. Then:
 - It stays in place a moment before going.
 - The tasks it unlocked appear in Next, and the bar says what it unlocked, with "View" to open them.
 - "Undo" on the bar takes the completion back.
-- The bar also says how long it took from adding to completing, like "Took 6 days 8 hours"; open the task, and it says "Took" below the title too. Under a minute isn't shown, nor for repeating or dropped tasks.
+- The bar also says how long it took from adding to completing, like "Took 6 days 8 hours"; with a [span](#span)'s start or [Available from](#available), it counts from then. Open the task, and it says "Took" below the title too. Under a minute isn't shown, nor for repeating or dropped tasks.
 
 <img src="../../../../docs/images/en/guide-took.webp" width="560" alt="After ticking off Sort out the expense claims, the bar says it took 6 days 8 hours; the task's details say the same below its title">
 

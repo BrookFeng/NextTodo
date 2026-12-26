@@ -3,6 +3,7 @@ import type { Remind } from "../api/types/Remind";
 import type { Task } from "../api/types/Task";
 import durations from "../../../../fixtures/duration.json";
 import following from "../../../../fixtures/follow-reminders.json";
+import tookCases from "../../../../fixtures/took.json";
 import { deadline, dueIn, duration, follow, dueKind, dueLabel, formatDue, formatSpan, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, spanIn, startAsFrom, timesInOrder, took, weeksOf, monthGrid, weekdays, monthDay, monthTitle, localTime } from "./dates";
 
 // Monday 2 November 2026, 10:30
@@ -123,19 +124,21 @@ test("durations read in their two largest units, none under a minute, as fixture
   for (const { ms, text } of durations) expect(duration(ms), String(ms)).toBe(text);
 });
 
-test("a task done says how long it took from being created, unless given up or repeated", () => {
+test("a task done says how long it took, as fixtures/took.json has it, unless given up or repeated", () => {
   const me = "019a4b2c-0000-7000-8000-0000000000ee";
-  const done = (ms: number, extra: Partial<Task> = {}): Task => ({
+  const task = (created: string, done: string, extra: Partial<Task> = {}): Task => ({
     id: "019a4b2c-0000-7000-8000-000000000001", number: 1, folder_id: null, title: "写周报", description: "", start: null, due: null, sort_key: "a",
-    created_at: now.getTime(), done_at: now.getTime() + ms, dropped: false, updated_at: 0, assignees: [],
+    created_at: Date.parse(created), done_at: Date.parse(done), dropped: false, updated_at: 0, assignees: [],
     created_by: me, updated_by: me, created_via: null, updated_via: null,
     ...extra,
   });
-  const hour = 3_600_000;
-  expect(took(done(2 * 24 * hour + 4 * hour))).toBe("2 天 4 小时");
-  expect(took(done(hour, { dropped: true }))).toBeNull();
-  expect(took(done(hour, { completions: { count: 3, last: "2026-11-02" } }))).toBeNull();
-  expect(took(done(hour, { done_at: null }))).toBeNull();
+  for (const c of tookCases as { why: string; created: string; done: string; task?: Partial<Task>; text: string }[]) {
+    expect(took(task(c.created, c.done, c.task)), c.why).toBe(c.text);
+  }
+  const done = (extra: Partial<Task>) => took(task("2026-11-02 10:00", "2026-11-02 11:00", extra));
+  expect(done({ dropped: true })).toBeNull();
+  expect(done({ completions: { count: 3, last: "2026-11-02" } })).toBeNull();
+  expect(done({ done_at: null })).toBeNull();
 });
 
 test("reminders follow their due date or start as it is given, timed, untimed or removed, as fixtures/follow-reminders.json has it", () => {
