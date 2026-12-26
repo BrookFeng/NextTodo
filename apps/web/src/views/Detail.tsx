@@ -198,7 +198,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
       <Links dir="pred" task={t} list={before} board={board} now={now} onOpen={(o) => onGo(o, "pred")} onRemove={viewing ? undefined : (o) => actions.unlink(o.id, t.id)} />
       <div className={["d-head", after.length && "to", status === "ready" && "live"].filter(Boolean).join(" ")} data-drag>
         <Check
-          status={shown}
+          status={t.paused ? "paused" : shown}
           color={color(t)}
           large
           pop={pop.has(t.id)}
@@ -212,7 +212,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
             {/* What it waits for. */}
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
-            {status === "paused" &&
+            {t.paused &&
               (viewing ? (
                 t.pause_note && <span>{t.pause_note}</span>
               ) : (
@@ -278,7 +278,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
         now={now}
         actions={actions}
         away={keyboard}
-        toggle={ghost ? tr("撤销") : t.done_at !== null ? tr("重新打开") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("完成")}
+        toggle={ghost ? tr("撤销") : t.done_at !== null ? tr("重新打开") : t.paused ? tr("恢复", { context: "pause" }) : tr("完成")}
         onToggle={toggle}
         onMove={viewing || !listed ? undefined : () => setPanel("folder")}
       />

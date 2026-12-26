@@ -181,8 +181,8 @@ export function useTaskActions(): RowActions & {
       else navigate(url, { replace: !wide && history.state?.sheet === true, state: { reveal: t.id } });
     },
 
-    // Paused, it is taken up again rather than done (docs/design.md#暂停).
-    toggle: (t) => (board().status(t) === "paused" ? resume(t) : setDone(t, false)),
+    // Paused, in an archived folder too, it is taken up again rather than done (docs/design.md#暂停).
+    toggle: (t) => (t.paused ? resume(t) : setDone(t, false)),
     resume: (t) => resume(t),
 
     /** Pauses it: the tasks after a repeating one no longer wait for it; one that doesn't repeat often waits for something,

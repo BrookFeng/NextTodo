@@ -275,7 +275,7 @@ export function TaskRow({
   const fresh = t.done_at === null && marks.fresh.has(t.id);
   const act = (a: SwipeAction | null): Swiped | null => {
     // Not resuming a paused one, which the circle does.
-    if (a === "done") return status === "paused" || !toggles ? null : () => actions.toggle(t);
+    if (a === "done") return t.paused || !toggles ? null : () => actions.toggle(t);
     if (a === "delete") return () => actions.remove(acted);
     if (a === "reschedule") return can.later ? (row) => open("reschedule", row) : null;
     if (a === "move") return can.move ? (row) => open("move", row) : null;
@@ -323,7 +323,7 @@ export function TaskRow({
         </div>
         <div className="row-inner" ref={inner}>
           <Check
-            status={status}
+            status={t.paused ? "paused" : status}
             color={color(t)}
             pop={marks.pop.has(t.id)}
             left={railX === undefined ? undefined : railX - 12}
@@ -476,7 +476,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const open = t.done_at === null;
   const move = () => setMoving(true);
   const heads: MenuItem[] = [
-    board.status(t) === "paused"
+    t.paused
       ? { row: true, icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
       : open
         ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
