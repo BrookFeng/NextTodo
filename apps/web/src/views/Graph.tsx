@@ -31,10 +31,12 @@ import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates
 import { type Edge, lineage, scene } from "../domain/graph";
 import { leadEmoji } from "../domain/text";
 import { useCountdown, useView } from "../session";
+import { logFailure } from "../app-log";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
 import { ringed } from "../ui/focus";
 import { Hourglass, Clock, Folder as FolderIcon, Icon, Inbound } from "../ui/icons";
+import { NotHere } from "../ui/later";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
@@ -128,6 +130,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const room = useRef({ window: 0, width: 0 });
   const lines = useGraphLines();
   const [laid, setLaid] = useState<Layout | null>(null);
+  const [broken, setBroken] = useState(false);
   useEffect(() => {
     let current = true;
     const [ids, edges, window] = JSON.parse(shape) as [TaskId[], Edge[], number];
@@ -143,6 +146,9 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
         void flow.setViewport({ x: Math.max(0, (w - l.width * zoom) / 2), y: Math.max(0, (h - l.height * zoom) / 2), zoom });
       }
       setLaid(l);
+    }, (e: unknown) => {
+      logFailure(e);
+      if (current) setBroken(true);
     });
     return () => {
       current = false;
@@ -322,6 +328,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
           </svg>
           {s.tasks.length === 0 ? (
             <p className="empty">{tr("此文件夹中暂无待办事项。")}</p>
+          ) : broken ? (
+            <NotHere />
           ) : (
           <ReactFlow
             nodes={nodes}

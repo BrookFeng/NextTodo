@@ -12,7 +12,6 @@ export const PluginBlock = later(() => import("./host").then((m) => m.PluginBloc
   ahead: false,
   meanwhile: ({ height }) => height && <div className="plugin-room" style={{ height: height.first }} />,
 });
-export const PluginFrame = later(() => import("./host").then((m) => m.PluginFrame), { ahead: false });
 
 /** A plugin's levels to go back from (docs/design/plugins/runtime.md): their titles, the latest last, and going back `n` of
  * them. */

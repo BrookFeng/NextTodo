@@ -34,9 +34,9 @@
 | 第一次用到时 | 关系图的 React Flow 和 ELK、插件的运行环境（没启用插件的用不到）、时区列表 |
 
 - 取好了的打开就显示，不闪空。菜单栏小窗、桌面小组件和 Android 的小窗用到的少，不预先取。
-- 取不到时（断网，或服务器升级后旧的文件没了；有 Service Worker 的都在本机，不会这样）只在它的位置写“此处内容未能加载，请联网后重新加载。”和一个“重新加载”按钮，别处照常用。不自己再试：Chromium 记着失败过的，不重新加载页面就不再取。
-- 外壳要知道的和内容分开放，外壳只引用前者：`settings-pages.ts`（有哪些设置页、标题）和 `Settings.tsx`，`calendar-view.tsx`（哪种视图、选了哪天）和 `calendar.tsx`，`done-view.tsx` 和 `recap.tsx`，`plugins/shown.tsx` 和 `plugins/host.tsx`。直接引用了后者，它又回到启动时加载，`scripts/imports.js` 会报错。
-- 启动要的脚本只有两个文件：第三方库的很少变，更新时多半不用重新下载；另一个是应用自己的（`vite.config.ts`）。
+- 取不到时（断网，或服务器升级后旧的文件没了；有 Service Worker 的都在本机，不会这样）只在它的位置写“此处内容未能加载，请联网后重新加载。”和一个“重新加载”按钮，别处照常用；关系图的排版脚本（ELK 的 Worker）取不到时同样。插件的后台没有位置可写，记进这个插件的出错记录，也不占着后台的位置，别的标签页照样能跑。不自己再试：Chromium 记着失败过的，不重新加载页面就不再取；只有样式没取到的，再取一次会当作已经有了，画出来没有样式。
+- 外壳要知道的和内容分开放，外壳只引用前者：`settings-pages.ts`（有哪些设置页、标题）和 `Settings.tsx`，`calendar-view.tsx`（哪种视图、选了哪天）和 `calendar.tsx`，`done-view.tsx` 和 `recap.tsx`，`plugins/shown.tsx` 和 `plugins/host.tsx`，`PluginBackgrounds.tsx`（有没有要跑的后台）和 `plugins/backgrounds.tsx`。外壳先到，地址里带的（日历的 `view`、`on`）由外壳处理，不等内容到。直接引用了后者，它又回到启动时加载，`scripts/imports.js` 会报错。
+- 启动要的脚本主要是两个文件：第三方库的很少变，更新时多半不用重新下载；另一个是应用自己的（`vite.config.ts`）。另有打包工具自己的一小段，英文界面多取一份翻译。
 
 ## 数据
 
