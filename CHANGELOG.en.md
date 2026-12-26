@@ -106,6 +106,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed titles such as Next, and choices in the filter, breaking over two lines, and the recap scrolling sideways, with larger system text on phones.
 - Fixed the date dialog scrolling sideways in English on narrow phones.
 - Fixed notices covering the buttons of an open dialog on phones.
+- Fixed the back button lying over the large title on phones on scrolling a page a little.
 
 #### AI and agents
 

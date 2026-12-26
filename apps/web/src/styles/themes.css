@@ -187,7 +187,7 @@
 /* Filled, the colour all of it, without the light on the empty box's rim. */
 :root[data-controls="glass"] :is(.check.done, .check.dropped) { background: var(--primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 :root[data-controls="glass"] .check.dropped { background: var(--outline); }
-:root[data-backdrop] .screen.scrolled .nav { background: var(--bar-bg); }
+:root[data-backdrop] .screen.under .nav { background: var(--bar-bg); }
 /* What stays put over what scrolls under it is a bar of frosted glass, not the colour under the background,
    a plugin's theme's as glass's, but not as blurred as one may set glass to be; on a computer the headers of
    the calendar's columns, in the column, a strip with round ends; on a phone, edge to edge, a bar as the

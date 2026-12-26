@@ -19,7 +19,7 @@ import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
 import { Drawer } from "../ui/Drawer";
 import { Sheet } from "../ui/Sheet";
-import { app } from "../api/http";
+import { app, desktopOs } from "../api/http";
 import { NextTodo } from "../native";
 import { BackgroundTip } from "./Background";
 import { BatchBar, BatchButton, BatchHead, useBatch } from "./batch";
@@ -253,6 +253,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   );
 }
 
+/** Whether the window's own buttons are in the bar, which leaves the large title a row under it (styles/shell.css). */
+const macWindow = app === "desktop" && desktopOs === "macOS";
+
 /** A page with a large title that gives way to a small one in a frosted bar once scrolled past. A first page, a tab's own or one
  * opened from the sidebar, has what opens that at its top left, in the title's row; one gone into from the page `up`, the way back
  * there, in a row over the title; and one with a plugin's levels to go back from, that back, where the other was.
@@ -275,6 +278,8 @@ function Screen(p: {
   const { title, up, level, anim = "", fill, head, choosing, children, after, away } = p;
   const openSide = useContext(OpenSide);
   const fromSide = useContext(FromSide);
+  // Whether the large title has come to the bar over it, and whether it has gone under it.
+  const [under, setUnder] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [arted, setArted] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -291,9 +296,16 @@ function Screen(p: {
     if (top !== undefined) scroller.current!.scrollTop = top;
   }, [places, location]);
   const art = useRef<HTMLImageElement | null>(null);
-  // The large title is under the bar 36 down, 20 from beside the button, past the theme's picture over it: one whose
-  // height changes as it loads or the scheme turns moves it, scrolling or not.
-  const measure = useCallback(() => setScrolled((scroller.current?.scrollTop ?? 0) > (art.current ? 36 + art.current.offsetHeight : first ? 20 : 36)), [first]);
+  // The large title comes to the bar 4 down and is under it 36 down, or 20 from beside the button, past the theme's picture over
+  // it: one whose height changes as it loads or the scheme turns moves it, scrolling or not.
+  const measure = useCallback(() => {
+    const top = scroller.current?.scrollTop ?? 0;
+    const over = art.current?.offsetHeight ?? 0;
+    const beside = first && !art.current && !macWindow;
+    const past = top > over + (beside ? 20 : 36);
+    setScrolled(past);
+    setUnder(past || (!beside && top > over + 4));
+  }, [first]);
   const watchArt = useCallback(
     (img: HTMLImageElement | null) => {
       art.current = img;
@@ -310,7 +322,7 @@ function Screen(p: {
     [measure],
   );
   return (
-    <section className={`screen${first ? " first" : ""}${arted ? " arted" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
+    <section className={`screen${first ? " first" : ""}${arted ? " arted" : ""}${under && !head ? " under" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
         {choosing ? (
           <BatchHead />

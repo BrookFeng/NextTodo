@@ -18,7 +18,7 @@
 .screen.first .nav button { pointer-events: auto; }
 .nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--safe-top)); padding: var(--safe-top) 8px 0;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; transition: background .2s, box-shadow .2s; }
-.screen.scrolled .nav { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 .5px 0 var(--outline-variant); }
+.screen.under .nav { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 .5px 0 var(--outline-variant); }
 /* What opens the sidebar, its icon where the page's text starts, and the way back, no narrower than its arrow. */
 .nav-start { display: flex; align-items: center; min-width: 0; }
 .nav-start > .icon-btn { flex: none; }
