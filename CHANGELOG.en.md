@@ -86,6 +86,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the start of a span of days keeping the time the menu opened at when the due is given a time.
 - Fixed the days picked for a shift being lost when a longer cycle is typed.
 - Fixed the recap not listing tasks done on the same day in the order they were done.
+- Fixed screen readers not saying what is set on the buttons for reminders and the reason for pausing.
 
 #### Next
 
@@ -124,6 +125,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the marks of days off covering the date, and rows being cramped, in the date dialog with the largest system text.
 - Fixed an open dialog closing, with what wasn't saved, as the window is resized or a folding phone unfolded.
 - Fixed the phone layout sometimes staying after a folding phone is unfolded.
+- Fixed the focus sometimes jumping to the top of the page when a dialog closes, for those using the keyboard alone.
 
 #### AI and agents
 

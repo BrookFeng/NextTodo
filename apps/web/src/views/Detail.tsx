@@ -216,7 +216,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
               (viewing ? (
                 t.pause_note && <span>{t.pause_note}</span>
               ) : (
-                <button type="button" className="d-note" aria-label={tr("在等什么")} onClick={() => actions.notePause(t)}>
+                <button type="button" className="d-note" aria-label={t.pause_note && `${tr("在等什么")} ${t.pause_note}`} onClick={() => actions.notePause(t)}>
                   {t.pause_note ?? tr("写上在等什么")}
                 </button>
               ))}

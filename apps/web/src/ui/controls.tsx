@@ -328,7 +328,11 @@ export function MultiSelect<T extends string>({
   );
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger className={!chip ? "row pick" : value.length ? "set-chip" : "set-chip ghost"} aria-label={label} {...tap.trigger}>
+      <DropdownMenu.Trigger
+        className={!chip ? "row pick" : value.length ? "set-chip" : "set-chip ghost"}
+        aria-label={chip && !value.length ? label : `${label} ${text}`}
+        {...tap.trigger}
+      >
         {chip ? (
           <>
             <Icon of={chip.icon} size={16} />
