@@ -14,7 +14,6 @@ import type { Op } from "./api/types/Op";
 import type { AppIcon } from "./mobile";
 import type { Notices } from "./mobile/watch";
 import type { DeviceNotice } from "./plugins/here";
-import { type Hex, rgbOf } from "./domain/color";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
@@ -233,25 +232,23 @@ export const desktopShows = app === "desktop" && !inPanel && (desktopOs === "mac
 
 /** What the system draws of the main window, as `dressWindow` last told it: kept with the window, which stays so
  * when the page loads again. */
-type Dressed = { scheme: Scheme; through: boolean; bar: Hex | null };
+type Dressed = { scheme: Scheme; through: boolean };
 const DRESSED = "nexttodo.dressed";
 
 /** Has what the system draws of the main window go with the page: the desktop shows `through`, in the system's
- * material (docs/ui/themes.md#玻璃), or on Windows the title bar is in `surface`, the page's background
- * (docs/desktop.md#窗口和图标); as light or dark as the page's `scheme`. */
-export async function dressWindow(scheme: Scheme, through: boolean, surface: Hex) {
+ * material (docs/ui/themes.md#玻璃); on Windows, as light or dark as the page's `scheme`, its edge too. */
+export async function dressWindow(scheme: Scheme, through: boolean) {
   const window = getCurrentWindow();
   const windows = desktopOs === "Windows";
   const kept = sessionStorage.getItem(DRESSED);
-  const was: Dressed = kept ? JSON.parse(kept) : { scheme: "system", through: false, bar: null };
-  const now: Dressed = { scheme: through || windows ? scheme : "system", through, bar: windows && !windows10 && !through ? surface : null };
+  const was: Dressed = kept ? JSON.parse(kept) : { scheme: "system", through: false };
+  const now: Dressed = { scheme: through || windows ? scheme : "system", through };
   sessionStorage.setItem(DRESSED, JSON.stringify(now));
   await Promise.all([
     // The window (on macOS, the whole app) follows the system unless told otherwise: told only what the user
     // picked, so that it goes on following the system else.
     now.scheme !== was.scheme && window.setTheme(now.scheme === "system" ? null : now.scheme),
     through !== was.through && (through ? window.setEffects({ effects: [windows ? Effect.Mica : Effect.Sidebar] }) : window.clearEffects()),
-    now.bar !== was.bar && invoke<void>("color_title_bar", { color: now.bar && rgbOf(now.bar) }),
   ]);
 }
 

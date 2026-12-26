@@ -127,14 +127,24 @@
 /* A banner takes the top of the window, the buttons too: beside them, as high as the phone layout's bar. */
 .macos .banners > .banner:first-child { min-height: calc(56px / var(--zoom)); padding-left: calc(84px / var(--zoom)); }
 
-/* ---------- HarmonyOS app on a computer ---------- */
-/* The window's buttons are at the top right, over the page, as far down as `--system-top` (docs/harmonyos.md#电脑). The columns
-   go up to the top all the same; what is in the middle and the details starts that much lower as it takes to clear them. Under
-   a banner, which clears them itself, all is as anywhere. */
-.harmony-computer .app.desk:not(.with-banner) { --drop: max(0px, var(--system-top) - 24px); padding-top: 0; }
-.harmony-computer .desk:not(.with-banner) .main { padding-top: var(--drop); }
-.harmony-computer .desk:not(.with-banner) .detail-pane { padding-top: calc(var(--drop) + 6px); }
-.harmony-computer .desk:not(.with-banner) .side-closed > .side-toggle { top: calc(31px + var(--drop)); }
+/* ---------- the Windows app, and the HarmonyOS app on a computer ---------- */
+/* The window's buttons are at the top right, over the page, as far down as `--system-top` (docs/desktop.md#窗口和图标,
+   docs/harmonyos.md#电脑). The columns go up to the top all the same; what is in the middle and the details starts that much lower
+   as it takes to clear them. Under a banner, which clears them itself, all is as anywhere. */
+.buttons-right .app.desk:not(.with-banner) { --drop: max(0px, var(--system-top) - 24px); padding-top: 0; }
+.buttons-right .desk:not(.with-banner) .main { padding-top: var(--drop); }
+.buttons-right .desk:not(.with-banner) .detail-pane { padding-top: calc(var(--drop) + 6px); }
+.buttons-right .desk:not(.with-banner) .side-closed > .side-toggle { top: calc(31px + var(--drop)); }
+/* On Windows the page draws them (title-bar.ts), over all it shows, as large as the system's, which don't zoom with it: 46 by 32
+   in the window's points, as the window over them has it (src-tauri/src/title_bar.rs). */
+.windows { --zoom: 1; --safe-area-inset-top: calc(32px / var(--zoom)); }
+.window-buttons { position: fixed; z-index: 80; top: 0; right: 0; display: flex; }
+.window-buttons button { display: grid; place-items: center; width: calc(46px / var(--zoom)); height: calc(32px / var(--zoom)); color: var(--on-surface); }
+.window-buttons.inactive button:not(.over) { color: var(--outline); }
+.window-buttons .over { background: var(--press); }
+.window-buttons .close.over { background: #c42b1c; color: #fff; }
+.window-buttons .pressed svg { opacity: .6; }
+.window-buttons svg { width: calc(10px / var(--zoom)); height: calc(10px / var(--zoom)); fill: none; stroke: currentColor; }
 
 /* ---------- the desktop app's menu bar or tray panel ---------- */
 /* On macOS, Linux and Windows 10 the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */

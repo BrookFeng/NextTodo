@@ -1,5 +1,6 @@
 // Before all else, for whatever reads the time as it loads.
 import { fixedZone, onZoneChange } from "./time-zone";
+import { drawHarmonyTitleBar, drawWindowsTitleBar } from "./title-bar";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Router } from "wouter";
@@ -11,7 +12,6 @@ import { badgesHere } from "./remind-settings";
 import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
 import { widgetsHere } from "./mobile";
-import { drawTitleBar } from "./harmony-window";
 import * as links from "./mobile/links";
 import { paintWith } from "./mobile/widgets";
 import * as desktop from "./desktop";
@@ -71,7 +71,8 @@ watchPinches();
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
 if (desktop.windows10) document.documentElement.classList.add("windows10");
-if (app === "harmony" && harmonyComputer) drawTitleBar();
+if (app === "harmony" && harmonyComputer) drawHarmonyTitleBar();
+if (app === "desktop" && desktopOs === "Windows" && !desktop.inPanel && !desktop.inReminderCard) drawWindowsTitleBar();
 // Before any plugin's frame, which keeps the touch-action it finds as it is made (styles/base.css).
 if (app === "android") document.documentElement.classList.add("android");
 // The reminder card is drawn at its own size, which the app sizes its window by.

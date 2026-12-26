@@ -389,7 +389,7 @@ export function applyTheme() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
   if (app === "desktop" && !inPanel && !inReminderCard) {
     logLook(t, night, g);
-    void dressWindow(scheme(), g !== undefined && kindHere(g) === "desktop", surface);
+    void dressWindow(scheme(), g !== undefined && kindHere(g) === "desktop");
   }
   for (const night of [false, true]) {
     const paint = firstPaint(a, night);

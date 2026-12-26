@@ -27,6 +27,8 @@ mod safety;
 mod seen;
 mod shortcut;
 mod sync;
+#[cfg(windows)]
+mod title_bar;
 mod tray_click;
 mod updates;
 mod widget;
@@ -110,23 +112,6 @@ pub fn windows_10() -> bool {
     false
 }
 
-/// Puts the window's title bar in `color`, its red, green and blue, or without one leaves it to Windows, which has the
-/// desktop show through (docs/desktop.md#窗口和图标). From Windows 11 on.
-#[cfg(windows)]
-#[tauri::command]
-#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one reads a colour it is given")]
-fn color_title_bar(window: tauri::WebviewWindow, color: Option<[u8; 3]>) -> Result<(), String> {
-    use nexttodo_server::error::for_user;
-    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DwmSetWindowAttribute};
-    // A COLORREF: 0x00bbggrr.
-    let color = color.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
-    let not_set = |e: &(dyn std::error::Error + 'static)| for_user(&tr!("设置标题栏的颜色"), e);
-    let window = window.hwnd().map_err(|e| not_set(&e))?;
-    // SAFETY: the number the attribute takes, alive for the call.
-    unsafe { DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, (&raw const color).cast(), size_of_val(&color) as u32) }
-        .map_err(|e| not_set(&e))
-}
-
 /// The main window of tauri.conf.json, where it is left to be made here, for what every window has; at `page` of the
 /// web app, if given.
 fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
@@ -137,11 +122,16 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     // Clear, for the desktop to show through in the glass theme where the system has a material for it
     // (docs/ui/themes.md#玻璃); the page paints it otherwise.
     config.transparent = cfg!(any(target_os = "macos", target_os = "windows"));
+    // On Windows the page draws the title bar (docs/desktop.md#窗口和图标).
+    config.decorations = !cfg!(windows);
     let window = common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
     #[cfg(target_os = "macos")]
     window_buttons::keep(&window);
     #[cfg(windows)]
-    reveal::tell_dropped_paths(&window)?;
+    {
+        title_bar::attach(&window)?;
+        reveal::tell_dropped_paths(&window)?;
+    }
     if let Err(e) = main_window::restore(&window) {
         tracing::warn!("main window not put where it was left: {e}");
     }
@@ -419,7 +409,11 @@ pub fn run() {
             run_id,
             computer_name,
             #[cfg(windows)]
-            color_title_bar,
+            title_bar::window_buttons,
+            #[cfg(windows)]
+            title_bar::press_window_button,
+            #[cfg(windows)]
+            title_bar::window_menu,
             panel::hide_panel,
             panel::panel_pinned,
             panel::pin_panel,
@@ -624,7 +618,12 @@ pub fn run() {
                     local::focused(window.app_handle());
                 }
                 #[cfg(windows)]
-                WindowEvent::Resized(_) => {
+                WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+                    if window.label() == "main"
+                        && let Err(e) = title_bar::place(window)
+                    {
+                        tracing::warn!("window buttons not put in their place: {e}");
+                    }
                     if let Some(window) = webview(window)
                         && let Err(e) = seen::tell(&window)
                     {
