@@ -34,6 +34,10 @@ The installer isn't signed, which costs money, and while a version is new and fe
 
 To check first that the file wasn't changed, run `Get-FileHash NextTodo-windows-x64-setup.exe` in PowerShell: the result should match this file's line in `SHA256SUMS` on the releases page. If it doesn't, don't run it.
 
+### 360 or other security software quarantined the installer {#security-software}
+
+For the same reason. Make sure the installer came from this site or the releases page on GitHub, then let it through: in the security software, find the installer in the quarantine, restore it and add it to the trusted items; if it warns as you run the installer, allow it.
+
 ### The app says it's up to date, but GitHub has a newer version? {#app-update}
 
 When connected to a server, the apps get their updates from that server, so they go no further than the server's version: upgrade the server first. An administrator taps "Upgrade" in "Settings → Server"; without an "Upgrade" button, or when that fails, upgrade with the commands in [Upgrades](./server#升级). Once the server is upgraded, the apps fetch the new version by themselves; to check right away, tap "App version" in "Settings → About".
@@ -66,7 +70,7 @@ The package didn't download completely. Delete it, download `NextTodo-android.ap
 
 ### Does it work on Linux? {#linux}
 
-Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as Kylin V10 and UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
 ### Is there a portable version for Windows? {#portable}
 
@@ -190,6 +194,10 @@ The port is 7878 by default. When another program is using it as you turn this o
 - The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other.
 - The computer's firewall must allow NextTodo. The system asks the first time "Let other devices connect" is turned on; if you clicked "Cancel", Windows doesn't ask again, not even after reinstalling: open "Windows Security → Firewall & network protection → Allow an app through firewall", click "Change settings" and tick "Private" for NextTodo. On macOS, in "System Settings → Network → Firewall → Options", set NextTodo to allow incoming connections.
 
+### With the phone connected to a computer, where are Backup, Restore and Import backup? {#lan-backup}
+
+On that computer. While the phone uses NextTodo on the computer, the data is on the computer, and the phone has none of these: on the computer, open "Settings → Local mode" and click "Backup" or "Restore", see [Backup](./local#backup). What was recorded on the phone itself before it was connected stays on the phone and isn't merged into the computer's data, see [Let other devices connect](./local#lan).
+
 ### On Android, with NextTodo's network access turned off, local mode won't open {#local-network}
 
 Local mode needs network access too. The app runs a server of its own on the phone, and its page reaches it at the phone's own address, `127.0.0.1`; some phones, with an app's network access off, block even that, and the page can't open. The data is still kept on the phone (and on the drive too, with cloud drive sync on). Cloud drive sync, AI and checking for updates need the network anyway.
@@ -203,6 +211,14 @@ Best together.
 - A phone connected to local mode on a computer ([Let other devices connect](./local#lan)) and the computer don't check each other's version, so upgrade them together all the more.
 
 ## Next, spans and Available from
+
+### How do Due, Start and Available from differ? {#three-times}
+
+- **Due**: the latest it should be done by. Most tasks need only this.
+- **Start**: together with the due, from when to when it takes place, like a meeting from 14:00 to 15:00. Before the start, the task is still in Next as usual.
+- **Available from**: it can't be done before then, or you'd rather not see it sooner. Until then, it isn't in Next.
+
+For a meeting next Wednesday from 14:00 to 15:00, set the due to next Wednesday 15:00 and the start to 14:00. For a sign-up that opens on September 1, to see it only then, set Available from to September 1. See [spans](./basics#span) and [Available from](./basics#available).
 
 ### A task I added isn't in Next {#missing}
 

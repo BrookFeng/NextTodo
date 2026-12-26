@@ -239,7 +239,7 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
 
 - Write colors as theme variables, for light, dark and other themes alike; charts have `--nt-chart-1` to `--nt-chart-5`. The variables for corners (`--nt-radius-button` and the like) are there on cards since 1.7; for older versions give a fallback: `var(--nt-radius-button, 10px)`.
 - Cards are as wide as where they are, and a phone's widget can be resized: lay one out by its width with `@container` (since 1.6), the usual look outside it, as phones with an old engine don't know it. In a phone's widget the card is the whole page, so for one too low write `@media (max-height: 100px)`.
-- `height: 100%` on the outermost element fills the widget; on a page the height still follows the content, so give a chart its own.
+- `height: 100%` on the outermost element fills a phone's widget. In the quick window and desktop widgets on computers, and on other plugins' pages, a card is as high as its content, and making the window larger only makes it wider, so give a chart a height of its own.
 - For a background or picture across the whole card, have the outermost element reach into the padding around it (since 1.6), in place of `height: 100%` above; the card cuts the corners round:
 
   ```css
