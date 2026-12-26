@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use nexttodo_core::board::{Board, Status};
+use nexttodo_core::board::{Board, Status, holds_up};
 use nexttodo_core::model::{Change, Device, Effect, Link, Plugin, Task, Updated};
 use nexttodo_core::tr;
 use serde_json::{Value, json};
@@ -14,6 +14,33 @@ use crate::tools::text::{self, task_view};
 
 /// How many items a line names, at most.
 const LISTED: usize = 20;
+
+/// The tasks that those after them wait for no more after `effects`, and those they wait for again: done, paused, taken up again, or
+/// repeating ones in a folder archived or restored.
+fn turned<'a>(b: &Board<'a>, effects: &[Effect]) -> (Vec<&'a Task>, Vec<&'a Task>) {
+    let (mut freed, mut held_up): (Vec<&Task>, Vec<&Task>) = (Vec::new(), Vec::new());
+    for e in effects {
+        match e {
+            Effect::Task(Change::Updated { before, after }) => {
+                if let Some(t) = b.task(after.id) {
+                    match (b.holds_up(before), b.holds_up(t)) {
+                        (true, false) => freed.push(t),
+                        (false, true) => held_up.push(t),
+                        _ => {}
+                    }
+                }
+            }
+            Effect::Folder(Change::Updated { before, after }) if before.archived_at.is_some() != after.archived_at.is_some() => {
+                let aside = after.archived_at.is_some();
+                let by_it = |t: &&Task| b.in_subtree(t.folder_id, Some(after.id)) && b.archived(t.folder_id) == aside.then_some(after.id);
+                let list = if aside { &mut freed } else { &mut held_up };
+                list.extend(b.tasks().filter(by_it).filter(|t| t.repeats() && !t.paused && holds_up(t, false, b.now())));
+            }
+            _ => {}
+        }
+    }
+    (freed, held_up)
+}
 
 /// What a change did, read with the `names` from after it; of undoing one, what it `kept` as it was.
 pub(super) fn report(
@@ -152,21 +179,14 @@ pub(super) fn report(
     if effects.is_empty() {
         lines.push(tr!("无变化"));
     }
-    let mut unlocked: Vec<&Task> = Vec::new();
-    for e in effects {
-        if let Effect::Task(Change::Updated { before, after }) = e
-            && b.holds_up(before)
-            && let Some(t) = b.task(after.id)
-            && !b.holds_up(t)
-        {
-            for a in b.after(t) {
-                if b.status(a) == Status::Ready && !unlocked.iter().any(|u| u.id == a.id) {
-                    unlocked.push(a);
-                }
-            }
-        }
-    }
-    b.sort(&mut unlocked);
+    let (freed, held_up) = turned(b, effects);
+    let after = |tasks: &[&Task], takes: &dyn Fn(&Task) -> bool| {
+        let mut list: Vec<&Task> = tasks.iter().flat_map(|t| b.after(t)).filter(|a| takes(a)).collect();
+        b.sort(&mut list);
+        list.dedup_by_key(|t| t.id);
+        list
+    };
+    let unlocked = after(&freed, &|a| b.status(a) == Status::Ready);
     match unlocked.as_slice() {
         [] => {}
         [t] => lines.push(tr!("解锁 {{task}}", task = text::item(b, t))),
@@ -177,6 +197,16 @@ pub(super) fn report(
     }
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
+    }
+    // Ready before: with nothing else to wait for.
+    let again = after(&held_up, &|a| {
+        matches!(b.status(a), Status::Waiting { not_started: false, .. })
+            && b.before(a).into_iter().filter(|p| b.holds_up(p)).all(|p| held_up.iter().any(|t| t.id == p.id))
+    });
+    if !again.is_empty() {
+        let items: Vec<String> = again.iter().map(|t| text::item(b, t)).collect();
+        lines.push(tr!("{{count}} 项重新等待前置：{{tasks}}", count = again.len(), tasks = log::listed(&items, LISTED)));
+        data["waiting_again"] = again.iter().map(|t| task_view(b, t)).collect();
     }
     let archived = effects.iter().filter_map(|e| match e {
         Effect::Folder(Change::Updated { before, after }) if before.archived_at.is_none() && after.archived_at.is_some() => Some(after.id),

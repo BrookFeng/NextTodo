@@ -3,7 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
-use nexttodo_core::model::{Date, Due, MutationId, Task};
+use nexttodo_core::model::{Date, Due, FolderId, MutationId, Task};
 use nexttodo_core::ops::{FolderUpdate, Op, TaskUpdate};
 use nexttodo_core::reminders::{self, Zone};
 use nexttodo_core::reschedule::{past_until, put_off, rescheduled};
@@ -197,8 +197,24 @@ pub fn resume(w: &WriteCx, a: ResumeArgs) -> Result<Write, ApiError> {
         return Err(ApiError::invalid(tr!("未指定要恢复的事项或文件夹"), Some("tasks".into())));
     }
     let mut ops = Vec::new();
+    let mut ids = Vec::new();
     for path in &a.folders {
         let id = folder_id(b, path, || tr!("根目录不能归档"))?;
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    // The archived folder `f` is in still, once these are taken up again.
+    let aside = |mut f: Option<FolderId>| {
+        while let Some(away) = b.archived(f) {
+            if !ids.contains(&away) {
+                return true;
+            }
+            f = b.folder(away).expect("one of these").parent_id;
+        }
+        false
+    };
+    for &id in &ids {
         match b.archived(Some(id)) {
             Some(away) if away == id => {}
             Some(away) => {
@@ -209,8 +225,7 @@ pub fn resume(w: &WriteCx, a: ResumeArgs) -> Result<Write, ApiError> {
         }
         ops.push(Op::FolderUpdate(FolderUpdate { archived: Some(false), ..FolderUpdate::of(id) }));
         // In an archived one still, its tasks stay as they are.
-        let within = b.folder(id).expect("found by path").parent_id;
-        if b.archived(within).is_none() {
+        if !aside(b.folder(id).expect("found by path").parent_id) {
             ops.extend(b.archived_in(id).into_iter().filter(|t| !t.paused).filter_map(|t| from_today(t, today)).map(Op::TaskUpdate));
         }
     }

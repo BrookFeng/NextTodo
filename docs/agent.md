@@ -58,7 +58,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `done` | `done <事项…> [--end-repeat] [--at 日期 [时间]]` | `tasks`、`today?`、`end_repeat?`、`at?` | 标为完成，输出因此变成可做的事项；重复的事项改为顺延，输出下一次的截止时间；做的是 `repeat_until` 前的最后一次的，直接完成。有重复事项且不给 `at` 时，必须给 `today`（用户当地的日期），命令行自动带上本机日期。`end_repeat` 让重复的事项结束重复、直接完成，用于打卡的长期事项全部做完时，见[总体设计](design/repeat.md#重复)。`at` 是完成于哪天（`2026-11-26`）或哪个时刻（`2026-11-26 14:00`），用于忘了勾、过后补记，日期不能早于 1970-01-01，也不能晚于现在；只给日期时钟点用现在的；重复的事项记为那天的完成，从完成那天算的从那天顺延，见[完成时间](design.md#完成时间) |
 | `skip` | `skip <事项…>` | `tasks`、`today` | 跳过重复事项的这一次：和完成一样顺延到下一次，但不算完成，见[总体设计](design/repeat.md#重复)。已是最后一次的报错，用 `done --end-repeat`；不重复的事项报错。命令行自动带上本机日期 |
 | `pause` | `pause <事项或文件夹…> [--note 在等什么 \| --no-note]` | `tasks?`、`folders?`、`note?` | [暂停](design.md#暂停)事项：不进 `next`、日历，不提醒，不算逾期，截止日期不变；后续照样等它，重复的除外。`note` 是在等什么（一行，最多 100 个字），已暂停的也能改，`null` 清空。已结束的报错，已暂停、没给 `note` 的不变。给的是文件夹时[归档](design.md#归档)它，里面的一切同暂停，别处还有事项在等其中的，输出里列出来；`note` 不用于文件夹。往归档的文件夹里添加、移动、复制都报错（不给 `to` 的 `copy` 也是），要先恢复 |
-| `resume` | `resume <事项或文件夹…>` | `tasks?`、`folders?`、`today` | 恢复暂停的事项和归档的文件夹：重复的截止已经过了时从今天接着算下一次，输出新的截止时间，别的截止不变。没暂停、没归档的报错，随上级归档的子文件夹也报错，写明要恢复哪一个。命令行自动带上本机日期 |
+| `resume` | `resume <事项或文件夹…>` | `tasks?`、`folders?`、`today` | 恢复暂停的事项和归档的文件夹：重复的截止已经过了时从今天接着算下一次，输出新的截止时间，别的截止不变。没暂停、没归档的报错，随上级归档的子文件夹也报错，写明要恢复哪一个；上级和自己归档了的子文件夹可以一起给，先后不限。命令行自动带上本机日期 |
 | `snooze` | `snooze <事项> <多久以后\|日期和时间>`、`snooze <事项> --off` | `task`、`until`、`today`、`time` | [稍后提醒](design/dates.md#提醒)：到时候提醒用户一次，不改事项的提醒，没设提醒的事项也行。`until` 写多久以后（`"30m"`、`"2h"`、`"1d"` 或分钟数）或当地的日期和几点（`"2026-12-15 10:00"`），须晚于现在；`null`（`--off`）取消还没到的那次，推迟了的也算，没有的报错。`today` 和 `time` 都要给，命令行自动带上。已结束的、暂停的、在归档的文件夹里的报错。不进改动记录，不能用 `undo` 撤销；没到的那次 `show` 里写在“提醒”最前面，数据是 `remind_later` |
 | `drop` | `drop <事项…> [--with-after]` | `tasks`、`with_after?` | [放弃](design.md#放弃)：不做了，和完成一样不再挡着后续，输出因此变成可做的事项；重复的事项整个结束，只是这次不做用 `skip`。`with_after` 连同还没结束的后续（后续的后续也算）一起放弃。已经结束的报错 |
 | `reopen` | `reopen <事项…>` | `tasks` | 重新打开已完成或放弃的事项；还在重复的事项撤销最近一次完成，同详情里的[“撤销上一次完成”](ui/dialogs.md)，找不到能撤销的那次时报错 |
@@ -216,7 +216,7 @@ $ nexttodo graph 工作
 | `plugin_run` | `{result}`，`result` 是动作给的 JSON；排队的是 `{queued: true}` |
 | `ai_usage` | 同接口 `GET /ai/usage` 的回复，见[用量](ai.md#用量) |
 | `sync` | `{syncing, done, synced_at}`：`syncing` 是在不在借网盘同步，为 false 时没有另外两项；`done` 是这次在 15 秒内同步完没有；`synced_at` 是上次同步完的时间，毫秒 |
-| 写操作 | `{batch, changes: [变化]}`，预览时 `batch` 为 `null`；完成事项后有事项因此可做时另有 `unlocked: [事项]`；这次设了、改了截止或加了依赖的事项里，截止[晚于后续](design/dates.md#后续的截止)的在 `late: [事项]` 里，各带 `due_by`；`undo` 保留了之后的修改时另有 `kept`，每样东西一项 `{task, fields, text}`、`{folder, fields, text}` 或 `{attachment, task, fields, text}`：`task` 是编号（别人的另有 `owner`），`folder` 是路径，`attachment` 是附件 ID；`fields` 是那批改过、撤销以后仍和那之前不一样的字段，写法同 `log` 的 `field`，另有 `status`（完成、放弃和完成时间）和 `content`（附件的内容），因为之后又放了东西而留下的文件夹是空的；`text` 是文字里的写法 |
+| 写操作 | `{batch, changes: [变化]}`，预览时 `batch` 为 `null`；有事项因此可做时另有 `unlocked: [事项]`（完成了它的前置，或暂停、归档了重复的前置），反过来又要等前置的在 `waiting_again: [事项]` 里（重新打开了前置，或恢复了重复的前置）；归档文件夹时，别处还在等里面事项的在 `still_waiting: [事项]` 里；这次设了、改了截止或加了依赖的事项里，截止[晚于后续](design/dates.md#后续的截止)的在 `late: [事项]` 里，各带 `due_by`；`undo` 保留了之后的修改时另有 `kept`，每样东西一项 `{task, fields, text}`、`{folder, fields, text}` 或 `{attachment, task, fields, text}`：`task` 是编号（别人的另有 `owner`），`folder` 是路径，`attachment` 是附件 ID；`fields` 是那批改过、撤销以后仍和那之前不一样的字段，写法同 `log` 的 `field`，另有 `status`（完成、放弃和完成时间）和 `content`（附件的内容），因为之后又放了东西而留下的文件夹是空的；`text` 是文字里的写法 |
 | `device`、`lock` | `{batch, device}`，`device` 同 `devices` 的一项 |
 | `attach`（命令行） | 每个文件一项写操作的数据，按给出的顺序组成一个数组；中途失败时只列已经加上的，再报错，退出码为 1 |
 | `download`（命令行） | `{id, name, path}`：附件 ID、附件的名称、实际存到的路径 |

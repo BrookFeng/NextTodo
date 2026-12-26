@@ -137,6 +137,8 @@
   "{{count}} 次_other": "{{count}} times",
   "{{count}} 项提醒_one": "{{count}} reminder",
   "{{count}} 项提醒_other": "{{count}} reminders",
+  "{{count}} 项重新等待前置：{{tasks}}_one": "{{count}} task waits for its prerequisite again: {{tasks}}",
+  "{{count}} 项重新等待前置：{{tasks}}_other": "{{count}} tasks wait for their prerequisites again: {{tasks}}",
   "{{date}} 完成": "completed {{date}}",
   "{{detail}}，连同其他 {{count}} 处改动_one": "{{detail}}, and {{count}} other change",
   "{{detail}}，连同其他 {{count}} 处改动_other": "{{detail}}, and {{count}} other changes",

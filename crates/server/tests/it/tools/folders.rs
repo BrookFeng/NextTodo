@@ -178,7 +178,7 @@ async fn a_folder_archived_puts_all_in_it_aside_until_it_is_taken_up_again() {
 
     // By the tool that pauses, at once with a task or alone: with it goes the folder inside.
     let away = t.ok(&s, "pause", json!({ "folders": ["/英语"] })).await;
-    assert!(text(&away).starts_with("归档文件夹 /英语\n别处仍有 1 项在等其中的事项：#4 买准考证袋"), "{}", text(&away));
+    assert!(text(&away).starts_with("归档文件夹 /英语\n解锁 #3 阅读\n别处仍有 1 项在等其中的事项：#4 买准考证袋"), "{}", text(&away));
     assert_eq!(away["data"]["still_waiting"][0]["number"], 4);
     assert!(t.ok(&s, "pause", json!({ "folders": ["/英语"] })).await["data"]["changes"].as_array().unwrap().is_empty());
 
@@ -231,11 +231,24 @@ async fn a_folder_archived_puts_all_in_it_aside_until_it_is_taken_up_again() {
 
     // Taken up again it is where it was, the task that repeats going on from today; undone, both are as they were.
     let back = t.ok(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await;
-    assert!(text(&back).starts_with("恢复文件夹 /英语\n顺延 #1 背单词 → 2026-11-18"), "{}", text(&back));
+    assert!(text(&back).starts_with("恢复文件夹 /英语\n顺延 #1 背单词 → 2026-11-18\n1 项重新等待前置：#3 阅读\n"), "{}", text(&back));
+    assert_eq!(back["data"]["waiting_again"][0]["number"], 3);
     assert_eq!(t.tool(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await.status, StatusCode::CONFLICT);
     t.ok(&s, "undo", json!({ "batch": back["data"]["batch"] })).await;
     let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
     assert_eq!((shown["data"]["status"].as_str(), shown["data"]["due"]["date"].as_str()), (Some("archived"), Some("2026-11-16")));
+
+    // One inside it archived itself is taken up with it, whichever is named first; alone, it stays put aside.
+    let alone = t.ok(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await;
+    t.ok(&s, "undo", json!({ "batch": alone["data"]["batch"] })).await;
+    let folders = t.snapshot(&s).await["folders"].clone();
+    let inner = folders.as_array().unwrap().iter().find(|f| f["name"] == "词汇").unwrap()["id"].clone();
+    assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": inner, "archived": true }])).await.status, StatusCode::OK);
+    for paths in [["/英语/词汇", "/英语"], ["/英语", "/英语/词汇"]] {
+        let back = t.ok(&s, "resume", json!({ "folders": paths, "today": "2026-11-18" })).await;
+        assert!(text(&back).contains("顺延 #1 背单词 → 2026-11-18"), "{}", text(&back));
+        t.ok(&s, "undo", json!({ "batch": back["data"]["batch"] })).await;
+    }
 }
 
 #[tokio::test]

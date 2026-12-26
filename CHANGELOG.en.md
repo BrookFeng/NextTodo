@@ -59,6 +59,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Stars are gold in both light and dark.
 - The Windows app draws its own title bar, in the colors of the theme; dragging, snap layouts, double-click to maximize and the right-click menu work as before.
 
+#### AI and agents
+
+- After an agent reopens a prerequisite or resumes a repeating one, the result says which tasks wait for it again.
+
 #### Apps
 
 - Smaller installers: the desktop apps by about a fifth, the HarmonyOS app by about a third.
