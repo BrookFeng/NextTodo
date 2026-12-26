@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { inPanel } from "../desktop";
 import { textScale } from "../text-scale";
 
@@ -28,9 +28,40 @@ export const useInSight = () =>
   );
 
 /** A window as wide as the desktop layout takes, on a phone, turned too, as three columns: room for more
- * side by side, in the panel or a widget too. */
-export const useWideWindow = () => useMedia(wideWindow());
+ * side by side, in the panel or a widget too. As it was while a dialog is open (`useHeldLayout`). */
+export const useWideWindow = () => useSyncExternalStore(onWidth, isWideWindow);
 const wideWindow = () => across(phoneScreen() ? 1000 : 640);
+const isWideWindow = () => held ?? matchMedia(wideWindow()).matches;
+function onWidth(onChange: () => void) {
+  const m = matchMedia(wideWindow());
+  m.addEventListener("change", onChange);
+  released.add(onChange);
+  return () => {
+    m.removeEventListener("change", onChange);
+    released.delete(onChange);
+  };
+}
+
+/** Whether the window was wide as the first of the `dialogs` open was: none open, `null`. */
+let held: boolean | null = null;
+let dialogs = 0;
+const released = new Set<() => void>();
+/** Keeps the layout as it is while a dialog is open, a phone unfolded say: with the other layout it would go, and what is being set
+ * in it. One in another's place keeps it on. */
+export function useHeldLayout() {
+  useLayoutEffect(() => {
+    dialogs++;
+    held ??= matchMedia(wideWindow()).matches;
+    return () => {
+      dialogs--;
+      queueMicrotask(() => {
+        if (dialogs || held === null) return;
+        held = null;
+        for (const onChange of released) onChange();
+      });
+    };
+  }, []);
+}
 /** The desktop layout, in a wide window; never in the panel or a widget, which have the phone's however
  * wide they are. */
 export function useWide() {
@@ -38,7 +69,7 @@ export function useWide() {
   return wide && !inPanel;
 }
 /** `useWide`'s, read once. */
-export const isWide = () => !inPanel && matchMedia(wideWindow()).matches;
+export const isWide = () => !inPanel && isWideWindow();
 /** The desktop layout's details in a column of their own, not over the middle. */
 export const useThreeColumns = () => useMedia(across(1000));
 

@@ -9,6 +9,7 @@ import type { Checked } from "../domain/text";
 import { useBack } from "./back";
 import { Icon, X } from "./icons";
 import { ringed, useFocusBack } from "./focus";
+import { useHeldLayout } from "./hooks";
 import { composing } from "./keys";
 import { useLeave } from "./leave";
 import { pressedOutside } from "./over";
@@ -372,6 +373,7 @@ function DialogFrame({ title, close, children }: { title: string; close(): void;
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
   const { back } = useFocusBack();
+  useHeldLayout();
   useLeave([scrim]);
   useBack("dialog", close);
   return (
@@ -546,6 +548,7 @@ function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, childre
     count(1);
     return () => void count(-1);
   }, []);
+  useHeldLayout();
   useLeave([scrim, panel], () => modals > within.length);
   useBack("dialog", onBack ?? onClose);
   const closing = useRef(onClose);

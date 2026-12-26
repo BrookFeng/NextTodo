@@ -96,8 +96,8 @@
 .pane-scrim.on { opacity: 1; pointer-events: auto; }
 .detail-empty { height: 100%; display: grid; place-items: center; color: var(--on-surface-faint); font-size: 14px; text-align: center; padding: 32px; }
 /* Higher up in a lower window, as the date's panel just fits one 720 high. */
-.desk .modal { --top: clamp(24px, 40vh - 264px, 12vh); left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(var(--top) + var(--safe-top)); width: 440px; border-radius: 28px; max-height: calc(100vh - var(--top) - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
-.desk .modal.wide { width: clamp(440px, 56%, 640px); }
+.desk .modal { --top: clamp(24px, 40vh - 264px, 12vh); left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(var(--top) + var(--safe-top)); width: min(440px, 100% - 16px); border-radius: 28px; max-height: calc(100vh - var(--top) - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
+.desk .modal.wide { width: min(clamp(440px, 56%, 640px), 100% - 16px); }
 .desk .modal.enter { animation: dialog-in var(--in-card) var(--ease); }
 .desk .modal-scrim.leave { animation-duration: var(--out-card); }
 .desk .modal.leave, .desk .editor.leave { animation: dialog-out var(--out-card) var(--ease-exit) forwards; }
