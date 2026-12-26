@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use nexttodo_core::board::{Board, Snapshot, Status};
-use nexttodo_core::model::{Change, Device, Effect, Folder, FolderId, Link, Plugin, Task, TaskId, Updated};
+use nexttodo_core::model::{Change, Device, Effect, Folder, FolderId, Link, Plugin, Prefs, Task, TaskId};
 use nexttodo_core::tr;
 use serde_json::{Value, json};
 
@@ -14,6 +14,17 @@ use crate::tools::text::{self, task_view};
 
 /// How many items a line names, at most.
 const LISTED: usize = 20;
+
+/// The settings as they are now, `after`, once they are set, which is not undone.
+pub(super) fn settings(b: &Board, batch: Option<i64>, after: &Prefs) -> Output {
+    let mut lines = Vec::new();
+    if batch.is_none() {
+        lines.push(tr!("预览（未保存）："));
+    }
+    lines.push(tr!("设置已修改，当前为："));
+    lines.extend(text::prefs(after, b).0);
+    Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": [] }) }
+}
 
 /// The folders, the tasks and the dependencies of `after` as they were before `effects`, with what telling their statuses takes.
 pub(super) fn before(after: &Snapshot, effects: &[Effect]) -> Snapshot {
@@ -61,13 +72,6 @@ pub(super) fn report(
     let mut data = json!({ "batch": batch, "changes": changes });
     if kept.is_some() {
         data["kept"] = kept_data.into();
-    }
-    // Settings, which are not undone: as they are now.
-    if let [Effect::Prefs(Updated { after, .. })] = effects {
-        lines.push(tr!("设置已修改，当前为："));
-        lines.extend(text::prefs(after, b).0);
-        lines.extend(kept);
-        return Output { text: lines.join("\n"), data };
     }
     // A reminder put off or asked for, or no more, which is not undone either.
     if let [Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. })] = effects

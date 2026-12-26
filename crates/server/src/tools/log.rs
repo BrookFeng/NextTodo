@@ -6,7 +6,8 @@ use std::hash::Hash;
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Show, Task, TaskId,
+    Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Prefs, Show, Tag,
+    Task, TaskId, Updated,
 };
 use nexttodo_core::tr;
 use serde::Serialize;
@@ -194,6 +195,10 @@ pub fn strangers<'a>(snap: &Snapshot, effects: impl IntoIterator<Item = &'a Effe
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
+    TagCreated,
+    TagRenamed,
+    TagDeleted,
+    FilterEdited,
     FolderCreated,
     FolderRenamed,
     FolderMoved,
@@ -242,6 +247,10 @@ impl Kind {
     /// otherwise.
     fn one(self) -> String {
         match self {
+            Kind::TagCreated => tr!("新建标签", context = "log"),
+            Kind::TagRenamed => tr!("标签改名", context = "log"),
+            Kind::TagDeleted => tr!("删除标签", context = "log"),
+            Kind::FilterEdited => tr!("修改筛选", context = "log"),
             Kind::FolderCreated => tr!("新建文件夹", context = "log"),
             Kind::FolderRenamed => tr!("文件夹改名", context = "log"),
             Kind::FolderMoved => tr!("移动文件夹", context = "log"),
@@ -288,6 +297,10 @@ impl Kind {
     /// How `count` changes read, before a list of what they changed.
     fn many(self, count: usize) -> String {
         match self {
+            Kind::TagCreated => tr!("新建 {{count}} 个标签", count = count),
+            Kind::TagRenamed => tr!("改名 {{count}} 个标签", count = count),
+            Kind::TagDeleted => tr!("删除 {{count}} 个标签", count = count),
+            Kind::FilterEdited => tr!("修改 {{count}} 个筛选", count = count),
             Kind::FolderCreated => tr!("新建 {{count}} 个文件夹", count = count),
             Kind::FolderRenamed => tr!("改名 {{count}} 个文件夹", count = count),
             Kind::FolderMoved => tr!("移动 {{count}} 个文件夹", count = count),
@@ -334,16 +347,23 @@ impl Kind {
     /// Whether it adds what it is about, deletes it or changes it.
     fn change(self) -> LogChange {
         match self {
-            Kind::FolderCreated | Kind::TaskCreated | Kind::DepAdded | Kind::AttachmentAdded | Kind::JobCreated | Kind::MemberAdded => {
-                LogChange::Created
-            }
-            Kind::FolderDeleted
+            Kind::TagCreated
+            | Kind::FolderCreated
+            | Kind::TaskCreated
+            | Kind::DepAdded
+            | Kind::AttachmentAdded
+            | Kind::JobCreated
+            | Kind::MemberAdded => LogChange::Created,
+            Kind::TagDeleted
+            | Kind::FolderDeleted
             | Kind::TaskDeleted
             | Kind::DepRemoved
             | Kind::AttachmentDeleted
             | Kind::JobDeleted
             | Kind::MemberRemoved => LogChange::Deleted,
-            Kind::FolderRenamed
+            Kind::TagRenamed
+            | Kind::FilterEdited
+            | Kind::FolderRenamed
             | Kind::FolderMoved
             | Kind::FolderSorted
             | Kind::FolderSortBy
@@ -377,6 +397,10 @@ impl Kind {
     /// Its name in data.
     fn code(self) -> &'static str {
         match self {
+            Kind::TagCreated => "tag_created",
+            Kind::TagRenamed => "tag_renamed",
+            Kind::TagDeleted => "tag_deleted",
+            Kind::FilterEdited => "filter_edited",
             Kind::FolderCreated => "folder_created",
             Kind::FolderRenamed => "folder_renamed",
             Kind::FolderMoved => "folder_moved",
@@ -680,11 +704,11 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             vec![(Kind::PersonRenamed, said.join(&tr!("，")), json!({ "user": after.username, "name": after.display_name }))]
         }
+        Effect::Prefs(Updated { before, after }) => tags_turned(before, after),
         // Someone met in a folder shared since: what is new is the sharing.
         // The task's change says it was done.
         Effect::Person(_)
         | Effect::Completion(_)
-        | Effect::Prefs(_)
         | Effect::Device(_)
         | Effect::Plugin(_)
         | Effect::PluginData(_)
@@ -705,6 +729,27 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         }],
         Effect::AiJob(Change::Deleted(j)) => vec![(Kind::JobDeleted, job_item(j), json!({ "job": j.id }))],
     }
+}
+
+/// The tags there are no more of those the user set up, and those there are now, one in another's place being renamed; and the
+/// filters that go by them. Of how tags look, and the other settings, nothing is told.
+fn tags_turned(before: &Prefs, after: &Prefs) -> Vec<(Kind, String, Value)> {
+    let filters = |p: &Prefs| p.filters.as_ref().map_or(&[][..], |f| f.get()).to_vec();
+    let was_by = filters(before);
+    let filtered = filters(after).into_iter().filter(|f| was_by.iter().any(|b| b.name == f.name && b != f)).map(|f| {
+        let name = f.name.as_str().to_owned();
+        (Kind::FilterEdited, name.clone(), json!({ "filter": name }))
+    });
+    let names = |p: &Prefs| -> Vec<Tag> { p.tag_styles.as_ref().map_or(&[][..], |s| s.get()).iter().map(|s| s.name.clone()).collect() };
+    let (was, is) = (names(before), names(after));
+    let but = |list: &[Tag], others: &[Tag]| -> Vec<Tag> { list.iter().filter(|t| !others.contains(t)).cloned().collect() };
+    let (gone, new) = (but(&was, &is), but(&is, &was));
+    if let ([from], [to]) = (gone.as_slice(), new.as_slice()) {
+        let renamed = (Kind::TagRenamed, format!("#{} → #{}", from.as_str(), to.as_str()), json!({ "tag": to, "was": from }));
+        return std::iter::once(renamed).chain(filtered).collect();
+    }
+    let each = |kind: Kind, tags: Vec<Tag>| tags.into_iter().map(move |t| (kind, format!("#{}", t.as_str()), json!({ "tag": t })));
+    each(Kind::TagDeleted, gone).chain(each(Kind::TagCreated, new)).chain(filtered).collect()
 }
 
 /// The task to list a change by.
