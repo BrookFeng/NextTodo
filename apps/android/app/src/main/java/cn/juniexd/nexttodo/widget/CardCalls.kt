@@ -27,7 +27,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** What plugins' cards on the home screen want of the page (docs/android/widgets.md#卡片上的按钮): their plugins' backgrounds to do
  * as a button tapped says or to bring the cards up to date, or what the cards are drawn with. Each goes to the app's page or,
- * that not there, to the one with no window. On the main thread, but for what others call. */
+ * that not running, to the one with no window. On the main thread, but for what others call. */
 internal object CardCalls {
     /** Those under way, each by the number the page knows it by: over once the page says so. */
     private val going = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
@@ -91,7 +91,7 @@ internal object CardCalls {
         going[id] = done
         call.put("id", id)
         // The one with no window, while it is there: it has the backgrounds till it goes.
-        val there = !BackPage.there && NextTodoPlugin.cardCall(call)
+        val there = !BackPage.there && NextTodoPlugin.awake() && NextTodoPlugin.cardCall(call)
         if (!there) BackPage.call(context, call)
         val over = try {
             withTimeoutOrNull(MOST_MS) { done.await() } != null

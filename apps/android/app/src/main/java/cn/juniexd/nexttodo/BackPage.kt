@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
 import org.json.JSONObject
 
 /** The web app in a page with no window, `/background`, which runs the backgrounds of plugins with cards on the home screen as
- * those are tapped or out of date while the app's own page isn't there (docs/android/widgets.md#卡片上的按钮). Capacitor makes
+ * those are tapped or out of date while the app's own page doesn't run (docs/android/widgets.md#卡片上的按钮). Capacitor makes
  * no page without an activity, so this one has a bridge of its own to the same plugin, as the HarmonyOS app has
  * (`apps/web/src/capacitor.ts`). Used on the main thread. */
 @SuppressLint("StaticFieldLeak")
@@ -37,9 +37,6 @@ object BackPage {
     private const val STAYS_MS = 60_000L
 
     private var page: Page? = null
-
-    /** Whether the app's own page has come, which this one makes way for. */
-    private var leaving = false
     private val main = Handler(Looper.getMainLooper())
     private val closing = Runnable(::close)
 
@@ -52,16 +49,15 @@ object BackPage {
         (page ?: Page(context).also { page = it }).tell(NextTodoPlugin.CARD_CALL, call)
     }
 
-    /** What it was called for is done: it stays a while for more, or goes. */
+    /** What it was called for is done: it stays a while for more, or goes, the app's own page being in sight. */
     fun rest() {
         if (!there) return
         main.removeCallbacks(closing)
-        if (leaving) close() else main.postDelayed(closing, STAYS_MS)
+        if (NextTodoPlugin.inSight) close() else main.postDelayed(closing, STAYS_MS)
     }
 
-    /** The app's own page has come: this one goes, once what it was called for is done. */
+    /** The app's own page has come in sight: this one goes, once what it was called for is done (`rest`). */
     fun makeWay() {
-        leaving = there
         if (!CardCalls.waiting) close()
     }
 
@@ -69,7 +65,6 @@ object BackPage {
         main.removeCallbacks(closing)
         page?.close()
         page = null
-        leaving = false
     }
 
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")

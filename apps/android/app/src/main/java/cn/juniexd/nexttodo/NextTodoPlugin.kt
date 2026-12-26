@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
@@ -61,7 +62,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -918,12 +922,24 @@ open class NextTodoPlugin : Plugin() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
         ChosenFont.tell(bridge.webView, bridge.localUrl)
-        if (activity is AppActivity) BackPage.makeWay()
         if (activity is AppActivity) synchronized(movesLock) {
             appPage = this
             for (move in moves) notifyListeners(MOVED, move, true)
             moves.clear()
         }
+    }
+
+    /** The app's page in sight, new or running again. */
+    override fun handleOnStart() {
+        super.handleOnStart()
+        if (activity !is AppActivity) return
+        inSight = true
+        BackPage.makeWay()
+    }
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        if (activity is AppActivity) inSight = false
     }
 
     override fun handleOnDestroy() {
@@ -938,9 +954,41 @@ open class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** The app's page runs (`awake`). */
+    @PluginMethod
+    fun pong(call: PluginCall) {
+        ponged.value = SystemClock.elapsedRealtimeNanos()
+        call.resolve()
+    }
+
     companion object {
         private const val MOVED = "moved"
+        private const val PING = "ping"
         const val CARD_CALL = "cardCall"
+
+        /** How long the app's page has to say that it runs. */
+        private const val AWAKE_MS = 400L
+
+        /** When the app's page last said so. */
+        private val ponged = MutableStateFlow(0L)
+
+        /** Whether the app's page is in sight, where it runs, or is about to. */
+        @Volatile
+        var inSight = false
+            private set
+
+        /** Whether the app's page is there and runs, or is about to. Out of sight for a minute, WebView stops it: what it is told
+         * waits till it is in sight again (docs/android.md#停住的页面), as it may come to be while asked. One that hears no `PING`
+         * is still loading, or from a server not updated yet. */
+        suspend fun awake(): Boolean {
+            val asked = SystemClock.elapsedRealtimeNanos()
+            synchronized(movesLock) {
+                val page = appPage ?: return false
+                if (!page.hasListeners(PING)) return true
+                page.notifyListeners(PING, JSObject())
+            }
+            return withTimeoutOrNull(AWAKE_MS) { ponged.first { it >= asked } } != null || inSight
+        }
 
         /** Hands the app's page `call` of a plugin's card (`CardCalls`); whether it is there. */
         fun cardCall(call: JSObject): Boolean = synchronized(movesLock) { appPage?.apply { notifyListeners(CARD_CALL, call, true) } } != null
@@ -949,16 +997,12 @@ open class NextTodoPlugin : Plugin() {
         fun reminderHeld(): Unit = synchronized(movesLock) { appPage?.notifyListeners("reminderHeld", JSObject()) }
 
         /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
-         * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with no page
+         * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with none
          * running, the app opens at the task, its page then moving it. */
-        fun move(context: Context, task: String, occurrence: Occurrence?, date: LocalDate) {
+        suspend fun move(context: Context, task: String, occurrence: Occurrence?, date: LocalDate) {
             val move = JSObject().put("task", task).put("date", date.toString()).put("occurrence", occurrence?.json())
-            val running = synchronized(movesLock) {
-                val page = appPage
-                if (page != null) page.notifyListeners(MOVED, move, true) else moves += move
-                page != null
-            }
-            if (!running) {
+            synchronized(movesLock) { appPage?.notifyListeners(MOVED, move, true) ?: moves.add(move) }
+            if (!awake()) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://task/$task"), context, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }

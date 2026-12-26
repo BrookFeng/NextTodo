@@ -249,6 +249,9 @@ export interface NextTodoPlugin {
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
   /** On Android, a reminder has just come that the system held back (`ReminderSettings.held`). */
   addListener(event: "reminderHeld", f: () => void): Promise<PluginListenerHandle>;
+  /** On Android, the app asks whether its page runs, for the page to answer `pong` (docs/android.md#停住的页面). */
+  addListener(event: "ping", f: () => void): Promise<PluginListenerHandle>;
+  pong(): Promise<void>;
   /** On Android, what plugins' cards in widgets want of the page, one after another. */
   addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
   /** Call `id` is done with: the widgets have the cards as it left them. */

@@ -28,29 +28,41 @@ export function PluginBackgrounds() {
   );
 }
 
-/** Whether the backgrounds run in this page: once `wanted`, waiting while another page has them. */
+/** Whether the backgrounds run in this page: once `wanted`, waiting while another page has them. The page with no window has
+ * them at once: the app's own is stopped then (docs/android.md#停住的页面), and has them again as it goes on, once its copy has
+ * what they did there: as they start, they put up their cards by it. */
 function useTurn(wanted: boolean): boolean {
-  const { user } = useSession();
+  const session = useSession();
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!wanted || !webLocks) return;
+    const locks = webLocks;
     const stop = new AbortController();
     let release!: () => void;
     const released = new Promise<void>((r) => (release = r));
-    webLocks
-      .request(`nexttodo.pluginBackgrounds ${user.id}`, { signal: stop.signal }, () => {
-        setHeld(true);
-        return released;
-      })
-      .catch((e: unknown) => {
-        if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
-      });
+    const turns = async () => {
+      for (let again = false; !stop.signal.aborted; again = true) {
+        let ours = true;
+        try {
+          await locks.request(`nexttodo.pluginBackgrounds ${session.user.id}`, windowless ? { steal: true } : { signal: stop.signal }, async () => {
+            if (again) await session.catchUp();
+            if (ours && !stop.signal.aborted) setHeld(true);
+            return released;
+          });
+        } catch (e) {
+          if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
+          ours = false;
+          setHeld(false);
+        }
+      }
+    };
+    void turns();
     return () => {
       stop.abort();
       release();
       setHeld(false);
     };
-  }, [wanted, user.id]);
+  }, [wanted, session]);
   // A page on plain HTTP has no Web Locks to take turns by: each runs them (docs/web.md#经-http-打开).
   return webLocks ? held : wanted;
 }

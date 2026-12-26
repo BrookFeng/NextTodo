@@ -75,11 +75,15 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.
 
+#### Reminders
+
+- Fixed "Reschedule to tomorrow" on the reminder card waiting for the app to be opened again once it had been in the background for a minute.
 
 #### Widgets and quick windows
 
 - Fixed plugin card widgets looking squashed, with buttons out of place, on some phones' home screens.
 - Fixed plugin card widgets briefly flashing black when a button on them is tapped, on some phones' home screens.
+- Fixed buttons on plugin card widgets doing nothing once the app had been in the background for a minute.
 
 #### Appearance
 
@@ -91,6 +95,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed AI add failing, and failing again on retry, when the model wrote null for a part it had nothing for.
 - Fixed tools turning down agents that write null for arguments they leave out.
+
 ## 1.5.1342 · 2026-12-25
 
 ### New features

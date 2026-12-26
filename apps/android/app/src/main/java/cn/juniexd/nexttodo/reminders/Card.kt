@@ -271,7 +271,7 @@ object Card {
      * the reminder handled here, as with “知道了”, the list the page hands over next being without it. */
     fun move(context: Context, r: Reminder) {
         Reminders.dismiss(context, r)
-        NextTodoPlugin.move(context, r.task, r.occurrence, LocalDate.now().plusDays(1))
+        background.launch { NextTodoPlugin.move(context, r.task, r.occurrence, LocalDate.now().plusDays(1)) }
     }
 
     /** Marks `r`'s task done, as the notification's “完成” does. */

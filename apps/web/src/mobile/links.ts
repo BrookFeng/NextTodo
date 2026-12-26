@@ -1,5 +1,5 @@
 import { navigate } from "wouter/use-browser-location";
-import { inCard } from "../api/http";
+import { app, beside, inCard } from "../api/http";
 import { App } from "../capacitor";
 import { day as parseDay, isoDate } from "../domain/dates";
 import { NextTodo } from "../native";
@@ -39,4 +39,13 @@ export async function listen() {
       if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
     }),
   ]);
+  if (app === "android" && !beside) answerPings();
+}
+
+/** Answers the app asking whether this page runs (docs/android.md#停住的页面): in a task of its own, which waits while the page
+ * is stopped, though what the app calls in it runs then too. */
+function answerPings() {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => void NextTodo.pong();
+  void NextTodo.addListener("ping", () => port2.postMessage(null));
 }
