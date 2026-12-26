@@ -1,7 +1,7 @@
 // The signed-in app: the layout for the screen size, the desktop app's panel, or Android's quick add
 // card; and what the session reports.
 
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocalRunner } from "../ai";
 import { aiTap, tellEnded } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
@@ -16,6 +16,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { keptByUndo } from "../domain/apply/undo";
 import type { Board } from "../domain/board";
+import { same } from "../domain/data";
 import { startLabel } from "../domain/dates";
 import { AI_ACTOR } from "../domain/jobs";
 import { inPanel } from "../desktop";
@@ -47,6 +48,7 @@ import { Unlocked } from "./unlocked";
 import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
+import { PluginMenu, menuPicked } from "./plugin-menus";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
 import { ADD_PLUGIN_LINK, addPluginUrl, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
@@ -65,11 +67,12 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const wide = useWide();
   // Opened from outside the app: quick add from the widget or the panel opening (`?add`); a task from
   // the widget or a reminder, on the page of what to do next, or from the panel, on the page it shows
-  // (`?open=<task>`); the calendar on a day from a widget or the panel (`?view=`). Dialogs make way.
+  // (`?open=<task>`); a plugin's menu item picked there (`?menu=`); the calendar on a day from a widget or the panel
+  // (`?view=`). Dialogs make way.
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const open = params.get("open");
-  const outside = !!open || params.has("add") || (location === "/calendar" && params.has("view"));
+  const outside = !!open || params.has("add") || params.has("menu") || (location === "/calendar" && params.has("view"));
   useEffect(() => followPrefs(session), [session]);
   // A plugin's notification tapped: kept for its background, the page it opened left as it is.
   const search = params.toString();
@@ -172,13 +175,18 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   useEffect(() => {
     if (!going) tappedAi();
   }, [search, going]);
-  // A task, on top of the page without details, which closing them goes back to: there may be no page before.
+  // A task, on top of the page without details, which closing them goes back to: there may be no page before. And a plugin's
+  // menu item picked on it, or on the folder.
   const open = params.get("open");
+  const picks = params.has("menu");
+  const picked = going ? null : menuPicked(location, params);
+  const [menu, setMenu] = useState(picked);
+  if (picked && !same(picked, menu)) setMenu(picked);
   useEffect(() => {
-    if (!open || going) return;
+    if (!(open || picks) || going) return;
     navigate(location, { replace: true });
-    navigate(`${location}?t=${open}`, { state: { sheet: true } });
-  }, [open, going, location, navigate]);
+    if (open) navigate(`${location}?t=${open}`, { state: { sheet: true } });
+  }, [open, picks, going, location, navigate]);
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
@@ -243,7 +251,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [session]);
-  return null;
+  return menu && <PluginMenu key={JSON.stringify(menu)} {...menu} onClose={() => setMenu(null)} />;
 }
 
 /** Has AI organize, with what is set up on this device (ai.ts). */
