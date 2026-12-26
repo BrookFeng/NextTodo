@@ -138,9 +138,15 @@
 /* On Windows the page draws them (title-bar.ts), over all it shows, as large as the system's, which don't zoom with it: 46 by 32
    in the window's points, as the window over them has it (src-tauri/src/title_bar.rs). */
 .windows { --zoom: 1; --safe-area-inset-top: calc(32px / var(--zoom)); }
+/* The bars that move the window are its title bar to WebView2 too, for a finger or a pen, which reach the page too late to drag it
+   by; but while something is over them, which would be out of reach with them. */
+.windows:not(:has(.scrim, .modal-scrim, .dialog-scrim, .grid-scrim, .pane-scrim.on, .viewer, [data-radix-popper-content-wrapper])) [data-tauri-drag-region="deep"] { app-region: drag; }
+.windows :is(a, button, input, textarea, select, label, summary, [role], [tabindex], [contenteditable], .col-edge) { app-region: no-drag; }
 .window-buttons { position: fixed; z-index: 80; top: 0; right: 0; display: flex; }
 .window-buttons button { display: grid; place-items: center; width: calc(46px / var(--zoom)); height: calc(32px / var(--zoom)); color: var(--on-surface); }
 .window-buttons.inactive button:not(.over) { color: var(--outline); }
+/* Over the picture viewer, black in every theme. */
+:root:has(.viewer) .window-buttons { --on-surface: #fff; --outline: rgba(255, 255, 255, .6); --press: rgba(255, 255, 255, .16); }
 .window-buttons .over { background: var(--press); }
 .window-buttons .close.over { background: #c42b1c; color: #fff; }
 .window-buttons .pressed svg { opacity: .6; }

@@ -328,9 +328,10 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         onClick={(e) => blank(e) && close()}
         onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
       >
-        {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${filterPage?.page} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
+        {/* After the page: of what the window is dragged by, the later has its place (desktop.css). */}
+        {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
       </main>
       {touch && !three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
       {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}

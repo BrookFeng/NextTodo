@@ -7,7 +7,7 @@ import { tr } from "./i18n";
 import { NextTodo, invoke } from "./native";
 
 const BAR = '[data-tauri-drag-region="deep"]';
-const PRESSED = "a, button, input, textarea, select, label, summary, [role], [tabindex], [contenteditable]";
+const PRESSED = "a, button, input, textarea, select, label, summary, [role], [tabindex], [contenteditable], .col-edge";
 
 /** Whether what is pressed at `e` is for the window: a bar, or beside the buttons, which are `high`. */
 function onBar(e: MouseEvent, high: number) {
@@ -48,6 +48,8 @@ export function drawWindowsTitleBar() {
   document.documentElement.classList.add("buttons-right", "windows");
   const bar = document.createElement("div");
   bar.className = "window-buttons";
+  // What is live is not hidden from a screen reader with the rest of the page behind a dialog or a menu (`aria-hidden`, Radix's).
+  bar.setAttribute("aria-live", "off");
   const names: [Button, string][] = [["minimize", tr("最小化")], ["maximize", tr("最大化")], ["close", tr("关闭")]];
   const buttons = names.map(([name, label]) => {
     const button = document.createElement("button");
