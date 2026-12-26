@@ -19,10 +19,17 @@ export interface Written extends Span {
   tomorrow?: true;
 }
 
-/** Of a day; `night` goes on past midnight, and `small` are the hours after it. */
-type Period = "small" | "am" | "noon" | "pm" | "night";
+/** Of a day; `night` goes on past midnight, as does the `dead` of it, later, and `small` are the hours after it. */
+type Period = "small" | "am" | "noon" | "pm" | "night" | "dead";
 
-const PERIODS: Record<string, Period> = { 凌晨: "small", 清晨: "am", 早上: "am", 上午: "am", 中午: "noon", 下午: "pm", 傍晚: "pm", 晚上: "night", 夜里: "night", 深夜: "night", 半夜: "night" };
+const PERIODS: Record<string, Period> = {
+  凌晨: "small",
+  一大早: "am", 大清早: "am", 大早上: "am", 清早: "am", 清晨: "am", 早上: "am", 上午: "am",
+  正午: "noon", 中午: "noon", 午后: "pm", 下午: "pm", 傍晚: "pm",
+  今夜: "night", 夜晚: "night", 晚上: "night", 夜间: "dead", 夜里: "dead", 深夜: "dead", 半夜: "dead", 午夜: "dead",
+};
+/** From which hour on those of a night are before midnight: up to it, after. */
+const NIGHTS: Partial<Record<Period, number>> = { night: 5, dead: 7 };
 /** In short, only before the time itself: 早8点, 周五晚8点. */
 const SHORT_PERIODS: Record<string, Period> = { 早: "am", 晚: "night" };
 const ZH_DAYS: Record<string, [number, Period?]> = {
@@ -80,8 +87,8 @@ const NOTE_END = /\s*[)）]/y;
 // The same in short, 周五 12.25, 明天（12/9）, which may be a time or a part of something too; and on to another, 周五 12.25-12.27.
 const SHORT_DATE = `(\\d{1,2})[./](\\d{1,2})(?![./]?\\d)${SIGN}?`;
 const SHORT_NOTE = new RegExp(`\\s*(?:[（(]\\s*${SHORT_DATE}\\s*[)）]|(?:[,，]\\s*)?${SHORT_DATE}(\\s*[-–—~～到至]\\s*${SHORT_DATE})?)`, "y");
-// Days that are gone, come again or are no one day: 昨天, 上周五, 每周, 下个月, 周末.
-const ZH_OTHER = new RegExp(`每\\s*(?:\\d{1,3}|${ZH_NUM})\\s*个?(?:周|星期|礼拜)[一二三四五六日天]?|大?前[天晚]|昨[天晚日]|(?:每个?|上上?个?|下下?个?|这个?|本)?(?:周|星期|礼拜)末|(?:每个?|上上?个?|下下?个?|这个?|本)(?:(?:周|星期|礼拜)[一二三四五六日天]?|月(?:[底末初]|\\s*(?:\\d{1,2}|${ZH_DAY_NUM})\\s*[日号])?)`, "y");
+// Days that are gone, come again, go by another or are no one day: 昨天, 上周五, 每周, 次日, 第二天, 下个月, 周末.
+const ZH_OTHER = new RegExp(`[当那次隔][天晚日]|第\\s*(?:\\d{1,2}|${ZH_NUM})\\s*[天晚日]|每\\s*(?:\\d{1,3}|${ZH_NUM})\\s*个?(?:周|星期|礼拜)[一二三四五六日天]?|大?前[天晚]|昨[天晚日]|(?:每个?|上上?个?|下下?个?|这个?|本)?(?:周|星期|礼拜)末|(?:每个?|上上?个?|下下?个?|这个?|本)(?:(?:周|星期|礼拜)[一二三四五六日天]?|月(?:[底末初]|\\s*(?:\\d{1,2}|${ZH_DAY_NUM})\\s*[日号])?)`, "y");
 // Several days of a month, their numbers first: 25-27号, 12月25-27日; and what may be a day or not, before a time: 12-25
 // 15:00, 12.25下午3点, 12.25 14.20.
 const ZH_DAYS_OF = new RegExp(`(?:\\d{4}\\s*年\\s*)?(?:\\d{1,2}\\s*月\\s*)?\\d{1,2}\\s*[-–—~～到至]\\s*\\d{1,2}\\s*(?:${NUMBERED}|日)|\\d{1,2}[-.]\\d{1,2}(?=\\s*(?:${Object.keys(PERIODS).join("|")}|[早晚]\\s*\\d)|\\s+\\d{1,2}\\s*[:：点.])`, "y");
@@ -117,11 +124,16 @@ const ZH_BEFORE = /\s*(?:之前|以前|前(?![端台往面后途期言任辈沿�
 const ZH_OF = /的(?![确士话])/y;
 // What joins the times a span starts and ends at: 14:00-15:00, 3点到4点, 3pm to 4pm; and the days of several.
 const UNTIL = /\s*(?:[-–—~～]|到|至)\s*|\s+to\s+/iy;
-// Not 最早8点, 最晚8点前, 早晚8点, nor 晚一点.
-const PERIOD = new RegExp(`(${Object.keys(PERIODS).join("|")}|(?<![最更越提尽趁及太很不还早])[早晚](?=\\s*(?:\\d|(?!一\\s*点)(?:${ZH_NUM})\\s*点)))\\s*`, "y");
+// Not 最早8点, 最晚8点前, 早晚8点, 春晚8点, nor 晚一点.
+const PERIOD = new RegExp(`(${Object.keys(PERIODS).join("|")}|(?<![最更越提尽趁及太很不还早大春])[早晚](?=\\s*(?:\\d|(?!一\\s*点)(?:${ZH_NUM})\\s*点)))\\s*`, "y");
 const EN_TIME = /(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\.?/iy;
 const ZH_TIME = new RegExp(`(\\d{1,2}|${ZH_NUM})(?:[:：](\\d{2})|(?<=\\d)\\.(\\d{2})|\\s*点(?:(钟)|\\s*(半|一刻|三刻)|\\s*(\\d{1,2}|${ZH_NUM})\\s*分|(\\d{2}|${ZH_TWO}))?)`, "y");
 const QUARTERS: Record<string, number> = { 半: 30, 一刻: 15, 三刻: 45 };
+// The time a span starts at in short, what says it is one only after the time it ends at: 下午3-5点, 3-5pm.
+const ZH_SHORT = new RegExp(`(\\d{1,2}|${ZH_NUM})(?=\\s*(?:[-–—~～]|到|至)\\s*(?:\\d{1,2}|${ZH_NUM})\\s*点)`, "y");
+const EN_SHORT = /(\d{1,2})(?:[:.](\d{2}))?(?=(?:\s*[-–—~～]\s*|\s+to\s+)(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m(?![a-z]))/iy;
+// Points made, not times: 第3点, 第3-5点, 第3、4点.
+const POINTS = /第\s*(?:\d{1,2}\s*(?:[-–—~～到至、,，和及]\s*)?)*$/;
 // What after 14.20 makes it no time, but an amount, a mark, a version or a date: 14.20元, 21.10 公里, 15.50 kg, 13.50-15.50 元,
 // 17.50/20, 14.20.1, 12.25号. A unit of one character that starts other words, as 升 does 升旗, only by itself after a blank.
 const UNIT = "[块万亿米斤克吨升度倍折分节]";
@@ -219,6 +231,7 @@ interface Day {
   period?: Period;
   time?: string;
   n?: number;
+  today?: true;
   tomorrow?: true;
 }
 
@@ -408,7 +421,7 @@ function oneDayAt(text: string, i: number, today: Date, weekStart: WeekStart): D
   const zh = at(ZH_DAY, text, i);
   if (zh) {
     const [n, period] = ZH_DAYS[zh[0][0]];
-    return { ...nearDay(text, zh[1], today, plus(today, n), period), ...(n === 1 && { tomorrow: true }) };
+    return { ...nearDay(text, zh[1], today, plus(today, n), period), ...(n === 0 && { today: true }), ...(n === 1 && { tomorrow: true }) };
   }
   const week = at(ZH_WEEK, text, i);
   if (week) {
@@ -485,18 +498,28 @@ interface Clock {
   late?: true;
 }
 
+/** One written up to `to`, in the part of the day `period`; of a span, the time it ends at, and that it `starts` at. */
+interface Timed extends Clock {
+  to: number;
+  period?: Period;
+  starts?: string;
+}
+
 /** `h:m`, in the part of the day `period`; none if it is no time of it. Midnight at the end of a day, 今晚12点 or 24:00, is its
  * last minute, for what is due then to be that day's. */
 function clock(h: number, m: number, period?: Period): Clock | null {
-  const night = period === "night";
+  const night = period && NIGHTS[period];
   if (m === 0 && (h === 24 || (night && h % 12 === 0))) return { time: "23:59" };
   if ((night || period === "small") && h === 12) h = 0;
-  else if ((period === "pm" && h >= 1 && h <= 11) || (night && h >= 5 && h <= 11)) h += 12;
+  else if ((period === "pm" && h >= 1 && h <= 11) || (night && h >= night && h <= 11)) h += 12;
   else if (period === "noon" && h === 1) h = 13;
   else if (period === "noon" && h !== 11 && h !== 12) return null;
   else if ((period === "am" && h > 12) || (period === "small" && h > 6)) return null;
-  return h <= 23 && m <= 59 ? { time: `${pad(h)}:${pad(m)}`, ...(night && h < 5 && { late: true }) } : null;
+  return h <= 23 && m <= 59 ? { time: `${pad(h)}:${pad(m)}`, ...(night && h < night && { late: true }) } : null;
 }
+
+/** `h:m` in the morning or, `pm`, after noon, 1 to 12: 12am and 1am tonight, `implied`, are after midnight. */
+const english = (h: number, m: number, pm: boolean, implied?: Period) => clock((h % 12) + (pm ? 12 : 0), m, implied === "night" && !pm && h % 12 < 5 ? "night" : undefined);
 
 /** Where what is written before `j` in `text` ends, past the spaces: only so far back, the text being as long
  * as a whole document copied. */
@@ -517,25 +540,34 @@ function alone(text: string, i: number, to: number) {
 /** The time written at `i` in `text`, after a day if `dated`, in the part of the day `implied` if it does not
  * say, and where it ends, and the part of the day it is in; a whole hour in Chinese, as 三点, only after a day
  * or a part of it, or `spanning`, in a span. */
-function timeAt(text: string, i: number, dated: boolean, implied?: Period, spanning = false): (Clock & { to: number; period?: Period }) | null {
+function timeAt(text: string, i: number, dated: boolean, implied?: Period, spanning = false): Timed | null {
   const p = at(PERIOD, text, i);
-  const period = p ? { ...PERIODS, ...SHORT_PERIODS }[p[0][1]] : implied;
+  const says = p ? { ...PERIODS, ...SHORT_PERIODS }[p[0][1]] : implied;
+  // 今晚凌晨2点 is of the night too.
+  const period = says === "small" && implied === "night" ? "dead" : says;
   const j = p ? p[1] : i;
-  // Not the 3 of 13 点 or 十三点, nor of 中午3点, which is no time, nor 第3点, which is a point made. The 五 of
-  // 周五 before it is the day's, as the 晚上 of 今晚上 is.
+  // Not the 3 of 13 点 or 十三点, nor of 中午3点, which is no time, nor a point made. The 五 of 周五 before it is the day's, as
+  // the 晚上 of 今晚上 is.
   const prev = text[j - 1] ?? "";
   const k = writtenTo(text, j);
-  if (/[\p{N}A-Za-z]/u.test(prev) || (!dated && ZH_DIGIT.test(prev)) || (!period && text.slice(Math.max(0, k - 2), k) in PERIODS) || text[k - 1] === "第") return null;
+  if (/[\p{N}A-Za-z]/u.test(prev) || (!dated && ZH_DIGIT.test(prev)) || (!period && text.slice(Math.max(0, k - 2), k) in PERIODS) || POINTS.test(text.slice(Math.max(0, k - 12), k))) return null;
   const en = at(EN_TIME, text, j);
   if (en && apart(nextChar(text, en[1]))) {
     const h = Number(en[0][1]);
     if (h < 1 || h > 12) return null;
-    const [pm, m] = [en[0][3].toLowerCase() === "p", Number(en[0][2] ?? 0)];
-    // 12am and 1am tonight are after midnight.
-    const time = clock((h % 12) + (pm ? 12 : 0), m, implied === "night" && !pm && h % 12 < 5 ? "night" : undefined);
+    const time = english(h, Number(en[0][2] ?? 0), en[0][3].toLowerCase() === "p", implied);
     return time && { ...time, to: en[1] };
   }
-  const zh = at(ZH_TIME, text, j);
+  const short = spanning && at(EN_SHORT, text, j);
+  if (short) {
+    const [, h, m, endH, endM, half] = short[0];
+    const minutes = (h: string, m = "0") => (Number(h) % 12) * 60 + Number(m);
+    // Of the same half of the day as its end, or, that being no later, of the other: 11-1pm.
+    const pm = (half.toLowerCase() === "p") === minutes(h, m) < minutes(endH, endM);
+    const time = Number(h) >= 1 && Number(h) <= 12 && english(Number(h), Number(m ?? 0), pm, implied);
+    return time ? { ...time, to: short[1] } : null;
+  }
+  const zh = at(ZH_TIME, text, j) ?? (spanning ? at(ZH_SHORT, text, j) : null);
   if (!zh || /[\d:：]/.test(text[zh[1]] ?? "") || ZH_DIGIT.test(text[zh[1]] ?? "")) return null;
   const [, h, colon, dot, oclock, quarter, mins, mm] = zh[0];
   if (dot && (at(AMOUNT, text, zh[1]) || (!p && !dated && !alone(text, j, zh[1])))) return null;
@@ -547,15 +579,25 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period, spann
   return time && { ...time, to: zh[1], period };
 }
 
-/** The span written at `i` in `text`, as timeAt reads its times, the second in the part of the day the first
- * says, as 下午3点到4点 is: where it ends, and the times it starts and ends at, none if it ends no later than it
+/** The time written at `i` in `text`, as timeAt reads it, or the span, the second of its times in the part of the day the first
+ * says, as 下午3点到4点 is: the time it ends at, and that it `starts` at. None of either in one that ends no later than it
  * starts, crossing midnight perhaps, which is read as nothing at all. */
-function spanAt(text: string, i: number, dated: boolean, implied?: Period): { to: number; times: [string, string]; late?: true } | { to: number; times: null; late?: true } | null {
-  const a = timeAt(text, i, dated, implied, true);
+function timesAt(text: string, i: number, dated: boolean, implied?: Period): Timed | { time: null; to: number } | null {
+  let a = timeAt(text, i, dated, implied, true);
   const until = a && at(UNTIL, text, a.to);
-  const b = until && timeAt(text, until[1], true, a.period, true);
-  if (!b) return null;
-  return { to: b.to, times: b.time > a.time && a.late === b.late ? [a.time, b.time] : null, late: a.late };
+  // After midnight, the morning comes next.
+  const b = a && until && timeAt(text, until[1], true, a.late ? "am" : (a.period ?? implied), true);
+  if (!a || !b) return timeAt(text, i, dated, implied);
+  // One from midnight on is of the day after too, as 今晚12点到2点.
+  if (b.late && a.time === "23:59") a = { ...a, time: "00:00", late: true };
+  return b.time > a.time && (a.late || !b.late) ? { ...b, starts: a.time, late: a.late, period: a.period } : { time: null, to: b.to };
+}
+
+/** A time written at `i` in `text` that goes on to another day's, as 22:00到次日6:00 does: of no one day. */
+function overnight(text: string, i: number, today: Date, weekStart: WeekStart): Day | null {
+  const until = at(UNTIL, text, timeAt(text, i, false)?.to ?? text.length);
+  const day = until && oneDayAt(text, until[1], today, weekStart);
+  return day && { ...day, date: null };
 }
 
 /** How something repeats as written at `i` in `text`, from when on, and where that ends; with the part of the day it says,
@@ -693,35 +735,35 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     // would each be looked back over.
     if (/\s/.test(text[i]) || taken.some((s) => i >= s.from && i < s.to)) continue;
     const often = oftenAt(text, i, now.today);
-    const d: Day | null = often ? { ...often, date: day(often.first) } : (laterAt(text, i, today, now.time) ?? dayAt(text, i, today, weekStart));
+    const d: Day | null = often ? { ...often, date: day(often.first) } : (laterAt(text, i, today, now.time) ?? dayAt(text, i, today, weekStart) ?? overnight(text, i, today, weekStart));
     const j = d ? at(JOIN, text, d.to)![1] : i;
     // None follows one to the minute.
-    const span = d?.time ? null : spanAt(text, j, d !== null, d?.period);
-    if (span && !span.times) {
-      i = span.to - 1;
-      continue;
-    }
-    const starts = span?.times[0];
-    const t = span ? { time: span.times[1], to: span.to, late: span.late } : d?.time ? null : timeAt(text, j, d !== null, d?.period);
-    const time = t?.time ?? d?.time;
-    if (often?.loose && !t && !meant(text, i, often)) {
+    const read = d?.time ? null : timesAt(text, j, d !== null, d?.period);
+    if (often?.loose && !read && !meant(text, i, often)) {
       i = Math.max(often.to, dayAt(text, i, today, weekStart)?.to ?? 0) - 1;
       continue;
     }
-    const after = !d && t && at(ON, text, t.to);
+    const after = !d && read && at(ON, text, read.to);
     const again = after ? oftenAt(text, after[1], now.today) : null;
     const on = again ? { ...again, date: day(again.first) } : after && /[a-z\d]/i.test(text[after[1]] ?? "") ? dayAt(text, after[1], today, weekStart) : null;
     const said = d ?? on;
+    // In the part of the day said after it, as in 1am tonight.
+    const t = on?.period ? timesAt(text, j, true, on.period) : read;
+    if (t?.time === null) {
+      i = t.to - 1;
+      continue;
+    }
+    const time = t?.time ?? d?.time;
     const repeat = (often ?? again)?.repeat;
     // With no day to come, all of it is passed over: its time is none of today.
     if (said?.date === null) {
       i = Math.max(t?.to ?? 0, said.to) - 1;
       continue;
     }
-    const passed = t !== null && !before(now, now.today, starts ?? t.time);
-    // The small hours of the night of `said` are of the day after, unless they are still to come today; for what repeats on several
-    // days, those stay as written.
-    const late = !!t?.late && !!said && !repeat?.days && (passed || said.date > today);
+    const passed = t !== null && !before(now, now.today, t.starts ?? t.time);
+    // The small hours of the night of `said` are of the day after, unless they are still to come today, as are those of 今天凌晨 once
+    // gone; for what repeats on several days, those stay as written.
+    const late = !!t && !!said && !repeat?.days && (passed ? t.late || (said.today && t.period === "small") : t.late && said.date > today);
     const date = said ? plus(said.date, late ? 1 : 0) : t && (passed ? plus(today, 1) : today);
     if (!date) continue;
     // The first time gone by today, the next.
@@ -733,7 +775,7 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     let to = on?.to ?? t?.to ?? d!.to;
     // And what goes with it: 周五前, 明天的.
     for (const more of [ZH_BEFORE, ZH_OF]) to = at(more, text, to)?.[1] ?? to;
-    const w: Written = { from, to, date: due, ...(time && { time }), ...(starts && { starts }), ...(repeat && { repeat }), ...(said?.tomorrow && !late && { tomorrow: true }) };
+    const w: Written = { from, to, date: due, ...(time && { time }), ...(t?.starts && { starts: t.starts }), ...(repeat && { repeat }), ...(said?.tomorrow && !late && { tomorrow: true }) };
     if (taken.some((s) => w.from < s.to && s.from < w.to)) continue;
     if (!plain.includes(text.slice(w.from, w.to))) {
       if (often?.loose && !t) loose ??= w;
