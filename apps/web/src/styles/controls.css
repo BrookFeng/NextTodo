@@ -141,21 +141,20 @@
 .menu[data-state="closed"] { animation: menu-out var(--out-menu) var(--ease-exit) forwards; }
 @keyframes menu-in { from { transform: scale(.94); opacity: 0; } }
 @keyframes menu-out { to { transform: scale(.96); opacity: 0; } }
-.menu-item { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--on-surface); white-space: nowrap; outline: none; cursor: pointer; transition: background-color .15s; }
+/* On more lines where one is too long for the widest menu: what is on its right (`.menu-hint`) is cut short first. */
+.menu-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 10px; font-size: 15px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
 .menu-item[data-highlighted] { background: var(--press); }
 .menu-item.danger-text { color: var(--error); }
 .menu-line { height: .5px; margin: 6px 12px; background: var(--outline-variant); }
 /* A menu to choose from: the current one ticked, the rest scrolled to past its room. */
 .menu.choose { max-height: min(400px, var(--radix-select-content-available-height)); }
-/* A long one, as a repeat in English, wraps rather than stretch the menu off a phone's screen. */
 .menu.choose:not(.multi) { max-width: var(--radix-select-content-available-width); }
-.menu.choose:not(.multi) .menu-item { height: auto; min-height: 44px; padding-block: 10px; white-space: normal; }
 .menu.choose.multi { max-height: min(400px, var(--radix-dropdown-menu-content-available-height)); display: flex; flex-direction: column; }
 .menu.multi .menu-scroll { min-height: 0; overflow-y: auto; }
 .menu-item.noted { color: var(--on-surface-variant); }
 .menu-note { font-size: 12px; }
 .menu .tick { margin-left: auto; color: var(--primary); display: grid; }
-.menu-hint { min-width: 0; margin-left: auto; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; }
+.menu-hint { flex-shrink: 99999; min-width: 0; margin-left: auto; white-space: nowrap; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; }
 .menu-hint + .tick { margin-left: 8px; }
 /* What a select's items say on the right in a column, the tick's room kept beside those without it: the gap
    before it, its margin and its icon. */
@@ -178,12 +177,12 @@
    right-clicked. */
 .choose-at { position: fixed; opacity: 0; pointer-events: none; }
 .menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: var(--text-weight); }
-.menu.suggest .menu-item { display: block; height: auto; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu.suggest .menu-item { display: block; min-height: 0; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sized for a finger above; with a mouse, as compact as the system's menus. Before the time menu, which
    keeps its own room. */
 @media (pointer: fine) {
   .menu { min-width: 180px; padding: 4px; border-radius: 12px; }
-  .menu-item { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
+  .menu-item { min-height: 32px; gap: 10px; padding: 5px 10px; border-radius: 8px; font-size: 14px; }
   .menu-item :is(svg, .plugin-icon) { width: 16px; height: 16px; }
   .menu-line { margin: 4px 10px; }
   .menu-tile { height: 48px; gap: 3px; border-radius: 8px; }
@@ -191,7 +190,6 @@
   .menu-hint { font-size: 12px; }
   .menu.choose .menu-item[data-state="unchecked"] .menu-hint { margin-right: 34px; }
   .menu.suggest .menu-item { padding-block: 6px; }
-  .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }
 
 /* The square box of a checklist item. */
@@ -223,8 +221,9 @@
 .keys.taking, :where([data-keys]) .keys:focus-visible { border-color: var(--primary); outline: none; }
 .keys.taking { color: var(--primary); }
 .row.pick > .row-inner > svg { margin-left: -4px; color: var(--outline); flex: none; }
-/* The name keeps its width; a long value, such as the names of folders, is cut short instead. */
-.row-name { flex: none; }
+/* The name keeps its width, but for a long one or in large text, which takes more lines; a long value, such as the names of folders,
+   is cut short instead. */
+.row-name { flex: none; max-width: 70%; }
 .row-value.long { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Rows that only hold controls don't light up as clickable rows do. */
 .desk .settings > div.row:hover > .row-inner { background: var(--group-bg); }
