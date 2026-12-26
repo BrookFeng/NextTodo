@@ -1491,4 +1491,12 @@ async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_on
     let retry = t.mutate(&s, json!([{ "op": "ai_job.retry", "id": second }])).await;
     assert_eq!(retry.status, StatusCode::BAD_REQUEST, "{}", retry.body);
     assert_eq!(calls().await, 3);
+
+    // With the folders picked gone, the model isn't shown the others instead.
+    assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": work, "archived": true }])).await.status, StatusCode::OK);
+    let gone = id();
+    assert_eq!(t.mutate(&s, ask(&gone)).await.status, StatusCode::OK);
+    let snap = until(&t, &s, |s| job_state(s, &gone).is_some_and(|(state, _)| state == "failed")).await;
+    assert_eq!(job_state(&snap, &gone).unwrap().1, "所选文件夹已不在或已归档");
+    assert_eq!(calls().await, 3);
 }

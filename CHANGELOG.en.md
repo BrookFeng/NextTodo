@@ -110,6 +110,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### AI and agents
 
 - Fixed AI add failing, and failing again on retry, when the model wrote null for a part it had nothing for.
+- Fixed the AI recap going by all tasks when the folders picked for it are deleted before it is written.
 - Fixed tools turning down agents that write null for arguments they leave out.
 
 ## 1.5.1342 · 2026-12-25

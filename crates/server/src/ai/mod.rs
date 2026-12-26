@@ -18,6 +18,7 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use nexttodo_core::board::{Board, Now};
+use nexttodo_core::filter;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, CompletionMark, Date, Holder, JobKind, JobState, JobText, MutationId, PluginId, Suggestion, Tag, Time,
@@ -458,7 +459,13 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     let (prompt, shown) = tidy::prompt(&j, snap, &owner, notes);
                     Ok((prompt, Shown::Tidy(Box::new(shown)), Vec::new()))
                 }
-                JobKind::Recap => Ok((recap::prompt(&j, &snap, &owner, &store::postponements(c, &owner)?), Shown::Recap, Vec::new())),
+                JobKind::Recap => {
+                    // Rather than show the model all there is.
+                    if j.recap.as_ref().is_some_and(|r| filter::folders_gone(&board, &r.filter)) {
+                        return Ok(Some(Err(tr!("所选文件夹已不在或已归档"))));
+                    }
+                    Ok((recap::prompt(&j, &snap, &owner, &store::postponements(c, &owner)?), Shown::Recap, Vec::new()))
+                }
             }))
         })
         .await;
