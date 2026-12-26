@@ -3,15 +3,12 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, midnight, shortLabel, startOf, today, upperFirst } from './Due';
 import { badgeViews, countdown, folderName, foldersOf, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Chosen, Completing, Dated, Entry, folderShown, hidden, Listed, listOf, Occurrence, occurrence, showing, SpanStart, Task } from './Kept';
+import { AppKept, Card, Chosen, Completing, Dated, Entry, folderShown, hidden, Listed, listOf, MOST_LISTED, Occurrence, occurrence, showing, SpanStart, Task } from './Kept';
 import { languageOf } from './Say';
 import { badgesTaken, headerHeight, nextHigh, taken, taskRow, titleLines } from './Titles';
 import { CardView, RowTone, TaskRow } from './View';
 
 /** The “接下来” card (docs/android/widgets.md#接下来, docs/harmonyos.md#小组件): what can be done now. */
-
-/** The most tasks it lists, the rest only counted, as on Android. */
-export const MOST = 20;
 
 /** A task ticked off and being completed in the session `token`, at its time `at` should it repeat, with
  * where it was in each card's list, by the card's id, the “接下来” cards' `rows` and the “一周” cards'
@@ -51,7 +48,7 @@ const current = (kept: AppKept, list: Listed | undefined, now: Date): Task[] =>
 /** What the card lists of `list` at `now`, the first of its tasks, with those being
  * completed where they were; and how many more there are. */
 export function listed(id: string, kept: AppKept, list: Listed | undefined, now: Date, ticking: Map<string, Ticked>): Placed[] {
-  const shown = current(kept, list, now).slice(0, MOST);
+  const shown = current(kept, list, now).slice(0, MOST_LISTED);
   const has = showing(id, kept);
   const back = Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.rows.has(id))
     .map((t) => t.rows.get(id) as Placed).filter((p) => has(p.task.folder)).sort((a, b) => a.index - b.index);

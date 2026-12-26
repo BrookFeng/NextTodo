@@ -4,6 +4,9 @@ import { Files, named, read, remove, write } from './Files';
  * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` and
  * `CardsListed` by both, each its own. */
 
+/** The most tasks a card lists, the rest only counted, as on Android. */
+export const MOST_LISTED = 40;
+
 /** `2026-11-20`, with `18:00` or not. */
 export interface Dated {
   date: string;

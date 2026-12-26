@@ -44,6 +44,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - In the computer's quick window and desktop widgets, the menus of tasks and folders list the plugins' items too, which open in the main window.
+- Phone widgets list up to 40 tasks, up from 20 in Next and 30 in Agenda and Week.
 
 #### Plugins
 

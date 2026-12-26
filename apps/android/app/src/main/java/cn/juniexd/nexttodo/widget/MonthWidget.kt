@@ -257,7 +257,7 @@ private fun ColumnScope.DotMonth(context: Context, week: Week, first: LocalDate,
         }
     }
     val list: @Composable ColumnScope.(DpSize) -> Unit = { size ->
-        CompositionLocalProvider(LocalSize provides size) { DayTasks(context, week, picked, MOST, calendar, 0.dp) }
+        CompositionLocalProvider(LocalSize provides size) { DayTasks(context, week, picked, calendar, 0.dp) }
     }
     if (stacked) {
         Column(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow + row * weeks), content = grid)
@@ -287,10 +287,6 @@ private val NUMBERS = listOf(12f to 2.dp, 11f to 1.dp, 10f to 0.dp)
  * `dots` and the `text` written with it or not, `mark`, how large 休 and 班 are beside it, `markToday` beside today's,
  * none without room for them, and the day's `width` in pixels. */
 private data class DotLook(val number: Float, val gap: Dp, val dots: Boolean, val text: Boolean, val mark: Float?, val markToday: Float?, val width: Int)
-
-/** The most tasks listed under it, as in the “接下来” widget, the month taking its share of what the launcher is handed
- * at once. */
-private const val MOST = 20
 
 /** The weekdays' row. */
 private val WEEKDAYS = 14.dp

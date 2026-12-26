@@ -12,6 +12,10 @@ import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import kotlinx.coroutines.flow.MutableStateFlow
 
+
+/** The most tasks a widget lists, the rest only counted: the launcher is handed all of them at once, and too much at once
+ * stops its updates of every widget (docs/android/widgets.md#接下来). */
+internal const val MOST_LISTED = 40
 /** How many times a widget has been resized (`WidgetReceiver`): those being drawn read their size again, which Glance
  * does not for one of one size. */
 internal val resizings = MutableStateFlow(0)

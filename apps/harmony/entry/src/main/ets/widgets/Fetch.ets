@@ -5,8 +5,7 @@ import { clock } from './Clock';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
-import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
-import { MOST } from './NextList';
+import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, MOST_LISTED, PluginCard, Session, Task, writtenDays } from './Kept';
 import { languageOf, speaking } from './Say';
 import { failed } from './RunLog';
 
@@ -204,7 +203,7 @@ const SERVER_MOST = 500;
 async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[], all: boolean): Promise<Listed> {
   const now = clock(app().zone);
   if (next) {
-    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST, plugins))) as Read<NextData>;
+    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST_LISTED, plugins))) as Read<NextData>;
     return {
       chosen: filter.chosen,
       data: dataOf(session),
