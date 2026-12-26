@@ -14,6 +14,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - Plugins can ask to record with the microphone; a banner says which plugin is recording and can stop it any time.
+- "Settings → Plugins" can pause all community plugins, to find out what causes a problem.
 
 #### AI and agents
 

@@ -1,5 +1,5 @@
 // Loading plugins paused on this device (docs/design/plugins/fallback.md#出错和安全模式): by the address, `?plugins=off`,
-// or because some did not run as they should last time. Each page notes which plugins it runs while on
+// by the user, in the settings, or because some did not run as they should last time. Each page notes which plugins it runs while on
 // show, and takes the note away as it goes away or out of sight, which a stuck or crashed page can't; and
 // holds a lock while it lives, so that a note whose page is gone tells of one that did not, while a page
 // open beside, in another window, is no such thing. Such notes pause plugins until the user turns those
@@ -16,25 +16,29 @@ import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { app, beside } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
-import { keysFrom, read } from "../kept";
+import { keep, keysFrom, onKept, read } from "../kept";
 import { NextTodo, invoke } from "../native";
 import { webLocks } from "../sync/locks";
 
 /** Before the page, each page's note being under a key of its own: a page going as another comes in sight, the
  * two write at once, and in one list the other would put the note back. */
 const RUNNING = "nexttodo.pluginsRunning:";
+/** Whether the user has paused them, till they go on. */
+const PAUSED = "nexttodo.pluginsPaused";
 
 let me = "";
 const watchedPhone = app === "android" || app === "harmony";
 const lock = (page: string) => `nexttodo.page ${page}`;
 
-export type Paused = { by: "url" } | { by: "checking" } | { by: "stuck"; plugins: PluginId[] } | null;
+export type Paused = { by: "url" } | { by: "user" } | { by: "checking" } | { by: "stuck"; plugins: PluginId[] } | null;
 
 /** Each page's plugins running, by the page. */
 const notes = () => new Map(keysFrom(RUNNING).map((key) => [key.slice(RUNNING.length), read<PluginId[]>(key) ?? []]));
 const forget = (page: string) => localStorage.removeItem(RUNNING + page);
 
-let paused: Paused = new URLSearchParams(location.search).get("plugins") === "off" ? { by: "url" } : null;
+const byUser = (): Paused => (localStorage.getItem(PAUSED) === null ? null : { by: "user" });
+
+let paused: Paused = new URLSearchParams(location.search).get("plugins") === "off" ? { by: "url" } : byUser();
 const listeners = new Set<() => void>();
 const set = (p: Paused) => {
   paused = p;
@@ -47,6 +51,8 @@ let gone: string[] = [];
 /** Started before the app shows anything, as the privacy lock is; done once it is known whether plugins
  * run here, for the page to show in their theme or not from the start. */
 export async function startSafety() {
+  // Paused by the user, or gone on with, here or in another window.
+  onKept((key) => key === PAUSED && (!paused || paused.by === "user") && set(byUser()));
   // Without Web Locks a page gone can't be told from one open beside: a page on plain HTTP notes and
   // checks nothing (docs/web.md#经-http-打开).
   if (!webLocks) return;
@@ -83,9 +89,13 @@ export const usePaused = () => useSyncExternalStore(onPaused, pausedNow);
 /** Whether this page found loading plugins paused, their themes too: not while it is still checking. */
 export const pausedHere = () => paused !== null && paused.by !== "checking";
 
+/** Pauses loading plugins, in every window. */
+export const pause = () => keep(PAUSED, "on");
+
 /** Loads plugins again, as the user says, the notes left by pages gone taken away. */
 export function resume() {
   for (const page of gone) forget(page);
+  keep(PAUSED, null);
   set(null);
 }
 

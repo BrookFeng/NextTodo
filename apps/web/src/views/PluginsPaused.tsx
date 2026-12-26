@@ -1,11 +1,12 @@
-// The banner saying loading plugins is paused on this device (docs/ui/plugins.md#暂停加载): by the address, or
-// after some did not run as they should, with turning those off here and going on.
+// The banner saying loading plugins is paused on this device (docs/ui/plugins.md#暂停加载): by the address, by the user, to go
+// on, or after some did not run as they should, with turning those off here and going on; and the settings' switch for it.
 
-import { usePaused } from "../plugins/safety";
+import { pause, usePaused } from "../plugins/safety";
 import { enabling, turned } from "../domain/plugins";
 import { thisDevice, thisKind } from "../devices";
 import { tr } from "../i18n";
 import { useSession, useView } from "../session";
+import { Switch } from "../ui/controls";
 import { installedName, useEnable } from "./plugin-switches";
 
 export function PluginsPaused() {
@@ -18,6 +19,19 @@ export function PluginsPaused() {
     return (
       <div className="banner remind">
         <span>{tr("已按网址暂停加载插件")}</span>
+      </div>
+    );
+  }
+  const goOn = (
+    <button className="text-btn" onClick={() => session.resumePlugins([], [])}>
+      {tr("恢复", { context: "pause" })}
+    </button>
+  );
+  if (paused.by === "user") {
+    return (
+      <div className="banner remind">
+        <span>{tr("已暂停加载社区插件")}</span>
+        {goOn}
       </div>
     );
   }
@@ -43,9 +57,21 @@ export function PluginsPaused() {
       <button className="text-btn" onClick={off}>
         {names.length > 1 ? tr("全部停用") : tr("停用", { context: "plugin" })}
       </button>
-      <button className="text-btn" onClick={() => session.resumePlugins([], [])}>
-        {tr("恢复", { context: "pause" })}
-      </button>
+      {goOn}
     </div>
+  );
+}
+
+export function PauseSwitch() {
+  const paused = usePaused();
+  const session = useSession();
+  return (
+    <Switch
+      label={tr("暂停加载社区插件")}
+      sub={tr("仅对这台设备生效，用于排查问题")}
+      on={paused !== null && paused.by !== "checking"}
+      disabled={paused?.by === "url"}
+      onChange={(on) => (on ? pause() : session.resumePlugins([], []))}
+    />
   );
 }

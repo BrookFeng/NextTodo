@@ -17,6 +17,7 @@ import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
 import { InstalledSettings, PanelSettings } from "./PluginPages";
+import { PauseSwitch } from "./PluginsPaused";
 import { type SettingsSection, addPluginUrl, settingsUrl } from "./nav";
 import { onHere } from "../plugins/on-device";
 import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, said } from "./plugin-switches";
@@ -74,6 +75,7 @@ export function PluginsPage() {
       <InstalledGroup />
       <div className="group settings">
         <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
+        {board.snapshot.plugins.some((p) => p.package) && <PauseSwitch />}
       </div>
       <PanelSettings />
       {!phoneApp && <DevGroup />}

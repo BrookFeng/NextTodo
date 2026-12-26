@@ -65,6 +65,7 @@ Remove plugin on its page removes it from every device. If it has kept data, you
 
 - When a plugin runs into an error, its place says so, with Retry and Turn off on this device.
 - If a plugin stopped NextTodo from running properly, loading plugins is paused the next time it opens, naming the plugin, so you can turn it off and carry on (not on a web page opened over plain HTTP: use the next way).
+- If you aren't sure which plugin is the problem, turn on "Pause community plugins" in Settings → Plugins, and this device loads none of them. If the problem goes away, turn it off again and turn plugins off one by one to find out.
 - On the web, open NextTodo with `?plugins=off` after the address to load no plugins, then turn off the one with problems in Settings → Plugins.
 - Errors of plugins running in the background are listed under Errors at the bottom of the plugin's page.
 - For plugins installed from GitHub, Report an issue on their page lets you tell the author.
