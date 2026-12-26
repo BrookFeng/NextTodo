@@ -267,6 +267,7 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let mut folders = query.folders(b.known_folders().into_iter().flatten().filter_map(|f| b.folder(f)));
+    folders.sort_by_key(|f| b.archived(Some(f.id)).is_some());
     let folders_total = folders.len();
     folders.truncate(limit);
     let mut found: Vec<&Task> = snap

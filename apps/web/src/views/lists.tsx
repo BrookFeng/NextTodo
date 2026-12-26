@@ -775,7 +775,8 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
   const q = searching(query);
-  const folders = findFolders(q, board.knownFolders().flatMap((f) => (f ? [board.folder(f)!] : [])));
+  const away = (f: Folder) => Number(board.archived(f.id) !== undefined);
+  const folders = findFolders(q, board.knownFolders().flatMap((f) => (f ? [board.folder(f)!] : []))).sort((a, b) => away(a) - away(b));
   const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
   // The search whose other folders are unfolded: another one starts with them folded.
   const [unfolded, setUnfolded] = useState<string>();

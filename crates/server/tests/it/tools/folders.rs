@@ -204,6 +204,11 @@ async fn a_folder_archived_puts_all_in_it_aside_until_it_is_taken_up_again() {
     );
     let found = t.ok(&s, "search", json!({ "query": "词" })).await;
     assert_eq!((&found["data"]["folders"][0]["archived"], &found["data"]["tasks"][0]["status"]), (&json!(true), &json!("archived")));
+    // After those in use, one of which has the word in its description only.
+    t.ok(&s, "mkdir", json!({ "path": "/日语" })).await;
+    t.ok(&s, "describe", json!({ "folder": "/日语", "description": "词要天天背" })).await;
+    let first = t.ok(&s, "search", json!({ "query": "词", "limit": 1 })).await;
+    assert_eq!(first["data"]["folders"][0]["path"], "/日语", "{first}");
     t.ok(&s, "done", json!({ "tasks": [2], "today": "2026-11-18" })).await;
     assert_eq!(t.ok(&s, "show", json!({ "task": 4 })).await["data"]["status"], "ready");
 
