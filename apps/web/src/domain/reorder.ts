@@ -146,7 +146,7 @@ export const sortOp = (folder: FolderId | null, by: SortBy | null): Op =>
 /** For each task of `list`, a folder's tasks as it lists them, where the one it follows is: the last
  * before it that it waits for, directly or through tasks in the list or unfinished ones; -1 for none.
  * The tasks following the same one, or none, are a level, which `Board.order` lists in key order. */
-function parents(board: Board, list: Task[]): number[] {
+export function parents(board: Board, list: Task[]): number[] {
   const index = new Map(list.map((x, i) => [x.id, i]));
   return list.map((t) => {
     // On each way up the first in the list is the latest there: the rest come before it.

@@ -17,7 +17,7 @@ To see fewer tasks at once, tap the filter icon to the right of the Next title (
 
 For a folder of notes, templates and the like that aren't to-dos, tick "Hide from Next" under "More" in its "…" menu (or right-click it on a computer): it and its subfolders stay out of Next; a filter that picks it still lists them, and the calendar and reminders are as before. The setting follows your account, and in a shared folder it only affects you.
 
-Next groups tasks by due time; tap a group's title to fold it, and again to unfold it. When a task has follow-ups not yet done, a down arrow sits at the right end of its row: tap it to list the chain after it right there, without going into the folder.
+Next groups tasks by due time; tap a group's title to fold it, and again to unfold it. When a task has follow-ups not yet done, a down arrow sits at the right end of its row: tap it to list the chain after it right there, without going into the folder. In a folder, chains of 4 or more have the arrow too: it folds the chain up to the tasks whose turn it is, and unfolds it again.
 
 Tasks due at the same time (like several due today without an hour) can be put in the order you'll do them by dragging them in Next: long-press to pick one up on phones, press and drag on computers; they move only among the tasks due at the same time.
 

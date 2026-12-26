@@ -2,7 +2,7 @@
 // search results.
 
 import { ChevronsDownUp, FolderPlus, Folders, type LucideIcon } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
@@ -18,6 +18,7 @@ import { find, findFolders, names, numbers, searching } from "../domain/search";
 import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { grouped } from "../domain/tags";
+import { foldable } from "../domain/folds";
 import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
@@ -39,7 +40,7 @@ import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
 import { BatchButton, GroupChoice, useChoice, useListed } from "./batch";
-import { Chain, goesOn, useChains } from "./chain";
+import { Chain, goesOn, useChains, useFoldedChains } from "./chain";
 import { type DueGroup, type FolderGroup, type PageGroup, type TagsGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
@@ -53,7 +54,7 @@ import { HandleOverdue } from "./overdue";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
-import { FolderRow, RailList, TaskRow, TimeDoneRow } from "./rows";
+import { type ChainButton, FolderRow, RailList, TaskRow, TimeDoneRow } from "./rows";
 import { StartTip } from "./start-tip";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
@@ -189,7 +190,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   const tags = useTags();
   const closed = useClosedGroups(board.me, of?.page);
   const fold = (g: RowGroup[0], close: boolean) => setGroupClosed(board.me, g, close, of?.page);
-  const chains = useChains(board);
+  const [unfoldedChains, turnChain] = useChains(board);
   const listed = board.byDue([...ready, ...lingering.filter((t) => !waited(t)), ...staying], (t) => by(t) ?? t);
   const held = of ? waitingIn(board, filter).filter(come) : [];
   const waiting = board.byDue([...held.filter((t) => !t.paused), ...lingering.filter(waited)], (t) => by(t) ?? t);
@@ -291,7 +292,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
         const waits = g === "waiting" || filter.state === "waiting";
         const list = rows.map((t) => {
           const follows = !waits && t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
-          const unfolded = follows && chains.open.has(t.id);
+          const unfolded = follows && unfoldedChains.has(t.id);
           return (
             <Fragment key={t.id}>
               <TaskRow
@@ -306,7 +307,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
                 dueBy={by(t)}
                 leaving={t.done_at !== null && (was.has(t.id) ? leaving.has(t.id) : kept.folding.has(t.id))}
                 selected={selected === t.id}
-                chain={follows ? { open: unfolded, toggle: () => chains.toggle(t) } : undefined}
+                chain={follows ? { open: unfolded, toggle: () => turnChain(t.id) } : undefined}
                 actions={actions}
               />
               <Fold open={unfolded}>
@@ -394,10 +395,13 @@ function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: Read
 }
 
 /** What a folder holds to list: its pending tasks in dependency order and its sort, or a plugin's here,
- * with those ended kept in place among them, those of them folding away now, and the rest ended. */
+ * with those ended kept in place among them, and the rest ended. Of a chain folded up, only what comes next is `shown`
+ * (docs/ui.md#收起一串), and what has not folded away yet. */
 function useHeld() {
   const { board } = useView();
   const { linger, was, leaving } = useMarks();
+  const marking = useMarking();
+  const [foldedUp, turn] = useFoldedChains(board);
   const prefs = usePrefs();
   const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains !== false, new Set(linger.keys()), leaving);
   const sortedBy = useBadgeSorts();
@@ -424,11 +428,21 @@ function useHeld() {
         plugin && rankBy(board, plugin),
       )
       .map((t) => done(t) ?? t);
-    return { open, folding, done: finished.filter((t) => !shown.has(t.id)) };
+    const chains = new Map<TaskId, ChainButton>();
+    const away = new Set<TaskId>();
+    for (const { chain, next, rest } of foldable(board, open, foldedUp)) {
+      const up = foldedUp.has(chain);
+      const toggle = () => (marking.folded(rest.map((t) => t.id), !up), turn(chain));
+      next.forEach((t, i) => chains.set(t.id, { open: !up, toggle: i === 0 ? toggle : undefined }));
+      if (up) for (const t of rest) away.add(t.id);
+    }
+    for (const id of away) if (leaving.has(id)) folding.add(id);
+    return { open, shown: open.filter((t) => !away.has(t.id) || linger.has(t.id) || leaving.has(t.id)), folding, chains, done: finished.filter((t) => !shown.has(t.id)) };
   };
 }
 
-type Holding = { folders: Folder[]; open: Task[]; folding: Set<TaskId>; jobs: AiJob[] };
+type Held = ReturnType<ReturnType<typeof useHeld>>;
+type Holding = { folders: Folder[]; tasks: Held; jobs: AiJob[] };
 type Unfolding = ReturnType<typeof useUnfolding>;
 
 /** Which folders are unfolded in place here, and what a folder unfolds to: its folders, its AI jobs and
@@ -437,17 +451,17 @@ function useUnfolding(held: ReturnType<typeof useHeld>) {
   const { board } = useView();
   const opened = useOpenFolders(board.me);
   const holds = (f: FolderId): Holding | null => {
-    const { open, folding } = held(f);
+    const tasks = held(f);
     const folders = board.subfolders(f);
     const jobs = board.snapshot.ai_jobs.filter((j) => inLists(j) && j.folder_id === f);
-    return folders.length + open.length + jobs.length > 0 ? { folders, open, folding, jobs } : null;
+    return folders.length + tasks.open.length + jobs.length > 0 ? { folders, tasks, jobs } : null;
   };
   /** The tasks unfolded under `folders` that can be chosen, in order: not those of folders shared with
    * the user only to view. */
   const choosableUnder = (folders: Folder[]): Task[] =>
     folders.flatMap((f) => {
       const u = opened.has(f.id) ? holds(f.id) : null;
-      return u ? [...choosableUnder(u.folders), ...(board.editable(f.id) ? u.open : [])] : [];
+      return u ? [...choosableUnder(u.folders), ...(board.editable(f.id) ? u.tasks.shown : [])] : [];
     });
   return { opened, holds, choosableUnder };
 }
@@ -463,26 +477,32 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   const [doneOpen, setDoneOpen] = useState(false);
   const subs = board.subfolders(folder);
   const held = useHeld();
-  const { open, folding, done } = held(folder);
+  const tasks = held(folder);
+  const { open, shown, done } = tasks;
   const unfolding = useUnfolding(held);
   const { opened, holds, choosableUnder } = unfolding;
   // A task to show here: in the middle, flashing, out of the folded completed ones if it is one of them.
   if (showing && !doneOpen && done.some((t) => t.id === showing.id)) setDoneOpen(true);
   const show = showing?.id;
+  // Or out of its chain folded up.
+  const inside = showing && open.some((t) => t.id === show) && !shown.some((t) => t.id === show) ? board.chainOf(showing) : undefined;
+  const [, turn] = useFoldedChains(board);
+  const unfold = useEffectEvent(turn);
   useEffect(() => {
+    if (inside) return unfold(inside);
     if (!show) return;
     document.querySelector(`[data-task="${show}"]`)?.scrollIntoView({ block: "center" });
     marking.flash([show]);
     revealed();
-  }, [show, marking, revealed]);
+  }, [show, inside, marking, revealed]);
   const jobs = board.snapshot.ai_jobs.filter((j) => inLists(j) && j.folder_id === folder);
   // On a computer, the folders others share are in the sidebar.
   const wide = useWide();
   const theirs = folder === null && !wide ? board.sharedWithMe() : [];
-  useListed([...choosableUnder(subs), ...choosableUnder(theirs), ...open, ...(doneOpen ? done : [])]);
+  useListed([...choosableUnder(subs), ...choosableUnder(theirs), ...shown, ...(doneOpen ? done : [])]);
   const listed = [...subs, ...theirs];
   const unfolded = listed.some((f) => opened.has(f.id) && holds(f.id));
-  const inside = (folders: Folder[]): FolderId[] => folders.flatMap((f) => [f.id, ...inside(board.subfolders(f.id))]);
+  const under = (folders: Folder[]): FolderId[] => folders.flatMap((f) => [f.id, ...under(board.subfolders(f.id))]);
   return (
     <>
       <PluginPanels at="folder" folder={folder} />
@@ -492,7 +512,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             <span>{tr("文件夹")}</span>
             {unfolded && (
               <Tip label={tr("全部收起")}>
-                <button className="icon-btn fold-all" onClick={() => foldAway(board.me, inside(listed))}>
+                <button className="icon-btn fold-all" onClick={() => foldAway(board.me, under(listed))}>
                   <Icon of={ChevronsDownUp} size={16} />
                 </button>
               </Tip>
@@ -519,7 +539,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
           </h2>
           <div className="group tasks">
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
-            {open.length > 0 && <RailList tasks={open} folding={folding} board={board} now={now} selected={selected} actions={actions} />}
+            {open.length > 0 && <RailList {...tasks} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
               <RowFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
                 <Batches name="done" to={done.findIndex((t) => t.id === show)}>
@@ -612,7 +632,7 @@ function Unfolded({ folder, holding, depth, now, unfolding }: { folder: FolderId
     <div className="unfolded" style={{ "--indent": `${indent}px` }}>
       {holding.folders.length > 0 && <FolderList folder={folder} folders={holding.folders} depth={depth} now={now} unfolding={unfolding} />}
       {holding.jobs.length > 0 && <JobRows jobs={holding.jobs} board={board} />}
-      {holding.open.length > 0 && <RailList tasks={holding.open} folding={holding.folding} board={board} now={now} selected={selected} actions={actions} unfolded={{ folder, indent }} />}
+      {holding.tasks.open.length > 0 && <RailList {...holding.tasks} board={board} now={now} selected={selected} actions={actions} unfolded={{ folder, indent }} />}
     </div>
   );
 }

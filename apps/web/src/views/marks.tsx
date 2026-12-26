@@ -23,9 +23,9 @@ interface Marks {
   /** Of those lingering, repeating ones: the time just done, as it was, shown in its place meanwhile, the next
    * time once it has gone (docs/ui.md#交互细节). */
   was: ReadonlyMap<TaskId, Task>;
-  /** Lingering, now folding away. */
+  /** Folding away now: those lingering, once they have, and those of a chain folded up. */
   leaving: Set<TaskId>;
-  /** The next time of a repeating task just done, fading in where it is. */
+  /** Fading in where they are: the next time of a repeating task just done, and those of a chain unfolded again. */
   fresh: Set<TaskId>;
   flash: Set<TaskId>;
   /** Those unlocked, asked for from the snackbar telling of them, in a dialog (views/unlocked.tsx). */
@@ -38,6 +38,8 @@ interface Marking {
   completed(id: TaskId, unlocked: TaskId[], by: Dated | undefined, was?: Task): void;
   /** Tasks just unlocked, by a repeating task moving on or by several completed at once. */
   flash(ids: TaskId[]): void;
+  /** Tasks of a chain folded `up`, or unfolded again. */
+  folded(ids: TaskId[], up: boolean): void;
   /** 查看 on the snackbar of what unlocked these: the one's details, or a dialog listing them; in the main window from
    * a widget with no room for it. None without any. */
   viewing(unlocked: Task[]): Snack["more"];
@@ -113,6 +115,12 @@ export function MarksProvider({ children }: { children: ReactNode }) {
     const marking: Marking = {
       pop,
       flash,
+      folded(ids, up) {
+        const [key, other] = up ? (["leaving", "fresh"] as const) : (["fresh", "leaving"] as const);
+        change(other, ids, false);
+        change(key, ids, true);
+        setTimeout(() => change(key, ids, false), up ? LEAVE_MS : FRESH_MS);
+      },
       viewing(unlocked) {
         const ids = unlocked.map((t) => t.id);
         // A small widget has no room to list several.

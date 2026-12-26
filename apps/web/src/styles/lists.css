@@ -165,8 +165,9 @@
 .chain-btn { position: relative; flex: none; margin-right: -6px; }
 .chain-btn::before { content: ""; position: absolute; inset: -6px; }
 .chain-btn svg { transition: transform .2s; }
-.chain-btn.open { background: var(--secondary-container); color: var(--on-secondary-container); }
-.chain-btn.open svg { transform: rotate(180deg); }
+.chain-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Not in a folder, where chains show whole unless folded up. */
+.chain-btn[aria-expanded="true"]:not(.whole) { background: var(--secondary-container); color: var(--on-secondary-container); }
 .row.chain-open > .row-inner::after { content: ""; position: absolute; left: 27px; top: 50%; bottom: 0; width: 2px; background: color-mix(in srgb, var(--primary), transparent 35%); }
 .row.chain-open .check { z-index: 1; }
 .chain { position: relative; padding-bottom: 4px; }

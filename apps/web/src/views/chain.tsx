@@ -1,4 +1,5 @@
-// What follows a task in “接下来”, unfolded under its row (docs/ui/next.md#接下来里的后续).
+// What follows a task in “接下来”, unfolded under its row (docs/ui/next.md#接下来里的后续); and the chains folded up in
+// folders' lists (docs/ui.md#收起一串).
 
 import { useState } from "react";
 import { flushSync } from "react-dom";
@@ -24,24 +25,30 @@ const MOST = 8;
 export const goesOn = (board: Board) => (a: Task) => !board.standsAside(a) && board.shows(a.folder_id, "next");
 const ITEM = 40;
 
-/** How many unfolded tasks are kept. Ended ones stay, so that undoing or reopening one brings it back
- * unfolded, until this many others were unfolded since. */
+/** How many unfolded tasks are kept, and chains folded up. Ended ones stay, so that undoing or reopening one brings it back
+ * as it was, until this many others were turned since. */
 const KEPT = 50;
 
 const parse = (saved: string | null): TaskId[] => (saved ? JSON.parse(saved) : []);
 
-/** Which tasks have what follows them unfolded, kept on this device for each user. */
-export function useChains(board: Board) {
-  const key = `nexttodo.openChains:${board.me}`;
+/** Some tasks kept on this device for each user under `prefix`, and putting one in or taking it out. */
+function useKeptTasks(prefix: string, board: Board): [Set<TaskId>, (id: TaskId) => void] {
+  const key = `${prefix}:${board.me}`;
   const [kept, keep] = useKept(key);
-  const toggle = (t: Task) => {
+  const toggle = (id: TaskId) => {
     // As kept now: another window may have changed it since this one drew.
     const was = parse(localStorage.getItem(key));
-    const rest = was.filter((id) => id !== t.id);
-    keep(JSON.stringify(rest.length < was.length ? rest : [...rest, t.id].slice(-KEPT)));
+    const rest = was.filter((other) => other !== id);
+    keep(JSON.stringify(rest.length < was.length ? rest : [...rest, id].slice(-KEPT)));
   };
-  return { open: new Set(parse(kept)), toggle };
+  return [new Set(parse(kept)), toggle];
 }
+
+/** Which tasks have what follows them unfolded in “接下来”. */
+export const useChains = (board: Board) => useKeptTasks("nexttodo.openChains", board);
+
+/** Which chains, as `Board.chainOf` names them, are folded up in folders' lists. */
+export const useFoldedChains = (board: Board) => useKeptTasks("nexttodo.foldedChains", board);
 
 type Countdown = ReturnType<typeof useCountdown>;
 

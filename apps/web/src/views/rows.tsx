@@ -19,7 +19,8 @@ import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } fro
 import { readdable } from "../domain/jobs";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
-import { asShown, moves, sortOp } from "../domain/reorder";
+import { movesAmong } from "../domain/folds";
+import { asShown, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
@@ -145,8 +146,8 @@ export function TaskRow({
   batchable?: boolean;
   selected: boolean;
   /** In “接下来”, for an open task with open ones after it: whether they are unfolded under the row
-   * (docs/ui/next.md#接下来里的后续). */
-  chain?: { open: boolean; toggle(): void };
+   * (docs/ui/next.md#接下来里的后续). In a folder's list, for what comes next in a long chain: whether the `whole` of it shows. */
+  chain?: ChainButton & { whole?: boolean };
   /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
   theirs?: boolean;
   /** In a search's results, its attachments whose names have what was looked for, which open from a line
@@ -285,7 +286,7 @@ export function TaskRow({
   };
   const rightClick = useRightClick((at) => open("more", at), choosing);
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && "chain-open", choice.on && !choosing && "off"].filter(Boolean).join(" ");
+  const cls = ["row", "task", status, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && !chain.whole && "chain-open", choice.on && !choosing && "off"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
@@ -348,15 +349,15 @@ export function TaskRow({
           {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
           {/* After the avatars, for the times of a day to line up. */}
           {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(board, t, now)}`}>{t.due.time}</span>}
-          {chain && !choosing && (
-            <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
+          {chain?.toggle && !choosing && (
+            <Tip label={chain.whole ? (chain.open ? tr("收起这一串") : tr("展开这一串")) : chain.open ? tr("收起后续") : tr("展开后续")}>
               <button
                 type="button"
-                className={`icon-btn sm chain-btn${chain.open ? " open" : ""}`}
+                className={`icon-btn sm chain-btn${chain.whole ? " whole" : ""}`}
                 aria-expanded={chain.open}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (!swiped.current) chain.toggle();
+                  if (!swiped.current) chain.toggle!();
                 }}
               >
                 <Icon of={ChevronDown} size={18} />
@@ -727,18 +728,31 @@ const rowNote = (t: Task) => firstWords(t.description);
 /** How many lanes the rail may take before the list goes without it: on a phone, on a computer. */
 export const MAX_LANES = { narrow: 3, wide: 5 };
 
+/** Whether what goes with a row's task in its chain shows, and turning that, by the button at the row's end; none, where another
+ * row of the chain has it. */
+export interface ChainButton {
+  open: boolean;
+  toggle?(): void;
+}
+
 export function RailList({
-  tasks,
+  open: listed,
+  shown: tasks,
   folding,
+  chains,
   board,
   now,
   selected,
   actions,
   unfolded,
 }: {
-  tasks: Task[];
-  /** Those folding away, completed. */
+  /** The folder's, in order, and of them those shown, the others folded up. */
+  open: Task[];
+  shown: Task[];
+  /** Those folding away, completed or with their chain. */
   folding: Set<TaskId>;
+  /** What comes next in each chain that can be folded up. */
+  chains: ReadonlyMap<TaskId, ChainButton>;
   board: Board;
   now: Date;
   selected: TaskId | null;
@@ -762,18 +776,18 @@ export function RailList({
   // (docs/design.md#排序).
   const folder = tasks[0].folder_id;
   const sorted = board.sortBy(folder) !== undefined;
-  const shown = () => (sorted ? asShown(board, tasks) : { list: tasks, keys: [] });
+  const ordered = () => (sorted ? asShown(board, listed) : { list: listed, keys: [] });
   // Only into a folder while listed by a plugin's badges, the user's own order, which would become all members'
   // by hand.
   const byBadges = useBadgeSorts()(folder) !== undefined;
   useRowDrag(list, ".row.task", {
     off: choice.on || tasks.some((t) => !board.editable(t.folder_id)),
-    places: (from) => (byBadges ? inPlace(list, ".row.task", from) : moves(board, shown().list, from).to),
+    places: (from) => (byBadges ? inPlace(list, ".row.task", from) : movesAmong(board, ordered().list, tasks, from).to),
     drop(from, target) {
       if (byBadges) return;
       const t = tasks[from];
-      const now = shown();
-      const { to, follows } = moves(board, now.list, from);
+      const now = ordered();
+      const { to, follows } = movesAmong(board, now.list, tasks, from);
       // The one it follows may be done already, kept in the list.
       if (target < to[0].at) snack(tr("{{v1}}，只能排在其后", { v1: follows!.done_at === null ? tr("“{{title}}”需等待“{{title2}}”完成", { title: t.title, title2: follows!.title }) : tr("“{{title}}”在“{{title2}}”之后", { title: t.title, title2: follows!.title }) }));
       else if (target > to.at(-1)!.at) snack(tr("“{{title}}”排在“{{title2}}”之后，只能在同一串中移动", { title: t.title, title2: follows!.title }));
@@ -815,9 +829,25 @@ export function RailList({
         ))}
       <div className={unfolded ? "rail-list reorderable" : "rail-list reorderable tasks"} ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
         {layout && <Rail layout={layout} rows={tasks.length} indent={indent} />}
-        {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} board={board} now={now} railX={rail.x(t) + indent} leaving={folding.has(t.id)} batchable selected={selected === t.id} actions={actions} />
-        ))}
+        {tasks.map((t) => {
+          const chain = chains.get(t.id);
+          return (
+            <TaskRow
+              key={t.id}
+              task={t}
+              board={board}
+              now={now}
+              // Folded up, its rail no longer shows which step it is.
+              step={chain?.open === false}
+              railX={rail.x(t) + indent}
+              leaving={folding.has(t.id)}
+              batchable
+              selected={selected === t.id}
+              chain={chain && { ...chain, whole: true }}
+              actions={actions}
+            />
+          );
+        })}
       </div>
     </>
   );
