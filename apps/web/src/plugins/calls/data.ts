@@ -4,6 +4,7 @@ import { BUILT_INS } from "../../api/types/BUILT_INS";
 import type { BuiltIn } from "../../api/types/BuiltIn";
 import type { LogBatch } from "../../api/types/LogBatch";
 import { api } from "../../api/http";
+import { fillsArchive } from "../../domain/archive";
 import { Board } from "../../domain/board";
 import { seenBy, within } from "../../domain/plugins";
 import { tr } from "../../i18n";
@@ -73,6 +74,7 @@ export const dataCalls = {
     const readable = seenBy(was.all, was.board.me, plugin.id, may("read"), limit).attachments;
     if (read.ops.some((op) => op.op === "attachment.update" && op.task_id !== undefined && !readable.some((a) => a.id === op.id)))
       throw new Refused("forbidden", tr("插件只能移动它读得到的附件"));
+    if (fillsArchive(was.board, read.ops)) throw new Refused("invalid", tr("文件夹已归档，不能添加事项"));
     if (!read.ops.length) return;
     if (needs.has("share")) return void (await online(read.ops));
     const { id, effects } = commit(read.ops, plugin.id, !may("read") || !!limit);

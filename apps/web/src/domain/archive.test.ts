@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import type { Op } from "../api/types/Op";
 import { apply } from "./apply";
-import { restoreOps } from "./archive";
+import { fillsArchive, restoreOps } from "./archive";
 import { Board } from "./board";
 import { type Data, emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 
@@ -34,4 +35,28 @@ test("restoring a folder takes up what repeats from today, not what is paused it
   apply(d, restoreOps(board(d), id(1), "2026-11-20"), cx);
   expect(dues()).toEqual(["2026-11-20", "2026-11-16", "2026-11-16", "2026-11-16"]);
   expect(board(d).archive().map((f) => f.name)).toEqual(["旧书"]);
+});
+
+test("a plugin's change puts nothing into an archived folder unless it takes that up again first", () => {
+  const d = fromSnapshot(emptySnapshot());
+  apply(
+    d,
+    [
+      { op: "folder.create", id: id(1), name: "英语" },
+      { op: "folder.create", id: id(2), name: "词汇", parent_id: id(1) },
+      { op: "task.create", id: id(4), title: "背单词", folder_id: id(2) },
+      { op: "task.create", id: id(5), title: "买书" },
+      { op: "folder.update", id: id(1), archived: true },
+    ],
+    cx,
+  );
+  const back: Op = { op: "folder.update", id: id(1), archived: false };
+  const adds: Op[] = [
+    { op: "task.create", id: id(6), title: "听力", folder_id: id(2) },
+    { op: "task.update", id: id(5), folder_id: id(1) },
+    { op: "folder.create", id: id(3), name: "语法", parent_id: id(2) },
+  ];
+  for (const add of adds) expect([fillsArchive(board(d), [add]), fillsArchive(board(d), [back, add]), fillsArchive(board(d), [add, back])]).toEqual([true, false, true]);
+  // What is in it changes, and leaves.
+  expect(fillsArchive(board(d), [{ op: "task.update", id: id(4), title: "背五十个单词", folder_id: id(2) }, { op: "task.update", id: id(4), folder_id: null }, { op: "folder.update", id: id(2), name: "单词" }])).toBe(false);
 });

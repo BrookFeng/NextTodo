@@ -12,3 +12,19 @@ export function restoreOps(board: Board, f: FolderId, today: string): Op[] {
   if (board.archived(board.parent(f)) !== undefined) return [back];
   return [back, ...board.archivedIn(f).flatMap((t) => (t.paused ? [] : (fromToday(t, today) ?? [])))];
 }
+
+/** Whether `ops` put something more into a folder archived by then: one of them may take it up again first, or make a folder in it. */
+export function fillsArchive(board: Board, ops: Op[]): boolean {
+  const parents = new Map<FolderId, FolderId | null>();
+  const states = new Map<FolderId, boolean>();
+  const archived = (f: FolderId | null | undefined): boolean => !!f && ((states.get(f) ?? !!board.folder(f)?.archived_at) || archived(parents.has(f) ? parents.get(f) : board.folder(f)?.parent_id));
+  return ops.some((op) => {
+    if (op.op === "task.create") return archived(op.folder_id);
+    if (op.op === "task.update") return op.folder_id !== undefined && op.folder_id !== board.task(op.id)?.folder_id && archived(op.folder_id);
+    if (op.op !== "folder.create" && op.op !== "folder.update") return false;
+    if (op.op === "folder.update" && op.archived !== undefined) states.set(op.id, op.archived);
+    const into = op.parent_id !== undefined && op.parent_id !== board.folder(op.id)?.parent_id && archived(op.parent_id);
+    if (op.parent_id !== undefined) parents.set(op.id, op.parent_id);
+    return into;
+  });
+}
