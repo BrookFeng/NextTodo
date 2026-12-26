@@ -48,6 +48,8 @@ pub enum Command {
     Log(LogArgs),
     #[command(about = tr!("AI 整理的请求：等待、正在整理和失败的"))]
     Jobs,
+    #[command(name = "ai-notes", about = tr!("AI 说明：给 AI 整理的长期要求。不指定说明时列出，指定时设置该文件夹的"))]
+    AiNotes(AiNotesArgs),
     #[command(about = tr!("用户的设备：手机还是电脑、哪种 App；网页和桌面 App 另显示隐私锁和锁定状态"))]
     Devices,
     #[command(about = tr!("修改一台设备的名称或备注"))]
@@ -659,6 +661,16 @@ pub struct DescribeArgs {
     #[arg(required_unless_present = "clear", allow_hyphen_values = true, help = tr!("描述，Markdown"))]
     pub description: Option<String>,
     #[arg(long, conflicts_with = "description", help = tr!("清除描述"))]
+    pub clear: bool,
+}
+
+#[derive(Args)]
+pub struct AiNotesArgs {
+    #[arg(help = tr!("文件夹路径：仅指定它时，列出适用于它的说明；/ 的说明适用于所有文件夹"))]
+    pub folder: Option<String>,
+    #[arg(allow_hyphen_values = true, help = tr!("新的说明，最多 2000 字，整段替换"))]
+    pub text: Option<String>,
+    #[arg(long, requires = "folder", conflicts_with = "text", help = tr!("清除该文件夹的说明"))]
     pub clear: bool,
 }
 

@@ -1188,6 +1188,44 @@ async fn the_tasks_the_model_saw_are_kept_to_when_their_numbers_change_meanwhile
 }
 
 #[tokio::test]
+async fn agents_read_and_set_the_notes() {
+    let (t, _) = server();
+    let s = t.admin().await;
+    t.ok(&s, "mkdir", json!({ "path": "/工作/官网" })).await;
+    t.ok(&s, "mkdir", json!({ "path": "/生活" })).await;
+    let token = async |scope: &str| {
+        t.call("POST", "/tokens", Some(&s), Some(json!({ "name": "Claude Code", "scope": scope }))).await.body["secret"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (agent, reader) = (token("write").await, token("read").await);
+    assert_eq!(t.ok(&reader, "ai_notes", json!({})).await["text"], "暂无 AI 说明。");
+    let set = json!({ "folder": "/", "text": "标题简短" });
+    assert_eq!(t.tool(&reader, "set_ai_note", set.clone()).await.status, StatusCode::FORBIDDEN);
+    let r = t.ok(&agent, "set_ai_note", set.clone()).await;
+    assert_eq!((&r["text"], &r["data"]), (&json!("已设置 / 的 AI 说明。"), &json!({ "folder": "/", "text": "标题简短", "was": null })));
+    assert_eq!(t.ok(&agent, "set_ai_note", set).await["text"], "/ 的 AI 说明没有变化。");
+    for (folder, text) in [("/工作/官网", "按页面拆开\n一页一项"), ("/生活", "不相干")] {
+        t.ok(&agent, "set_ai_note", json!({ "folder": folder, "text": text })).await;
+    }
+
+    let all = t.ok(&reader, "ai_notes", json!({})).await;
+    assert_eq!(all["text"], "/（适用于所有文件夹）\n  标题简短\n/工作/官网\n  按页面拆开\n  一页一项\n/生活\n  不相干");
+    let along = t.ok(&reader, "ai_notes", json!({ "folder": "工作/官网" })).await;
+    assert_eq!(along["data"], json!([{ "folder": "/", "text": "标题简短" }, { "folder": "/工作/官网", "text": "按页面拆开\n一页一项" }]));
+    // The same the app shows, and what was there given back, as nothing undoes it.
+    assert_eq!(t.call("GET", "/ai/notes", Some(&s), None).await.body.as_array().unwrap().len(), 3);
+    let r = t.ok(&agent, "set_ai_note", json!({ "folder": "/工作/官网", "text": "" })).await;
+    assert_eq!(r["text"], "已清除 /工作/官网 的 AI 说明。\n原来的说明，不能撤销，需要时可写回：\n按页面拆开\n一页一项");
+    assert_eq!(r["data"], json!({ "folder": "/工作/官网", "text": null, "was": "按页面拆开\n一页一项" }));
+    assert_eq!(t.tool(&agent, "set_ai_note", json!({ "folder": "/没有的", "text": "x" })).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.tool(&agent, "set_ai_note", json!({ "folder": "/", "text": "长".repeat(2001) })).await.status, StatusCode::BAD_REQUEST);
+    let bob = t.user(&s, "bob").await;
+    assert_eq!(t.ok(&bob, "ai_notes", json!({})).await["data"], json!([]), "each has their own");
+}
+
+#[tokio::test]
 async fn a_job_is_given_the_users_own_notes_from_the_root_down_to_its_folder() {
     let (t, fake) = server();
     let s = t.admin().await;

@@ -126,6 +126,7 @@ Some requests are the same every time, like "start titles with the module name" 
 
 - Each folder can have its own; the top level's are the global notes. When AI works in a folder (turning a passage into tasks and organizing existing tasks both count), the notes on the way from the top level to that folder are all used; where an inner folder's differ from an outer one's, the inner ones win.
 - Notes are yours alone: in a shared folder, everyone writes their own. Global notes apply to folders others share with you too.
+- [Agents you connect](./agent) can read your notes too, and may follow them as they add or organize tasks for you; to have one change them, just tell it.
 - Notes say how to do things, not what to do: if they ask for English titles and this time you only ask to postpone a task, AI won't change titles on the way.
 
 There are two places to edit them, opening the same editor:

@@ -8,7 +8,7 @@ mod lists;
 mod plugins;
 mod task;
 
-pub use account::{ai_usage, devices, jobs, prefs};
+pub use account::{ai_notes, ai_usage, devices, jobs, prefs};
 pub use agenda::{agenda, recap};
 pub use graph::graph;
 pub use history::log;

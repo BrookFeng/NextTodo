@@ -274,6 +274,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Graph(args) => read("graph", given(args), j),
         Command::Log(args) => read("log", given(args), j),
         Command::Jobs => read("jobs", json!({}), j),
+        Command::AiNotes(AiNotesArgs { folder, text: None, clear: false }) => read("ai_notes", json!({ "folder": folder }), j),
+        Command::AiNotes(AiNotesArgs { folder, text, clear: _ }) => {
+            write("set_ai_note", json!({ "folder": folder, "text": text.unwrap_or_default() }), j)
+        }
         Command::Devices => read("devices", json!({}), j),
         Command::Plugins => read("plugins", json!({}), j),
         Command::Cards(args) => read("cards", given(args), j),

@@ -4,14 +4,15 @@ use nexttodo_core::board::Board;
 use nexttodo_core::model::{AiJob, JobKind, JobState, UNLOCK_WITHIN_MS};
 use nexttodo_core::tr;
 use rusqlite::Connection;
-use serde_json::json;
+use serde_json::{Value, json};
 
+use crate::ai::notes::notes_along;
 use crate::ai::usage::{self, UsageArgs};
 use crate::error::ApiError;
 use crate::store;
-use crate::tools::args::NoArgs;
+use crate::tools::args::{AiNotesArgs, NoArgs};
 use crate::tools::text::{self, ago, job_item};
-use crate::tools::{Cx, Output};
+use crate::tools::{Cx, Output, find_folder};
 
 /// The AI jobs not done yet, oldest first: done ones are tasks by now, but for tidyings with
 /// suggestions to take.
@@ -41,6 +42,31 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         data.push(job);
     }
     Ok(Output { text: lines.join("\n"), data: data.into() })
+}
+
+/// The user's notes for AI organizing, of the folders they see (docs/ai.md#说明): all of them, or those that go for one.
+pub fn ai_notes(c: &Connection, cx: &Cx, a: AiNotesArgs) -> Result<Output, ApiError> {
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let notes = store::ai_notes(c, cx.user)?;
+    let listed = match &a.folder {
+        Some(path) => notes_along(&b, &notes, find_folder(&b, path)?),
+        None => {
+            let mut all: Vec<_> = notes.iter().filter(|(f, _)| f.is_none_or(|f| b.folder(f).is_some())).collect();
+            all.sort_by_key(|(f, _)| b.path(**f));
+            all.into_iter().map(|(f, text)| json!({ "folder": b.path(*f), "text": text })).collect()
+        }
+    };
+    if listed.is_empty() {
+        let text = if a.folder.is_some() { tr!("没有适用于该文件夹的 AI 说明。") } else { tr!("暂无 AI 说明。") };
+        return Ok(Output { text, data: json!([]) });
+    }
+    let said = |n: &Value| {
+        let (folder, text) = (n["folder"].as_str().expect("a path"), n["text"].as_str().expect("a note"));
+        let folder = if folder == "/" { tr!("/（适用于所有文件夹）") } else { folder.to_owned() };
+        format!("{folder}\n{}", text.lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"))
+    };
+    Ok(Output { text: listed.iter().map(said).collect::<Vec<_>>().join("\n"), data: listed.into() })
 }
 
 /// The user's devices, to turn plugins on for (docs/design/plugins.md#启用和设备), and the web and desktop

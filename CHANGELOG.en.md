@@ -23,6 +23,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### AI and agents
 
 - Agents and the command line can archive and restore folders.
+- Agents and the command line can read and change AI notes.
 
 ### Improvements
 

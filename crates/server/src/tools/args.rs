@@ -4,8 +4,8 @@ use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, Remi
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
-    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PauseNote, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag,
-    TagGroup, TimeZone, Title, WeekStart,
+    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId, QuickPrompts, RepeatFrom,
+    SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -535,6 +535,22 @@ pub struct DescribeArgs {
     pub folder: String,
     #[schemars(with = "String", description = "描述，Markdown：这个文件夹放什么、项目的背景；整段替换，空字符串清除")]
     pub description: Description,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiNotesArgs {
+    #[schemars(description = "文件夹路径：仅列出适用于它的，从根目录到它，外层在前；不提供时全部列出")]
+    pub folder: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetAiNoteArgs {
+    #[schemars(description = "文件夹路径；/ 即根目录，它的说明适用于所有文件夹")]
+    pub folder: String,
+    #[schemars(with = "String", description = "说明：要 AI 怎么做，最多 2000 字；整段替换，空字符串清除")]
+    pub text: NoteText,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
