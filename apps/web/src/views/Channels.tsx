@@ -17,7 +17,7 @@ import type { User } from "../api/types/User";
 import { ApiError, api, serverUrl } from "../api/http";
 import { fetchServerSettings, serverSettings } from "../attach";
 import { tr } from "../i18n";
-import { editedFilter, filterParts, savedFilter } from "../next-filter";
+import { editedFilter, filterParts, foldersGone, pageFilter } from "../next-filter";
 import { useSession, useView } from "../session";
 import { Action, Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
@@ -195,7 +195,8 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
       setTesting(false);
     }
   };
-  const filter = savedFilter(board, ch.filter);
+  const filter = pageFilter(board, ch.filter);
+  const gone = foldersGone(board, ch.filter);
   return (
     <>
       <div className="group settings">
@@ -224,10 +225,11 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
           </div>
           <h2 className="group-title">{tr("范围")}</h2>
           <div className="group settings">
-            <Action label={tr("文件夹和标签")} value={filterParts(board, filter).join(tr("、")) || tr("全部")} onClick={() => setOpen("filter")} />
+            <Action label={tr("文件夹和标签")} value={gone ? tr("未选") : filterParts(board, filter).join(tr("、")) || tr("全部")} onClick={() => setOpen("filter")} />
             <Switch label={tr("隐藏内容")} sub={tr("不含事项的标题和文件夹，仅显示提醒数量")} on={ch.hide} onChange={(hide) => change({ hide })} />
             <Action label={tr("免打扰")} value={ch.quiet ? `${ch.quiet.from}–${ch.quiet.to}` : tr("关")} onClick={() => setOpen("quiet")} />
           </div>
+          {gone && <p className="group-note">{tr("所选文件夹已不在或已归档，恢复或另选之前不会发送。")}</p>}
           <p className="group-note">{tr("免打扰时段内的提醒，在时段结束时合为一条发送。")}</p>
           <div className="group settings">
             <Action label={mail ? tr("发送测试邮件") : tr("发送测试消息")} onClick={() => void (testing || test())} />

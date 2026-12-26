@@ -380,11 +380,11 @@ export function setShown(user: string, part: Shown, on: boolean) {
 }
 
 /** Whether filter `f` saved goes by folders that are all gone. */
-export const foldersGone = (board: Board, f: Filter) => !!f.folders?.length && !f.folders.some((x) => board.inTree(x));
+export const foldersGone = (board: Board, f: Saved) => !!f.folders?.length && !f.folders.some((x) => board.inTree(x));
 
-/** Filter `f` as its page goes by it: with its folders all gone, none, for nothing to be listed rather than all
- * (docs/ui/pages.md#筛选页面). */
-export const pageFilter = (board: Board, f: PagedFilter): NextFilter => ({ ...savedFilter(board, f), ...(foldersGone(board, f) && { folders: [] }) });
+/** Filter `f` as its page goes by it, and a way reminders are sent: with its folders all gone, none, for nothing to be listed or sent
+ * rather than all (docs/ui/pages.md#筛选页面). */
+export const pageFilter = (board: Board, f: Saved): NextFilter => ({ ...savedFilter(board, f), ...(foldersGone(board, f) && { folders: [] }) });
 
 /** What “接下来” is filtered by here, or filter `of` on its page. */
 export function useListedBy(board: Board, of?: PagedFilter): NextFilter {

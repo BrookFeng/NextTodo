@@ -85,6 +85,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Reminders
 
 - Fixed "Reschedule to tomorrow" on the reminder card waiting for the app to be opened again once it had been in the background for a minute.
+- Fixed email, QQ and group bot reminders limited to chosen folders sending everything once those folders are deleted.
 
 #### Widgets and quick windows
 

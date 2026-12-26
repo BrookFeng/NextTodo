@@ -1559,6 +1559,7 @@
   "所有页面收起": "Folded everywhere",
   "所选事项完成后，才能开始“{{title}}”": "“{{title}}” can start once the task picked is done",
   "所选文件夹已不在或已归档": "The folders picked are gone or archived",
+  "所选文件夹已不在或已归档，恢复或另选之前不会发送。": "The folders picked are gone or archived. Nothing is sent until they're back or others are picked.",
   "手动生成令牌": "Create token by hand",
   "手机": "Phone",
   "手机上 App 转入后台时暂停运行": "On phones, the background part pauses while the app is in the background",
