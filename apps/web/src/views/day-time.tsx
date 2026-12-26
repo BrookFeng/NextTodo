@@ -9,6 +9,7 @@ import { day, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, par
 import { useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { RootContext, SafeAreaContext, Tip } from "../ui/feedback";
+import { unlessTaken } from "../ui/focus";
 import { haptic } from "../ui/haptics";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
@@ -228,7 +229,7 @@ export function TimeMenu({
   open,
   onOpenChange,
   onChange,
-  onCloseAutoFocus,
+  onCloseAutoFocus = unlessTaken,
   children,
 }: {
   value: string;

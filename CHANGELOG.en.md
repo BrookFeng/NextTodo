@@ -35,6 +35,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Fixes
 
+#### Tasks
+
+- Fixed the keyboard coming up and going down again on tapping the text field with a menu open, such as the one for attachments.
+
 #### Folders and tags
 
 - Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.

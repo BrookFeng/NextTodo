@@ -61,5 +61,9 @@ export function useFocusBack(replacing = false) {
   };
 }
 
+/** For the `onCloseAutoFocus` of a menu, which gives the focus back to its button: only if it went nowhere, not from a field
+ * tapped while the menu was open, whose keyboard, coming up, would go down again. */
+export const unlessTaken = (e: Event) => void (document.activeElement !== document.body && e.preventDefault());
+
 /** Whether `el` shows that it has the focus. */
 export const ringed = (el: Element) => "keys" in root.dataset && el.matches(":focus-visible");

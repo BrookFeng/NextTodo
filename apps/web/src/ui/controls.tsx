@@ -6,6 +6,7 @@ import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
+import { unlessTaken } from "./focus";
 import { Dropped, Icon, Increment } from "./icons";
 import { lens } from "./lens";
 import { useTapOpens } from "./menu";
@@ -250,7 +251,7 @@ export function Select<T extends string>({
 }
 
 /** The menu a `Select` opens under what opened it: `items`, the chosen one ticked. */
-export function SelectMenu({ items, align, onCloseAutoFocus }: { items: ([string, string, string?] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
+export function SelectMenu({ items, align, onCloseAutoFocus = unlessTaken }: { items: ([string, string, string?] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const hint = useId();

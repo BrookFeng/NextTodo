@@ -7,7 +7,7 @@ import { Fragment, type ReactElement, type ReactNode, useContext, useRef, useSta
 import { createPortal } from "react-dom";
 import { useBack } from "./back";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
-import { useFocusBack } from "./focus";
+import { unlessTaken, useFocusBack } from "./focus";
 import { Back, Ellipsis, Icon } from "./icons";
 
 /** Something to do, or a page of more: choosing it shows `items` in the menu's place, under a way back
@@ -159,7 +159,7 @@ export function useTapOpens(open: () => void) {
     },
     // A tap on the button while the menu is open comes down outside it: it closes the menu, and its
     // click opens nothing.
-    content: { onPointerDownOutside: () => (tap.current = false) },
+    content: { onPointerDownOutside: () => (tap.current = false), onCloseAutoFocus: unlessTaken },
   };
 }
 

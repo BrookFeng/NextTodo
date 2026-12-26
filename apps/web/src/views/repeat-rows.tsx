@@ -15,6 +15,7 @@ import { useBuiltIn } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
 import { RootContext, SafeAreaContext } from "../ui/feedback";
+import { unlessTaken } from "../ui/focus";
 import { Fold } from "../ui/fold";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
@@ -259,7 +260,7 @@ function DateRow<T extends string | null>({ name, value, min, none, onChange }: 
         </div>
       </Popover.Trigger>
       <Popover.Portal container={root}>
-        <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionBoundary={safe} collisionPadding={8} onOpenAutoFocus={show}>
+        <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionBoundary={safe} collisionPadding={8} onOpenAutoFocus={show} onCloseAutoFocus={unlessTaken}>
           <Calendar value={value ?? ""} min={min} onChange={onChange} onPicked={() => setOpen(false)} />
           {none && (
             <button className="menu-item" onClick={() => (onChange(null as T), setOpen(false))}>
