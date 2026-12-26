@@ -13,7 +13,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Widgets and quick windows
 
-- Add a widget to the phone's home screen from the app's "Settings → Widgets".
+- Add a widget to the home screen from "Settings → Widgets" in the Android app, and in the HarmonyOS app on 5.1 or later.
 
 #### Plugins
 
@@ -28,10 +28,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Tasks
 
-- "Reschedule" becomes "Later": moving a task to another day, skipping this time, hiding it until a day, having it wait for another task, pausing, snoozing and dropping it are all on that page, in the task menu, the details, swipes and batch actions alike.
+- "Reschedule" becomes "Later": moving a task to another day, skipping this time, hiding it until a day, having it wait for another task, pausing, snoozing and dropping it are all on that page, in the task menu, the details and swipes alike; batch actions have rescheduling, skipping and pausing.
 - The add box reads spans in short, such as 3-5pm, and more of the ways a time is written in Chinese, and takes a number that can't be a date, such as 9.45, for a time.
 - In the date dialog, a start can be picked after the due, which moves along, the span keeping its length.
-- The time a task took counts from the start of its span or from Available from, or as before from when it was created if it has neither.
+- The time a task took counts from when it was created, its span started or it became available, whichever is latest; before, only from when it was created.
 - On the web, sound and video attachments play in a new tab when clicked rather than being downloaded.
 
 #### Next
@@ -44,7 +44,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Reminders
 
-- Snooze on the reminder card remembers the length last set by hand and lists it first next time.
+- Snooze on the reminder card remembers the length last set by hand and lists it first next time, unless it is one of the usual ones.
 
 #### Widgets and quick windows
 
