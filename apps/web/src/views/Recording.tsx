@@ -12,7 +12,8 @@ export function Recording() {
   const by = going && board.snapshot.plugins.find((p) => p.id === going.plugin)?.package;
   if (!by) return null;
   return (
-    <div className="banner remind">
+    // Over what is open, to be stopped from anywhere; screen readers find it there by its being a live region, if a silent one.
+    <div className="banner remind" data-over aria-live="off">
       <span className="recording" />
       <span>
         <span role="status">{tr("“{{name}}”正在录音", { name: installedName(by.manifest) })}</span> <Elapsed key={going.since} since={going.since} />

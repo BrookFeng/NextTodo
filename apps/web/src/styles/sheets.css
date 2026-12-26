@@ -261,7 +261,7 @@
 .modal-scrim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .36); }
 .modal-scrim.enter { animation: fade var(--in-card); }
 .modal-scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
-.modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: calc(92 * var(--dvh)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }
+.modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: min(calc(92 * var(--dvh)), calc(100 * var(--dvh) - var(--safe-top) - 12px)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }
 .modal.enter { animation: sheet-in var(--in-panel) var(--ease); }
 .modal.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
 /* One page of the settings for another: the panel stays, its content moves on or back. */
@@ -341,7 +341,7 @@ a.text-btn { display: inline-flex; align-items: center; }
   display: flex; align-items: center; gap: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 14px; box-shadow: var(--shadow-3);
   touch-action: pan-y; transition: transform var(--in-card) var(--ease), opacity var(--in-card) var(--ease); }
 /* At the top over a phone's panel, whose buttons are where it would be. */
-.phone:has(> .modal:not(.leave)) > .snackbar { bottom: auto; top: calc(12px + var(--safe-top)); }
+:root[data-modal] .phone > .snackbar { bottom: auto; top: calc(12px + var(--safe-top)); }
 .snackbar.swiping { transition: none; }
 .snackbar.enter { animation: snack-in var(--in-card) var(--ease); }
 .snackbar.leave { animation: fade-out var(--out-card) var(--ease-exit) forwards; pointer-events: none; }

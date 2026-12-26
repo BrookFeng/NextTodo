@@ -11,6 +11,7 @@ import { Icon, X } from "./icons";
 import { ringed, useFocusBack } from "./focus";
 import { composing } from "./keys";
 import { useLeave } from "./leave";
+import { pressedOutside } from "./over";
 import { UserError, tr } from "../i18n";
 
 export const RootContext = createContext<HTMLElement | null>(null);
@@ -263,7 +264,7 @@ function Snackbar(p: { text: string; action?: string; ms: number; onAction(): vo
     </Tip>
   );
   return (
-    <div ref={el} className={`snackbar enter${more ? " two" : ""}`} role="status">
+    <div ref={el} className={`snackbar enter${more ? " two" : ""}`} role="status" data-over>
       <span>{text}</span>
       {more ? (
         <div className="snack-actions">
@@ -540,8 +541,10 @@ function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, childre
   const [replacing] = useState(() => modals > within.length);
   const { own, back } = useFocusBack(replacing);
   useLayoutEffect(() => {
-    modals++;
-    return () => void modals--;
+    // For the styles of what is over it.
+    const count = (by: number) => document.documentElement.toggleAttribute("data-modal", (modals += by) > 0);
+    count(1);
+    return () => void count(-1);
   }, []);
   useLeave([scrim, panel], () => modals > within.length);
   useBack("dialog", onBack ?? onClose);
@@ -564,9 +567,7 @@ function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, childre
           // Without scrolling: the panel is still sliding in, and the app would scroll to where it is now.
           onOpenAutoFocus={(e) => (e.preventDefault(), (focus ?? x).current!.focus({ preventScroll: true }))}
           onCloseAutoFocus={back}
-          // The snackbar over it tells of what was done in it, such as adding someone in the share panel,
-          // and its undo leaves the panel open.
-          onInteractOutside={(e) => (e.target as Element).closest(".snackbar") && e.preventDefault()}
+          onInteractOutside={pressedOutside}
           // Not while an input method composes, which Esc ends; else a step back where there is one, as
           // the back key takes.
           onEscapeKeyDown={(e) => {

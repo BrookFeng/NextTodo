@@ -7,6 +7,7 @@ import { useBack } from "./back";
 import { RootContext } from "./feedback";
 import { useFocusBack } from "./focus";
 import { useLeave } from "./leave";
+import { pressedOutside } from "./over";
 import { useSideways } from "./swipe";
 
 export function Drawer({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
@@ -44,8 +45,7 @@ export function Drawer({ label, onClose, children }: { label: string; onClose():
           aria-describedby={undefined}
           {...swipe}
           onCloseAutoFocus={back}
-          // The snackbar over it tells of what was done in it, such as moving a folder.
-          onInteractOutside={(e) => (e.target as Element).closest(".snackbar") && e.preventDefault()}
+          onInteractOutside={pressedOutside}
         >
           <Dialog.Title className="sr-only">{label}</Dialog.Title>
           {children}
