@@ -115,8 +115,10 @@
 .group-title:has(> .fold-menu) { position: relative; }
 .fold-menu { position: absolute; top: 50%; right: 22px; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; color: var(--on-surface-variant); }
 @media (hover: hover) { .fold-menu:hover { color: var(--on-surface); } }
-/* What is done with a group's tasks, at the end of its title. */
+/* What is done with a group's tasks, at the end of its title, or below it where large text leaves no room beside it. */
 .group-title > .group-act { flex: none; height: 32px; margin: -7px -8px -7px 0; padding: 0 10px; font-size: 13px; }
+.group-title:has(> .group-act) { flex-wrap: wrap; justify-content: flex-end; row-gap: 14px; }
+.group-title:has(> .group-act) > .fold-title { flex: 1 1 auto; width: auto; }
 .tag-marked { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--primary); }
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
@@ -239,7 +241,7 @@
 .color-fields { display: flex; gap: 10px; }
 .color-fields label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--on-surface-variant); }
 .color-fields label:first-child { flex: 1.8; }
-.color-fields input { width: 100%; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 8px; font: var(--text-weight) 15px var(--font); color: var(--on-surface); outline: none; font-variant-numeric: tabular-nums; }
+.color-fields input { height: 36px; border-radius: 10px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 8px; font: var(--text-weight) 15px var(--font); color: var(--on-surface); outline: none; font-variant-numeric: tabular-nums; }
 .color-fields input:focus { border-color: var(--primary); }
 .folder-glyph { display: inline-flex; flex: none; color: var(--fc-accent, currentColor); }
 /* In a list, where a task's tick is, so that the names start alike. */
@@ -349,8 +351,9 @@ label.row { cursor: pointer; }
 /* The thumb under the one picked, of `--n`, slides to it from the one before. */
 .seg::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n)); border-radius: 8px; background: var(--seg-on); box-shadow: var(--shadow-1); transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.25s * var(--pace)) var(--ease); }
 .seg button { position: relative; min-height: 30px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; transition: color .2s; }
-/* As wide as it is given, what is on the sides of a label is room to spare, not kept from the longest of them. */
-:is(.field, .recap) > .seg button { padding: 0 2px; }
+/* As wide as it is given, what is on the sides of a label is room to spare, not kept from the longest of them; and with larger system
+   text, no larger than five of them have room for on a narrow phone. */
+:is(.field, .recap) > .seg button { padding: 0 2px; font-size: calc(14px * min(1, 1.2 / var(--text-scale))); }
 .seg button[data-state="checked"] { color: var(--on-surface); }
 .seg.sm button { min-height: 26px; font-size: 13px; }
 .seg button:disabled { color: var(--outline); cursor: default; }
@@ -382,7 +385,7 @@ label.row { cursor: pointer; }
    compositing slip next to the tab bar's backdrop filter. */
 .screen .quick-add { will-change: transform; }
 .qa-field { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 20px; background: var(--surface-container); }
-.qa-field textarea { min-width: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 22px; padding: 9px 14px; max-height: calc(22px * 5 + 18px); overflow-y: auto; text-overflow: ellipsis; }
+.qa-field textarea { border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 22px; padding: 9px 14px; max-height: calc(22px * 5 + 18px); overflow-y: auto; text-overflow: ellipsis; }
 /* What is recognized in the text (a due, tags, a folder) marked on a layer behind it, the same size and
    wrapping, scrolled with it. */
 .qa-input { position: relative; display: flex; flex-direction: column; min-width: 0; }
@@ -475,8 +478,8 @@ label.row { cursor: pointer; }
 .chip { min-height: 32px; border-radius: 8px; padding: 0 12px; border: 1px solid var(--outline-variant); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); white-space: nowrap; max-width: 100%; }
 .chip.on { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
 /* The days most dues are set to, over the month of the dates dialog (docs/ui/dialogs.md). */
-.quick-days { display: flex; gap: 8px; margin: 0 16px 14px; }
-.quick-days .chip { flex: 1; justify-content: center; min-height: 36px; color: var(--on-surface); }
+.quick-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 14px; }
+.quick-days .chip { flex: 1; justify-content: center; min-height: 36px; padding: 0 8px; color: var(--on-surface); }
 .quick-days .chip:disabled { opacity: .38; }
 /* The quick instructions under a tidying's request. */
 .prompt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 16px 14px; }
@@ -503,7 +506,7 @@ label.row { cursor: pointer; }
 .kept-filters .chip > span { overflow: hidden; text-overflow: ellipsis; }
 .kept-filters + .field { margin-top: 14px; }
 /* Its words start where the text above does. */
-.empty .text-btn { margin-top: 4px; padding-left: 0; }
+.empty .text-btn { margin-top: 4px; padding-left: 0; white-space: normal; }
 .empty.spin { display: flex; align-items: center; gap: 6px; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;
   background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 100vmax var(--hover), var(--shadow-3); }
@@ -609,7 +612,8 @@ label.row { cursor: pointer; }
 
 /* The recap view of “已完成” (docs/ui/recap.md). */
 .recap > .seg { margin: 10px 16px 0; }
-.recap > .seg button { white-space: nowrap; }
+/* Six of them, in English, have room for less. */
+.recap > .seg button { white-space: nowrap; font-size: calc(14px * min(1, 1.1 / var(--text-scale))); }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }

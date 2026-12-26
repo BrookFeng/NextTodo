@@ -90,6 +90,9 @@ body { font: var(--text-weight) 16px/var(--leading) var(--font); -webkit-font-sm
 body { -webkit-user-select: none; user-select: none; cursor: default; }
 :is(input, textarea, [contenteditable], .md, .log-value, .dialog-detail, .error-details, .secret) { -webkit-user-select: text; user-select: text; cursor: auto; }
 button, input, textarea { font: inherit; color: inherit; }
+/* As wide as what they are in. Their own width is of the font's average character, in a Chinese font, as a phone's own may be, twice
+   as wide as in others: it would make what they are in, and the page, wider than the screen. */
+input, textarea { width: 100%; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 [data-action] { cursor: pointer; }
 .scrim, .modal-scrim, .dialog-scrim { cursor: default; }

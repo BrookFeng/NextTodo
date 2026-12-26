@@ -136,7 +136,7 @@
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
 /* An empty description: the line that starts writing one. */
 .md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--on-surface-faint); }
-.md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
+.md-edit { display: block; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
 /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor
    for that to be scrolled into sight (ui/description-box.tsx). */
 .writing > .md-edit.md-copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; }
@@ -288,16 +288,17 @@
 .late-due { margin-top: 4px; font-size: 14px; color: var(--error); }
 .late-words { margin-top: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .late-held { margin-top: 6px; }
-.late-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin: 16px 16px 0; }
-.late-days button { flex-direction: column; gap: 0; height: auto; min-height: 52px; padding: 6px 4px; border-radius: 14px; }
-.late-days small { font-size: 11px; font-weight: 400; white-space: normal; }
+/* As many side by side as their words have room for, on lines of their own where they are long. */
+.late-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 16px 0; }
+.late-days button { flex: 1 1 76px; flex-direction: column; gap: 0; height: auto; min-height: 52px; padding: 6px 4px; border-radius: 14px; text-align: center; white-space: normal; word-break: keep-all; }
+.late-days small { font-size: 11px; font-weight: 400; }
 .late-done { display: flex; width: calc(100% - 32px); height: 48px; margin: 8px 16px 0; border-radius: 24px; font-size: 15px; }
 .late-more { display: flex; margin: 4px 16px 0; }
 .late-more button { flex: 1; min-height: 44px; text-align: center; }
 .late-foot { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px; padding-left: 4px; font-size: 13px; color: var(--on-surface-variant); }
 .late-said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search { margin: 0 16px 12px; height: 40px; border-radius: 12px; background: var(--surface-container); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--on-surface-variant); }
-.search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); min-width: 0; appearance: none; }
+.search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); appearance: none; }
 .search input::-webkit-search-cancel-button { appearance: none; }
 .search-row { display: flex; align-items: center; margin-top: 12px; padding-bottom: 12px; }
 .search-row .search { flex: 1; margin-bottom: 0; }

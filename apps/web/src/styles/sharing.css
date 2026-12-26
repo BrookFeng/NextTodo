@@ -6,7 +6,7 @@
 .person + .person { margin-left: calc(var(--size) / -3); }
 .person.more { font-size: calc(var(--size) * .38); font-variant-numeric: tabular-nums; }
 .share-add { display: flex; align-items: center; gap: 8px; }
-.share-add input { flex: 1; min-width: 0; }
+.share-add input { flex: 1; }
 .share-note { margin: 0 16px 14px; font-size: 14px; line-height: 1.55; color: var(--on-surface-variant); }
 .share-people { --sep-left: 60px; }
 .share-calendar { margin-top: 14px; }

@@ -160,20 +160,22 @@ export function About() {
       {changelog && <Changelog onClose={() => setChangelog(false)} />}
       <div className="group">
         <div className="row">
-          <div className="row-inner">
+          <div className="row-inner controls">
             <span className="folder-main">
               <span>{tr("QQ 群")}</span>
               <span className="folder-sub">{tr("反馈和交流")}</span>
             </span>
-            <Tip label={tr("复制群号")}>
-              <button className="row-value copy-value" onClick={() => copy(QQ_GROUP.number, tr("群号"))}>
-                {QQ_GROUP.number}
-                <Icon of={Copy} size={16} />
-              </button>
-            </Tip>
-            <a className="text-btn" href={QQ_GROUP.url} target="_blank" rel="noreferrer">
-              {tr("加入")}
-            </a>
+            <span className="row-value">
+              <Tip label={tr("复制群号")}>
+                <button className="copy-value" onClick={() => copy(QQ_GROUP.number, tr("群号"))}>
+                  {QQ_GROUP.number}
+                  <Icon of={Copy} size={16} />
+                </button>
+              </Tip>
+              <a className="text-btn" href={QQ_GROUP.url} target="_blank" rel="noreferrer">
+                {tr("加入")}
+              </a>
+            </span>
           </div>
         </div>
         <div className="row">

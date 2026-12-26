@@ -50,7 +50,7 @@
 /* The buttons go on a line of their own where the title would have no room for a word beside them. */
 .screen.first .hero { flex-wrap: wrap; align-items: center; min-height: calc(44px * var(--text-scale)); padding: 0 8px 0 var(--start); }
 .screen.first .hero > .hero-actions { margin-left: auto; }
-.screen.first .large-title { flex: 1 1 0; min-width: min(100%, 3.1em); font-size: 28px; }
+.screen.first .large-title { --size: 28px; flex: 1 1 0; min-width: min(100%, 3.1em * var(--text-scale)); }
 /* A group right under the title, as the settings' first is. */
 .hero + .group { margin-top: 12px; }
 /* The calendar's title row (docs/ui/calendar.md): a finger turns the month by swiping. The buttons stay
@@ -58,8 +58,9 @@
 .cal-hero .cal-bar { flex: 1; min-width: 0; margin: 0; }
 @media (pointer: coarse) { .cal-hero .turn { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .text-btn.select-text { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }
-/* A long name breaks anywhere, before it would push the buttons beside it off the screen. */
-.large-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
+/* A long name breaks anywhere, before it would push the buttons beside it off the screen. Large as it is, it grows with the
+   system's text by 15% at most, which leaves the buttons their room. */
+.large-title { --size: 32px; margin: 0; font-size: calc(var(--size) * min(1, 1.15 / var(--text-scale))); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
 .subtitle { margin: 4px 16px 6px; font-size: 15px; color: var(--on-surface-variant); }
 /* How syncing through a drive goes, under the date; the padding makes it easier to tap. */
 .sync-line { display: flex; align-items: center; gap: 5px; max-width: calc(100% - 32px); margin: -6px 16px 0; padding: 6px 0; font-size: 13px; color: var(--on-surface-faint); }

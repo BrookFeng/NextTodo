@@ -33,8 +33,8 @@
 :root[data-theme="plain"] .group { margin-inline: 0; border-radius: var(--r-card); box-shadow: 0 -.5px 0 var(--outline-variant), 0 .5px 0 var(--outline-variant); }
 :root[data-theme="plain"] .group-title { margin: 26px 16px 6px; font-size: 12px; letter-spacing: .04em; }
 :root[data-theme="plain"] .group-note { margin-inline: 16px; }
-:root[data-theme="plain"] .large-title { font-size: 34px; font-weight: 800; letter-spacing: -.03em; }
-:root[data-theme="plain"] .screen.first .large-title { font-size: 30px; }
+:root[data-theme="plain"] .large-title { --size: 34px; font-weight: 800; letter-spacing: -.03em; }
+:root[data-theme="plain"] .screen.first .large-title { --size: 30px; }
 :root[data-controls="plain"] .check { width: 22px; height: 22px; border-width: 1.5px; }
 :root[data-controls="plain"] .check.ready:not(.fc) { border-color: var(--outline); }
 :root[data-controls="plain"] .rail-list .check { top: calc(50% - 11px); margin-left: 1px; }

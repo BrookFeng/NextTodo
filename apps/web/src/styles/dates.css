@@ -62,8 +62,8 @@
 .cal-bar > :first-child { flex: 1; margin: 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* As a title, below the other tabs' on a phone: at 32 “2026年12月” and the buttons beside it take two lines
    360 wide. Its buttons go together on a line below it, on the right, where they don't fit beside it, as in
-   a narrow middle column or window or with a large system font. */
-:is(.cal-hero, .head-bar) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
+   a narrow middle column or window or with a large system font; so do the recap's, under its days. */
+:is(.cal-hero, .head-bar, .recap) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
 :is(.cal-hero, .head-bar) .cal-bar > h1 { flex: 1 0 auto; font-size: 28px; font-weight: 700; line-height: 1.2; }
 .cal-hero h1 small { font-size: 14px; font-weight: 500; color: var(--on-surface-variant); }
 /* As high as the other pages' titles, under the line of where they are. */
@@ -313,7 +313,7 @@
 
 /* Hours and minutes, side by side. */
 .time-menu { min-width: 0; padding: 6px; }
-.time-input { display: block; width: 100%; min-height: 40px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 10px; background: var(--surface-container); padding: 0 8px; text-align: center; font: var(--text-weight) 16px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); outline: none; }
+.time-input { display: block; min-height: 40px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 10px; background: var(--surface-container); padding: 0 8px; text-align: center; font: var(--text-weight) 16px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); outline: none; }
 .time-input:focus { border-color: var(--primary); }
 .time-input[aria-invalid="true"] { border-color: var(--error); }
 /* Two wheels, five rows in sight (day-time.tsx's ROW high), a band across their middle: what is in it is picked;
