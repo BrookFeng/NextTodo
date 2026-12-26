@@ -151,6 +151,7 @@ async fn null_is_an_argument_left_out_unless_it_means_something() {
     t.ok(&s, "apply", json!({ "plan": plan, "dry_run": null })).await;
     let shown = t.ok(&s, "next", json!({ "folders": null, "limit": null })).await;
     assert_eq!(shown["data"]["total"], 1, "{shown}");
+    t.ok(&s, "copy", json!({ "folder": "/旅行", "task": null, "name": null })).await;
     t.ok(&s, "edit", json!({ "task": 1, "due": null, "title": null })).await;
     let task = &t.ok(&s, "show", json!({ "task": 1 })).await["data"];
     assert_eq!((&task["title"], &task["due"]), (&json!("订酒店"), &Value::Null), "{task}");

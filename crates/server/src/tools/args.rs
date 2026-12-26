@@ -428,10 +428,11 @@ pub struct TasksArgs {
     pub tasks: Vec<TaskRef>,
 }
 
-/// The tasks given in a list, or one alone.
+/// The tasks given in a list, or one alone, or none: under its other name a null comes to here (`drop_nulls`).
 fn one_or_more<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<TaskRef>, D::Error> {
     let tasks = match Value::deserialize(d)? {
         Value::Array(tasks) => tasks,
+        Value::Null => Vec::new(),
         one => vec![one],
     };
     tasks.into_iter().map(|t| serde_json::from_value(t).map_err(D::Error::custom)).collect()
