@@ -39,8 +39,8 @@ export interface DatesDraft {
   repeat: RepeatDraft;
   /** The start of the span, `days` before the due date, moving with it (docs/design/dates.md#时段). */
   from: Side & { days: number };
-  /** The due date as picking the start left it, and as it `was` before, so `long` after the start: while it stays there, the
-   * next start picked goes by how it was, not by those tried on the way. */
+  /** The due date as picking the start left it, and as it `was` before, so `long` after the start: while it stays there, not picked
+   * itself, the next start picked goes by how it was, not by those tried on the way. */
   picked: { due: DueAt; was: { due: DueAt; long: number } } | null;
   /** When it can be done from: a day, whatever becomes of the due date; `back`, picked by how long before that
    * (docs/design/dates.md#可做时间). */
@@ -104,7 +104,7 @@ function withSide(d: DatesDraft, side: DatesTab, time: string | null): DatesDraf
 /** Due at `time`, "" for none, the start of the span following as docs/design/dates.md#时段 says: a time only changed, it
  * stays; one given, it starts at the same; taken away, one on the day goes, one before loses its own. */
 export function withDue(d: DatesDraft, time: string): DatesDraft {
-  const to = withSide(d, "due", time);
+  const to = withSide({ ...d, picked: null }, "due", time);
   return d.from.on && !!time !== !!d.due.time ? withSide(to, "from", time || d.from.days > 0 ? time : null) : to;
 }
 
@@ -115,10 +115,10 @@ export const withStart = (d: DatesDraft, time: string) => withSide(d, "start", t
 const set = (d: DatesDraft, side: "due" | "start"): DatesDraft => (d[side].on ? d : side === "due" ? withDue(d, d.due.time) : withSide(d, side, d.start.time));
 
 /** Due on `date`. */
-export const dueOn = (d: DatesDraft, date: string): DatesDraft => set({ ...d, repeat: onDay(d.repeat, date) }, "due");
+export const dueOn = (d: DatesDraft, date: string): DatesDraft => set({ ...d, picked: null, repeat: onDay(d.repeat, date) }, "due");
 
 /** Due so long `after` the prerequisites are done, or by the day. */
-export const dueAfter = (d: DatesDraft, after: boolean): DatesDraft => set({ ...d, due: { ...d.due, after }, start: { ...d.start, back: !after && d.start.back } }, "due");
+export const dueAfter = (d: DatesDraft, after: boolean): DatesDraft => set({ ...d, picked: null, due: { ...d.due, after }, start: { ...d.start, back: !after && d.start.back } }, "due");
 
 /** Its span starting on `date` at `time`: not before the due any more, that moves along, the span as long as it was, or as
  * one set anew. */
