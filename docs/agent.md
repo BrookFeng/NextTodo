@@ -226,7 +226,7 @@ $ nexttodo graph 工作
 | `kind` | 其他字段 |
 |---|---|
 | `tag_created`、`tag_deleted` | `tag`：标签；设置过的（颜色、分组、标记）才算，只加在事项上的看事项 |
-| `tag_renamed` | `tag`：新名字；`was`：原来的 |
+| `tag_renamed`、`tag_merged` | `tag`：新名字，合并时是并入的标签；`was`：原来的 |
 | `filter_edited` | `filter`：[保存的筛选](ui/pages.md#筛选页面)的名称，其中的标签跟着改了 |
 | `folder_created`、`folder_sorted`、`folder_deleted` | `folder`：路径 |
 | `folder_renamed` | `folder`：原路径；`name`：新名字 |

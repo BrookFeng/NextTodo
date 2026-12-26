@@ -148,6 +148,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
                 names.undo(&e);
             }
         }
+        names.asked(&r.ops);
         // In full only for the one batch asked for; the names are stepped back over it once, below.
         let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
         let mut head = log::head(&r.effects, &mut names.clone());
@@ -156,7 +157,13 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
         let undoes = match r.ops.as_slice() {
             [Op::Undo { mutation }] => {
-                let undoes: Option<i64> = c.query_row("SELECT seq FROM mutations WHERE id = ?1", [mutation], |r| r.get(0)).optional()?;
+                let undone: Option<(i64, Option<String>)> =
+                    c.query_row("SELECT seq, ops FROM mutations WHERE id = ?1", [mutation], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+                let undoes = undone.as_ref().map(|(batch, _)| *batch);
+                // None once it is past the retention period, which the undoing is not yet.
+                if let Some(ops) = undone.and_then(|(_, ops)| ops) {
+                    names.asked(&serde_json::from_str::<Vec<Op>>(&ops)?);
+                }
                 summary = match undoes {
                     Some(batch) => tr!("撤销批次 {{batch}}：{{summary}}", batch = batch, summary = summary),
                     None => tr!("撤销：{{summary}}", summary = summary),

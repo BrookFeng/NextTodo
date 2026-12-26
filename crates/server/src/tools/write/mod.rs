@@ -174,7 +174,8 @@ fn rendered(
     if let ([Effect::Prefs(Updated { after, .. })], true) = (&effects[..], ops.iter().all(|op| matches!(op, Op::PrefsSet(_)))) {
         return Ok(report::settings(&b, batch, after));
     }
-    let names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
+    let mut names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
+    names.asked(ops);
     let kept = match ops {
         [Op::Undo { mutation }] => log::kept(&mutate::delivered(c, user, *mutation)?, &after, &names),
         _ => (Vec::new(), Vec::new()),

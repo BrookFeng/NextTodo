@@ -264,12 +264,13 @@ async fn the_history_tells_of_tags_no_task_has_and_of_the_filters_by_them() {
     let kinds: Vec<&str> = renamed["data"]["changes"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["tag_renamed", "filter_edited"]);
     assert_eq!(head().await["title"], "#报销 → #报账");
-    // Merged into another, it is gone; undone, it is there again.
+    // Merged into another, it is told as such; undone, it is there again.
     let merged = t.ok(&s, "tag", json!({ "name": "报账", "rename": "记账" })).await;
-    assert!(text(&merged).starts_with("删除标签 #报账\n修改筛选 钱\n"), "{}", text(&merged));
+    assert!(text(&merged).starts_with("合并标签 #报账 → #记账\n修改筛选 钱\n"), "{}", text(&merged));
+    assert_eq!(head().await["title"], "#报账 → #记账");
     let back = t.ok(&s, "undo", json!({ "batch": merged["data"]["batch"] })).await;
     assert!(text(&back).starts_with("新建标签 #报账\n修改筛选 钱\n"), "{}", text(&back));
-    assert_eq!(head().await["title"], "撤销：#报账");
+    assert_eq!(head().await["title"], "撤销：#报账 → #记账");
     // How one looks, a setting, is told as it is.
     assert!(text(&t.ok(&s, "tag", json!({ "name": "报账", "color": "red" })).await).starts_with("设置已修改"));
 }

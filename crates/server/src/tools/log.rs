@@ -9,6 +9,7 @@ use nexttodo_core::model::{
     Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Prefs, Show, Tag,
     Task, TaskId, Updated,
 };
+use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -30,6 +31,9 @@ pub struct Names {
     tasks: HashMap<TaskId, (i64, Option<String>)>,
     /// The start of each such task's title, as it was then.
     titles: HashMap<TaskId, String>,
+    /// The tags the batch being read was asked to rename, each to what: one gone into another is, by what it changed
+    /// alone, one deleted.
+    renaming: Vec<(Tag, Tag)>,
 }
 
 impl Names {
@@ -43,11 +47,18 @@ impl Names {
             shares: snap.shares.iter().map(|sh| (sh.folder_id, sh.owner.clone())).collect(),
             tasks: HashMap::new(),
             titles: HashMap::new(),
+            renaming: Vec::new(),
         };
         for t in &snap.tasks {
             names.seen(t);
         }
         names
+    }
+
+    /// To read what `ops` did.
+    pub fn asked(&mut self, ops: &[Op]) {
+        let renames = ops.iter().filter_map(|op| if let Op::TagRename { from, to } = op { Some((from.clone(), to.clone())) } else { None });
+        self.renaming = renames.collect();
     }
 
     fn seen(&mut self, t: &Task) {
@@ -195,10 +206,9 @@ pub fn strangers<'a>(snap: &Snapshot, effects: impl IntoIterator<Item = &'a Effe
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
-    TagCreated,
     TagRenamed,
+    TagMerged,
     TagDeleted,
-    FilterEdited,
     FolderCreated,
     FolderRenamed,
     FolderMoved,
@@ -239,6 +249,9 @@ enum Kind {
     MemberRemoved,
     MemberRole,
     PersonRenamed,
+    // After what they come with: an import's folders, a tag's renaming.
+    TagCreated,
+    FilterEdited,
 }
 
 impl Kind {
@@ -249,6 +262,7 @@ impl Kind {
         match self {
             Kind::TagCreated => tr!("新建标签", context = "log"),
             Kind::TagRenamed => tr!("标签改名", context = "log"),
+            Kind::TagMerged => tr!("合并标签", context = "log"),
             Kind::TagDeleted => tr!("删除标签", context = "log"),
             Kind::FilterEdited => tr!("修改筛选", context = "log"),
             Kind::FolderCreated => tr!("新建文件夹", context = "log"),
@@ -299,6 +313,7 @@ impl Kind {
         match self {
             Kind::TagCreated => tr!("新建 {{count}} 个标签", count = count),
             Kind::TagRenamed => tr!("改名 {{count}} 个标签", count = count),
+            Kind::TagMerged => tr!("合并 {{count}} 个标签", count = count),
             Kind::TagDeleted => tr!("删除 {{count}} 个标签", count = count),
             Kind::FilterEdited => tr!("修改 {{count}} 个筛选", count = count),
             Kind::FolderCreated => tr!("新建 {{count}} 个文件夹", count = count),
@@ -362,6 +377,7 @@ impl Kind {
             | Kind::JobDeleted
             | Kind::MemberRemoved => LogChange::Deleted,
             Kind::TagRenamed
+            | Kind::TagMerged
             | Kind::FilterEdited
             | Kind::FolderRenamed
             | Kind::FolderMoved
@@ -399,6 +415,7 @@ impl Kind {
         match self {
             Kind::TagCreated => "tag_created",
             Kind::TagRenamed => "tag_renamed",
+            Kind::TagMerged => "tag_merged",
             Kind::TagDeleted => "tag_deleted",
             Kind::FilterEdited => "filter_edited",
             Kind::FolderCreated => "folder_created",
@@ -704,7 +721,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             vec![(Kind::PersonRenamed, said.join(&tr!("，")), json!({ "user": after.username, "name": after.display_name }))]
         }
-        Effect::Prefs(Updated { before, after }) => tags_turned(before, after),
+        Effect::Prefs(Updated { before, after }) => tags_turned(before, after, n),
         // Someone met in a folder shared since: what is new is the sharing.
         // The task's change says it was done.
         Effect::Person(_)
@@ -733,7 +750,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
 
 /// The tags there are no more of those the user set up, and those there are now, one in another's place being renamed; and the
 /// filters that go by them. Of how tags look, and the other settings, nothing is told.
-fn tags_turned(before: &Prefs, after: &Prefs) -> Vec<(Kind, String, Value)> {
+fn tags_turned(before: &Prefs, after: &Prefs, n: &Names) -> Vec<(Kind, String, Value)> {
     let filters = |p: &Prefs| p.filters.as_ref().map_or(&[][..], |f| f.get()).to_vec();
     let was_by = filters(before);
     let filtered = filters(after).into_iter().filter(|f| was_by.iter().any(|b| b.name == f.name && b != f)).map(|f| {
@@ -744,12 +761,15 @@ fn tags_turned(before: &Prefs, after: &Prefs) -> Vec<(Kind, String, Value)> {
     let (was, is) = (names(before), names(after));
     let but = |list: &[Tag], others: &[Tag]| -> Vec<Tag> { list.iter().filter(|t| !others.contains(t)).cloned().collect() };
     let (gone, new) = (but(&was, &is), but(&is, &was));
+    let turned =
+        |kind: Kind, from: &Tag, to: &Tag| (kind, format!("#{} → #{}", from.as_str(), to.as_str()), json!({ "tag": to, "was": from }));
     if let ([from], [to]) = (gone.as_slice(), new.as_slice()) {
-        let renamed = (Kind::TagRenamed, format!("#{} → #{}", from.as_str(), to.as_str()), json!({ "tag": to, "was": from }));
-        return std::iter::once(renamed).chain(filtered).collect();
+        return std::iter::once(turned(Kind::TagRenamed, from, to)).chain(filtered).collect();
     }
-    let each = |kind: Kind, tags: Vec<Tag>| tags.into_iter().map(move |t| (kind, format!("#{}", t.as_str()), json!({ "tag": t })));
-    each(Kind::TagDeleted, gone).chain(each(Kind::TagCreated, new)).chain(filtered).collect()
+    let alone = |kind: Kind, t: &Tag| (kind, format!("#{}", t.as_str()), json!({ "tag": t }));
+    let into = |t: &Tag| n.renaming.iter().find(|(from, _)| from == t).map(|(_, to)| to);
+    let gone = gone.iter().map(|t| into(t).map_or_else(|| alone(Kind::TagDeleted, t), |to| turned(Kind::TagMerged, t, to)));
+    gone.chain(new.iter().map(|t| alone(Kind::TagCreated, t))).chain(filtered).collect()
 }
 
 /// The task to list a change by.

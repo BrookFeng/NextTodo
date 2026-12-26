@@ -99,7 +99,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.
 - Fixed the graph staying empty with no word of why when it is first opened with the web page offline.
-- Fixed the history and undo saying "No change" after a tag no task has is deleted or renamed.
+- Fixed the history and undo saying "No change" after a tag no task has is deleted, renamed or merged into another.
 
 #### Reminders
 
