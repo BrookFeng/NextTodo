@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { inPanel } from "../desktop";
 import { textScale } from "../text-scale";
 
@@ -41,6 +41,18 @@ export function useWide() {
 export const isWide = () => !inPanel && matchMedia(wideWindow()).matches;
 /** The desktop layout's details in a column of their own, not over the middle. */
 export const useThreeColumns = () => useMedia(across(1000));
+
+/** For a value of `d` picked in one go, typed bit by bit or turned to, that others follow: each time by `d` as before the first, `d` having
+ * changed by nothing else since. The others follow what it comes to, not what it passes on the way. */
+export function usePicks<T>(d: T, change: (f: (d: T) => T) => void): (pick: (d: T) => T) => void {
+  const last = useRef<{ was: T; now: T } | null>(null);
+  return (pick) => {
+    const was = last.current?.now === d ? last.current.was : d;
+    const now = pick(was);
+    last.current = { was, now };
+    change(() => now);
+  };
+}
 
 /** The current time, updated as each minute starts, for labels like “今天” and “3 分钟前”, and a due written
  * as 5分钟后. */

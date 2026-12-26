@@ -75,6 +75,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the keyboard coming up and going down again on tapping the text field with a menu open, such as the one for attachments.
 - Fixed the add box reading "tonight 12am" as the midnight gone by and, in Chinese, midnight tonight as noon and 6 in the evening as 6 in the morning.
 - Fixed a particle left at the start of the title when a day is written before it in Chinese.
+- Fixed the start of a span of days keeping the time the menu opened at when the due is given a time.
+- Fixed the days picked for a shift being lost when a longer cycle is typed.
 
 #### Folders and tags
 

@@ -17,7 +17,7 @@ import { Seg, Select, Stepper, Switch } from "../ui/controls";
 import { RootContext, SafeAreaContext } from "../ui/feedback";
 import { unlessTaken } from "../ui/focus";
 import { Fold } from "../ui/fold";
-import { useNow } from "../ui/hooks";
+import { useNow, usePicks } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useReveal } from "../ui/reveal";
 import { Calendar, Controls } from "./day-time";
@@ -104,6 +104,7 @@ type StartProps = RowsProps & { onStart: RowsProps["onChange"] };
 /** 自定义: the rules many have, and every so many of a unit. */
 function CustomRows({ draft: d, onChange, onStart }: StartProps) {
   const today = isoDate(useNow());
+  const pickEvery = usePicks(d, onChange);
   return (
     <>
       <Controls name={tr("常用")}>
@@ -117,7 +118,7 @@ function CustomRows({ draft: d, onChange, onStart }: StartProps) {
       <Controls name={tr("频率")}>
         <span className="controls-lead">
           {tr("每")}
-          <Stepper label={tr("频率")} min={1} value={d.every} max={d.unit === "year" ? 30 : 365} onChange={(every) => onChange((d) => byEvery(d, every, today))} />
+          <Stepper label={tr("频率")} min={1} value={d.every} max={d.unit === "year" ? 30 : 365} onChange={(every) => pickEvery((d) => byEvery(d, every, today))} />
         </span>
         <Select<RepeatDraft["unit"]> label={tr("频率的单位")} look="text" items={units(d.every)} value={d.unit} onChange={(unit) => onStart((d) => byUnit(d, unit))} />
       </Controls>

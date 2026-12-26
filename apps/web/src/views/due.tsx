@@ -39,7 +39,7 @@ import { dueDefaults, fromDefaults, startDefaults } from "../remind-settings";
 import { useView } from "../session";
 import { Seg, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
-import { useNow } from "../ui/hooks";
+import { useNow, usePicks } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { Calendar, Controls, TimeRow } from "./day-time";
 import { Reminders } from "./remind";
@@ -192,6 +192,7 @@ function DuePane({ d, t, now, reminders, change, prereqs, endedAs, onSettle }: P
   // By the day only: a repeat, and the start of a span, go by it.
   const byDay = due.on && (rule.repeat !== null || hasSpan(d));
   const settled = settledOn(d, t);
+  const pickTime = usePicks(d, change);
   // As it can be done from a time of its day, not before it.
   const earliest = start.on && (due.after ? due.days === 0 : d.repeat.date === start.date) ? start.time || undefined : undefined;
   return (
@@ -244,7 +245,7 @@ function DuePane({ d, t, now, reminders, change, prereqs, endedAs, onSettle }: P
         </>
       )}
       <div className="group settings">
-        {due.on && <TimeRow value={due.time} extra={(t.due_after ?? t.due)?.time} min={earliest} onChange={(to) => change((d) => withDue(d, to))} optional />}
+        {due.on && <TimeRow value={due.time} extra={(t.due_after ?? t.due)?.time} min={earliest} onChange={(to) => pickTime((d) => withDue(d, to))} optional />}
         {reminders}
         {due.on && !due.after && (
           <RepeatRows draft={d.repeat} rule={rule} was={t.due?.repeat} endedAs={endedAs} onChange={(f) => change((d) => ({ ...d, repeat: f(d.repeat) }))} />
@@ -257,6 +258,8 @@ function DuePane({ d, t, now, reminders, change, prereqs, endedAs, onSettle }: P
 function FromPane({ d, t, now, reminders, change, onDue }: PaneProps & { onDue(): void }) {
   const { due, from } = d;
   const date = bound(d);
+  const pickDay = usePicks(d, change);
+  const pickTime = usePicks(d, change);
   return (
     <>
       <p className="group-note">
@@ -278,10 +281,10 @@ function FromPane({ d, t, now, reminders, change, onDue }: PaneProps & { onDue()
           )}
         </div>
       ) : (
-        <Calendar value={from.on ? plus(date, -from.days) : ""} onChange={(on) => change((d) => fromOn(d, on))} />
+        <Calendar value={from.on ? plus(date, -from.days) : ""} onChange={(on) => pickDay((d) => fromOn(d, on))} />
       )}
       <div className="group settings">
-        {hasSpan(d) && due.time && <TimeRow value={from.time} extra={t.due?.from?.time} onChange={(to) => change((d) => withFrom(d, to))} />}
+        {hasSpan(d) && due.time && <TimeRow value={from.time} extra={t.due?.from?.time} onChange={(to) => pickTime((d) => withFrom(d, to))} />}
         {reminders}
       </div>
     </>
