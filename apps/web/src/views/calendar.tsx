@@ -43,7 +43,7 @@ import { opensHere, useSelection } from "./nav";
 import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
 import { PluginPanels } from "./PluginPanels";
 import { TimeGrid, choosable } from "./timegrid";
-import { HandleOverdue } from "./overdue";
+import { useWalk } from "./overdue";
 import { tr } from "../i18n";
 
 /** Day `date` moved `by` months, weeks (or `days` together) or years, as the view turns: the same day of the month, or
@@ -457,7 +457,7 @@ export function AgendaBody({ now }: { now: Date }) {
     <>
       {overdue.length > 0 && (
         <section>
-          <Overdue tasks={overdue} today={dueTasks(days.find(([date]) => date === board.now.today)?.[1] ?? [])}>
+          <Overdue tasks={overdue}>
             {overdue.map((t) => row(t, true))}
           </Overdue>
         </section>
@@ -527,9 +527,9 @@ function Year(p: {
   );
 }
 
-/** The overdue `tasks` before the rest, those due `today` among it, folded away and back as “接下来”'s groups are: in the day's list
- * and the agenda alike, as on this device. */
-function Overdue({ tasks, today, as, children }: { tasks: Task[]; today: Task[]; as?: "h3"; children: ReactNode[] }) {
+/** The overdue `tasks` before the rest, `act` at the end of their title, folded away and back as “接下来”'s groups are: in the day's
+ * list and the agenda alike, as on this device. */
+function Overdue({ tasks, act, as, children }: { tasks: Task[]; act?: ReactNode; as?: "h3"; children: ReactNode[] }) {
   const { board } = useView();
   const choice = useChoice();
   const open = !useClosedGroups(board.me).has("calendar-overdue");
@@ -539,7 +539,7 @@ function Overdue({ tasks, today, as, children }: { tasks: Task[]; today: Task[];
       {choice.on ? (
         <GroupChoice as={as} label={tr("已逾期")} className="overdue" tasks={tasks.filter((t) => board.editable(t.folder_id))} open={open} onOpen={toggle} />
       ) : (
-        <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={<HandleOverdue tasks={tasks} today={today} />} onToggle={toggle} />
+        <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={act} onToggle={toggle} />
       )}
       <Fold open={open}>
         <div className="group tasks">
@@ -590,6 +590,7 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
   const task = (t: Task) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} selected={selected === t.id} actions={actions} />;
   const row = (d: DoneOn) => (d.record ? <TimeDoneRow key={doneKey(d)} task={d.task} record={d.record} actions={actions} /> : task(d.task));
   const title = (label: string, tasks: Task[]) => (choice.on ? <GroupChoice as="h3" label={label} tasks={tasks.filter((t) => board.editable(t.folder_id))} /> : <h3 className="group-title">{label}</h3>);
+  const walk = useWalk(overdue, dueTasks(due), now);
   return (
     <section className="cal-day">
       <div className="cal-day-head">
@@ -601,7 +602,7 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
       </div>
       {!overdue.length && !due.length && !ended.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
-        <Overdue tasks={overdue} today={dueTasks(due)} as="h3">
+        <Overdue tasks={overdue} act={walk.act} as="h3">
           {overdue.map(task)}
         </Overdue>
       )}
@@ -628,6 +629,7 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
           </div>
         </>
       )}
+      {walk.dialog}
     </section>
   );
 }

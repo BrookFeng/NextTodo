@@ -1,7 +1,7 @@
 // 处理逾期: the overdue tasks one at a time, each moved to another day, done, given up or left for later, and then, should
 // the user go on, those due today (docs/ui/next.md#处理逾期).
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
@@ -25,23 +25,22 @@ const goesThrough = (board: Board, t: Task, round: Round, now: Date) =>
 /** How many it takes to go through them one at a time. */
 const SEVERAL = 2;
 
-/** 逐项处理, in the title of the group of overdue `tasks`, when there are several to go through, before those the list has due
- * `today`; not in the small windows on the desktop, which keep to their view. */
-export function HandleOverdue({ tasks, today }: { tasks: Task[]; today: Task[] }) {
+/** 逐项处理, for the title of the group of `overdue` tasks, when there are several to go through; and the dialog it opens, for
+ * outside that group, which is gone as the last of them is seen to, before going on to those the list has due `today`. Not in the small
+ * windows on the desktop, which keep to their view. */
+export function useWalk(overdue: Task[], today: Task[], now: Date): { act: ReactNode; dialog: ReactNode } {
   const { board } = useView();
-  const now = useNow();
   const [queue, setQueue] = useState<TaskId[] | null>(null);
   const through = (tasks: Task[], round: Round) => tasks.filter((t) => goesThrough(board, t, round, now)).map((t) => t.id);
-  const ids = through(tasks, "overdue");
-  if (inPanel || widgetLabel !== null || (!queue && ids.length < SEVERAL)) return null;
-  return (
-    <>
+  const ids = through(overdue, "overdue");
+  return {
+    act: !inPanel && widgetLabel === null && ids.length >= SEVERAL && (
       <button className="text-btn group-act" onClick={() => setQueue(ids)}>
         {tr("逐项处理")}
       </button>
-      {queue && <Walk overdue={queue} today={through(today, "today")} onClose={() => setQueue(null)} />}
-    </>
-  );
+    ),
+    dialog: queue && <Walk overdue={queue} today={through(today, "today")} onClose={() => setQueue(null)} />,
+  };
 }
 
 /** Through `overdue`, as it was when opened, then those due `today`, as they are when gone on to: the first not seen to, one

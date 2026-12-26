@@ -50,7 +50,7 @@ import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { useTags } from "./tags";
 import { type FolderView, deletedUrl, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
-import { HandleOverdue } from "./overdue";
+import { useWalk } from "./overdue";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
@@ -220,6 +220,8 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
       : grouping === "none"
         ? [...(listed.length > 0 ? [["all", waiting.length ? tr("可做") : "", "", listed] satisfies RowGroup] : []), ...last]
         : [...byKind(), ...last];
+  const due = (g: DueGroup) => groups.find(([key]) => key === g)?.[3] ?? [];
+  const walk = useWalk(due("overdue"), due("today"), now);
   const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
   const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "open");
@@ -322,7 +324,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
             {!label ? null : choice.on ? (
               <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => fold(g, false)} />
             ) : (
-              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && <HandleOverdue tasks={tasks} today={groups.find(([g]) => g === "today")?.[3] ?? []} />} onToggle={() => fold(g, open)} />
+              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && walk.act} onToggle={() => fold(g, open)} />
             )}
             <Fold open={open || !label}>
               {waits ? (
@@ -355,6 +357,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
           </div>
         )
       )}
+      {walk.dialog}
     </>
   );
 }
