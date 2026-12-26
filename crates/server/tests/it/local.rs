@@ -513,7 +513,7 @@ async fn a_backup_has_the_attachments_files_and_a_tar_with_anything_else_is_refu
     // A file gone that is in use stops the backup; one no longer used, cleared meanwhile, is left out.
     std::fs::remove_file(mine.join("db").join(&attachment)).unwrap();
     let e = local.backup(file.clone()).await.unwrap_err();
-    assert!(e.to_string().starts_with("无法读取附件的文件"), "{e:#}");
+    assert_eq!(e.to_string(), "以下附件或插件的文件已丢失，删除后可重试：图片 1.png（#1）");
     let detached = call(&local, "POST", "/tools/detach", &session, Some(json!({ "attachments": [id] }))).await;
     assert_eq!(detached.0, 200, "{}", detached.1);
     local.backup(file.clone()).await.unwrap();

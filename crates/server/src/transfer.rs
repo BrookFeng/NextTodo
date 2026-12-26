@@ -28,7 +28,7 @@ use uuid::Uuid;
 use crate::attachments::encode;
 use crate::auth::Auth;
 use crate::backup;
-use crate::error::{ApiError, Json};
+use crate::error::{ApiError, Json, Said};
 use crate::mutate::{self, Actor, Applied, Import, with_ids};
 use crate::{AppState, db, store};
 
@@ -444,8 +444,8 @@ fn not_ours() -> ApiError {
     ApiError::invalid(backup::not_ours(), None)
 }
 
-/// What went wrong on the server's side, told as such.
+/// What went wrong on the server's side, told as such unless there are words for the user about it.
 fn failed(e: anyhow::Error) -> ApiError {
     tracing::error!(error = %e, "transfer failed");
-    ApiError::internal()
+    e.downcast_ref::<Said>().map_or_else(ApiError::internal, |said| ApiError::conflict(said.to_string()))
 }

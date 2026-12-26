@@ -163,6 +163,26 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     let _ = std::fs::remove_file(path);
 }
 
+#[tokio::test]
+async fn an_export_says_whose_files_are_lost() {
+    use crate::plugins::{check, install, package};
+    let s = source().await;
+    let (_, checked) = check(&s.t, &s.alice, &package("1.0.0")).await;
+    assert_eq!(s.t.mutate(&s.alice, json!([install(&checked)])).await.status, StatusCode::OK);
+    // As with a snapshot restored without the files beside it (docs/deploy.md#备份和恢复).
+    for file in std::fs::read_dir(&s.t.files).unwrap() {
+        std::fs::remove_file(file.unwrap().path()).unwrap();
+    }
+    let r = s.t.call("GET", "/export", Some(&s.alice), None).await;
+    assert_eq!(
+        (r.status, r.body["message"].as_str()),
+        (StatusCode::CONFLICT, Some("以下附件或插件的文件已丢失，删除后可重试：清单.txt（#5）、番茄钟"))
+    );
+    s.t.ok(&s.alice, "detach", json!({ "attachments": [s.attachment] })).await;
+    s.t.ok(&s.alice, "uninstall", json!({ "plugin": "番茄钟" })).await;
+    export(&s.t, &s.alice).await;
+}
+
 /// Uploads a backup's files as `secret`'s, each under a new id: what `POST /import` is to be given,
 /// but for its id.
 async fn upload(t: &TestApp, secret: &str, tar: &[u8]) -> Value {

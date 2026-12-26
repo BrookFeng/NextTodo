@@ -133,6 +133,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Accounts and sync
 
 - Fixed importing a backup leaving out settings such as tag styles and saved filters; those the account hasn't set are now filled in from it.
+- Fixed exporting a backup only saying to try again when an attachment's file is lost, without saying which attachment.
 
 ## 1.5.1342 · 2026-12-25
 

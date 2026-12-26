@@ -9,15 +9,15 @@ use std::io::{ErrorKind, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::bail;
-use nexttodo_core::model::{BACKUP_FORMAT, FileId, FileSize, MAX_FILE_SIZE};
-use rusqlite::Connection;
+use nexttodo_core::model::{BACKUP_FORMAT, FileId, FileSize, Localized, MAX_FILE_SIZE};
+use nexttodo_core::{i18n, tr};
+use rusqlite::{Connection, OptionalExtension};
 use uuid::Uuid;
 
 use crate::auth::TokenKind;
 use crate::error::{Said, Say};
 use crate::files::{self, Files};
 use crate::{Clock, db, drive, local};
-use nexttodo_core::tr;
 
 /// A backup being prepared; not committed yet.
 const PART: &str = "restore.part";
@@ -94,6 +94,7 @@ pub(crate) fn packed<W: Write>(
     tar.mode(tar::HeaderMode::Deterministic);
     let manifest = serde_json::to_vec(&serde_json::json!({ "format": BACKUP_FORMAT })).expect("JSON");
     append(&mut tar, MANIFEST, &manifest)?;
+    let mut lost = Vec::new();
     for (id, size, unused) in listed {
         // Syncing through a drive, another device's may not be here yet.
         files.fetch(id, size).said(|| tr!("部分附件的文件尚未从网盘下载，请稍后重试"))?;
@@ -101,12 +102,36 @@ pub(crate) fn packed<W: Write>(
             Some(bytes) => append(&mut tar, &format!("{}/{id}", files::DIR), &bytes)?,
             // Deleted by the daily clearing since the copy was taken: no one used it then already.
             None if unused => {}
-            None => bail!(Said::new(tr!("无法读取附件的文件 {{id}}", id = id))),
+            None => lost.push(holder(c, id)?),
         }
+    }
+    if !lost.is_empty() {
+        let names = lost.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(&tr!("、"));
+        bail!(Said::new(if lost.len() > 5 {
+            tr!("以下附件或插件的文件已丢失，删除后可重试：{{names}} 等 {{count}} 个", count = lost.len(), names = names)
+        } else {
+            tr!("以下附件或插件的文件已丢失，删除后可重试：{{names}}", names = names)
+        }));
     }
     // Last, so that a backup cut short at an entry's end, which reads as a whole tar, has none.
     db(&mut tar)?;
     Ok(tar.into_inner()?)
+}
+
+/// What file `id`, in use, is of, as the user knows it: an attachment and its task, or a plugin.
+fn holder(c: &Connection, id: FileId) -> anyhow::Result<String> {
+    let attachment: Option<(String, Option<i64>)> = c
+        .query_row("SELECT a.name, t.number FROM attachments a LEFT JOIN tasks t ON t.id = a.task_id WHERE a.file_id = ?1", [id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .optional()?;
+    if let Some((name, task)) = attachment {
+        let of = task.map_or_else(|| tr!("AI 整理请求"), |number| format!("#{number}"));
+        return Ok(tr!("{{v1}}（{{v2}}）", v1 = name, v2 = of));
+    }
+    let plugin: String =
+        c.query_row("SELECT package ->> '$.manifest.name' FROM plugins WHERE instr(package, ?1) > 0", [id], |r| r.get(0))?;
+    Ok(serde_json::from_str::<Localized>(&plugin)?.of(i18n::speaking()).to_owned())
 }
 
 pub(crate) fn append<W: Write>(tar: &mut tar::Builder<W>, name: &str, bytes: &[u8]) -> std::io::Result<()> {
