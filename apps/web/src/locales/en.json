@@ -1293,6 +1293,7 @@
   "已复制“{{title}}”": "Duplicated “{{title}}”",
   "已复制{{what}}": "{{what}} copied",
   "已复制为“{{name}}”": "Copied as “{{name}}”",
+  "已复制到{{place}}，名为“{{name}}”": "Copied to {{place}} as “{{name}}”",
   "已复制邀请链接": "Invite link copied",
   "已存在手机上，稍后添加": "Kept on the phone; will be added later",
   "已安装": "Installed",

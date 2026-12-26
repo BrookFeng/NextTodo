@@ -86,7 +86,8 @@ function useCopyFolder() {
     const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "folder.update", ...k })), ...copied.ops];
     if (ops.length > MAX_OPS) return snack(tr("内容过多，一次最多复制 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", { MAX_OPS }));
     const r = await commitCopy(ops, copied.files, tr("复制文件夹"));
-    if (r) snack({ text: tr("已复制为“{{name}}”", { name }), action: tr("撤销"), onAction: () => undo(r.id) });
+    const text = place === board.parent(f.id) ? tr("已复制为“{{name}}”", { name }) : tr("已复制到{{place}}，名为“{{name}}”", { place: board.place(place), name });
+    if (r) snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 }
 

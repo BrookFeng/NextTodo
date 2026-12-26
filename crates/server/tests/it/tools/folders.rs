@@ -226,6 +226,10 @@ async fn a_folder_archived_puts_all_in_it_aside_until_it_is_taken_up_again() {
     // One of its tasks can be copied elsewhere; the folder copied, the copy is not archived, by a name of its own beside it.
     t.ok(&s, "copy", json!({ "tasks": [1], "to": "/" })).await;
     t.ok(&s, "copy", json!({ "folder": "/英语" })).await;
+    // One inside it goes out of it too.
+    let inner = t.ok(&s, "copy", json!({ "folder": "/英语/词汇" })).await;
+    assert!(text(&inner).starts_with("新建文件夹 /词汇\n"), "{}", text(&inner));
+    t.ok(&s, "undo", json!({ "batch": inner["data"]["batch"] })).await;
     let tree = t.ok(&s, "tree", json!({})).await;
     assert!(text(&tree).contains("英语 副本") && tree["data"].as_array().unwrap().iter().filter(|f| f["archived"] == true).count() == 1);
 

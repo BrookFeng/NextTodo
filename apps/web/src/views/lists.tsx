@@ -559,7 +559,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
         subs.length === 0 && (
           <p className="empty">
             <EmptyArt />
-            {board.editable(folder) && !board.archived(folder) ? tr("暂无事项。可直接添加，或让 agent 拆分计划。") : tr("暂无事项")}
+            {board.takes(folder) ? tr("暂无事项。可直接添加，或让 agent 拆分计划。") : tr("暂无事项")}
           </p>
         )
       )}
@@ -668,7 +668,7 @@ export const FolderGraph = (props: { folder: FolderId | null; across: boolean; n
 
 /** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
  * which keeps what is in it. */
-const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.editable(folder);
+const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.takes(folder);
 
 /** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {

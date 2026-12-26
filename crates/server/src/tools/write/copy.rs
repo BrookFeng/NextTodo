@@ -74,6 +74,14 @@ fn copy_tasks(w: &WriteCx, tasks: &[TaskRef], to: Option<&str>) -> Result<Write,
     add_attachment_copies(w, ops, attachments)
 }
 
+/// `f`, or the first folder around it that isn't archived, for what is added.
+fn out_of_archive(b: &Board, mut f: Option<FolderId>) -> Option<FolderId> {
+    while let Some(away) = b.archived(f) {
+        f = b.folder(away).expect("found by the board").parent_id;
+    }
+    f
+}
+
 /// Copies a folder with all in it: subfolders, tasks open again, the dependencies between them, and
 /// their attachments, whose files it copies.
 fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>) -> Result<Write, ApiError> {
@@ -84,7 +92,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
         Some(path) => open_folder(b, path)?,
         // Beside it, or, shared with the user, at their root.
         None if b.shared_with_me().iter().any(|f| f.id == from) => None,
-        None => source.parent_id,
+        None => out_of_archive(b, source.parent_id),
     };
     let name = match name {
         Some(name) => name,

@@ -359,6 +359,11 @@ export class Board {
     return !this.share(f)?.viewers.includes(this.me) && !this.viewed(f);
   }
 
+  /** Whether something more can go into folder `f`: where the user can change it, and not archived (docs/design.md#归档). */
+  takes(f: FolderId | null): boolean {
+    return this.editable(f) && this.archived(f) === undefined;
+  }
+
   /** The plugin whose view-only folder `f` is, or is in: the user can't change what is in it
    * (docs/design/plugins/folders.md). */
   viewed(f: FolderId | null): PluginId | undefined {
@@ -753,9 +758,9 @@ export class Board {
 
   /** Whether folder `f` may move into `parent`: not into itself or a folder inside it, nor into a
    * shared folder when it is one or has one inside, nor out of or into one shared with the user only to
-   * view (docs/design/sharing.md). */
+   * view (docs/design/sharing.md), nor into an archived one. */
   canMove(f: FolderId, parent: FolderId | null): boolean {
-    return !this.inSubtree(parent, f) && !(this.sharedRoot(parent) && this.sharesWithin(f)) && this.editable(f) && this.editable(parent);
+    return !this.inSubtree(parent, f) && !(this.sharedRoot(parent) && this.sharesWithin(f)) && this.editable(f) && this.takes(parent);
   }
 
   /** `/` for the root, otherwise `/工作/网站改版`; `@alice/装修/水电` in a folder Alice shares. */

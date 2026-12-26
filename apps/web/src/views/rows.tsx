@@ -801,7 +801,7 @@ export function RailList({
         if (r) snack({ text: tr("已改为自定义顺序"), action: tr("撤销"), onAction: () => undo(r.id) });
       }
     },
-    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(folder),
+    canInto: (from, folder) => folder !== tasks[from].folder_id && board.takes(folder),
     into: (from, folder) => actions.move(tasks[from], folder),
   });
   return (
