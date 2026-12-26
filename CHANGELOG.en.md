@@ -37,6 +37,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - With a fixed folder set for quick add, adding in a folder still remembers the subfolder last picked there.
 
+#### Reminders
+
+- Snooze on the reminder card remembers the length last set by hand and lists it first next time.
+
 #### Widgets and quick windows
 
 - In the computer's quick window and desktop widgets, the menus of tasks and folders list the plugins' items too, which open in the main window.

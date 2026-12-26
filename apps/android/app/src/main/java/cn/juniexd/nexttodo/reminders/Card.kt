@@ -530,21 +530,27 @@ private fun Check(ready: Boolean, done: Boolean, modifier: Modifier) {
     }
 }
 
-/** How long to put a reminder off: the usual choices, 09:00 tomorrow, or a number of minutes or hours, up to a day;
- * below the choices, past a line, `move` to tomorrow, with the day on the right, as on the desktop's card. */
+/** How long the usual choices put a reminder off, in minutes. */
+private val USUAL = listOf(15, 30, 60, 180)
+
+/** How long to put a reminder off: the usual choices, after the one last set by hand should that be another, 09:00 tomorrow,
+ * or a number of minutes or hours, up to a day; below the choices, past a line, `move` to tomorrow, with the day on the right,
+ * as on the desktop's card. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SnoozeOptions(snooze: (until: Long) -> Unit, move: (() -> Unit)?) {
+    val context = LocalContext.current
+    val last = remember { Reminders.lastSnooze(context) }
     var custom by remember { mutableStateOf(false) }
-    var hours by remember { mutableStateOf(false) }
-    var minutes by remember { mutableIntStateOf(10) }
-    var hourCount by remember { mutableIntStateOf(2) }
+    var hours by remember { mutableStateOf(last != null && last >= 60) }
+    var minutes by remember { mutableIntStateOf(last?.takeIf { it < 60 } ?: 10) }
+    var hourCount by remember { mutableIntStateOf(last?.takeIf { it >= 60 }?.div(60) ?: 2) }
     val later = { m: Int -> snooze(System.currentTimeMillis() + m * 60_000L) }
     AnimatedContent(custom, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "snooze") { c ->
         if (!c) {
             Column {
                 FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                    for (minutes in listOf(15, 30, 60, 180)) {
+                    for (minutes in listOfNotNull(last?.takeIf { it !in USUAL }) + USUAL) {
                         val label = if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes) else pluralStringResource(R.plurals.hours, minutes / 60, minutes / 60)
                         FilledTonalButton({ later(minutes) }) { Text(label) }
                     }
@@ -565,7 +571,11 @@ private fun SnoozeOptions(snooze: (until: Long) -> Unit, move: (() -> Unit)?) {
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.End) {
-                Button({ later(if (hours) hourCount * 60 else minutes) }) { Text(stringResource(R.string.ok)) }
+                Button({
+                    val m = if (hours) hourCount * 60 else minutes
+                    Reminders.keepSnooze(context, m)
+                    later(m)
+                }) { Text(stringResource(R.string.ok)) }
             }
         }
     }

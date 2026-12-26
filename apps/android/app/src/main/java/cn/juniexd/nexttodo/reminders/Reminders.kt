@@ -141,6 +141,9 @@ object Reminders {
      * put off. */
     private const val SNOOZED = "snoozed"
 
+    /** The minutes a reminder was last put off by, of those set by hand on the card. */
+    private const val LAST_SNOOZE = "last_snooze"
+
     /** Reminders handled here, by the changes telling the other devices, as `DONE` has those done: `{id, task,
      * seq}`, `seq` once sent. While a list handed over is behind one, the task's put off here stands. */
     private const val HANDLED = "handled"
@@ -658,6 +661,10 @@ object Reminders {
         withdraw(context, r.task)
         schedule(context)
     }
+
+    fun lastSnooze(context: Context): Int? = prefs(context).getInt(LAST_SNOOZE, 0).takeIf { it > 0 }
+
+    fun keepSnooze(context: Context, minutes: Int) = prefs(context).edit().putInt(LAST_SNOOZE, minutes).apply()
 
     private fun again(context: Context) = JSONObject(prefs(context).getString(AGAIN, "{}"))
 
