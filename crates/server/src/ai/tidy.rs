@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::asked;
 use super::llm::Prompt;
-use super::organize::{chat, descriptions, unwrap};
+use super::organize::{chat, descriptions, object};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{EditArgs, PlanRef};
 use crate::tools::typed::{
@@ -366,6 +366,7 @@ fn listed(days: &[u8]) -> String {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answer {
+    #[serde(default)]
     suggestions: Vec<Suggested>,
 }
 
@@ -568,7 +569,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
 
 /// The suggestions in the model's `answer`.
 fn suggested(answer: &str) -> Result<Vec<Suggested>, String> {
-    let mut v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
+    let mut v = object(answer)?;
     // An empty field is one the model has nothing for, as in organizing.
     for s in v.get_mut("suggestions").and_then(Value::as_array_mut).into_iter().flatten() {
         if let Some(fields) = s.as_object_mut() {
@@ -1094,6 +1095,12 @@ mod tests {
 
     fn tid(n: i64) -> TaskId {
         TaskId(id(n).parse().unwrap())
+    }
+
+    #[test]
+    fn null_is_nothing_to_suggest() {
+        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        assert!(parse(r#"{"suggestions": null}"#, &shown).unwrap().is_empty());
     }
 
     #[test]

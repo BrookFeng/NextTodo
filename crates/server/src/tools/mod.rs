@@ -114,9 +114,11 @@ macro_rules! tools {
             vec![$(Tool { name: $name, description: $desc, kind: tools!(@kind $kind), input_schema: with_common(schema_for_type::<$args>(), tools!(@retried $kind)) }),*]
         }
 
-        fn parse_call(name: &str, args: Value) -> Result<Call, ApiError> {
+        fn parse_call(name: &str, mut args: Value) -> Result<Call, ApiError> {
             match name {
                 $($name => {
+                    let schema = schema_for_type::<$args>();
+                    drop_nulls(&mut args, &schema, &schema);
                     let args: $args = from_value(args)?;
                     Ok(tools!(@call $kind, $run, args))
                 })*
@@ -197,6 +199,41 @@ tools! {
     Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Run "plugin_run"(RunArgs) => run_action, "运行插件给 agent 的动作（见 plugins），同用户在插件的界面里操作：在用户开着 NextTodo、启用着这个插件的一台设备上运行，最多等 30 秒，返回插件给的结果；没有这样的设备时，可排队的动作排队（看不到结果），其余的报错，请用户打开 NextTodo 后再试。插件的数据和它 hidden 的文件夹只经动作读写。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。之后又改过的地方保留现在的，结果中列出。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
+}
+
+/// Takes the nulls that mean nothing to a tool out of `args`, as if not given: agents write one for what they leave out. `schema`
+/// says which mean something; it is a part of `whole`.
+fn drop_nulls(args: &mut Value, schema: &JsonObject, whole: &JsonObject) {
+    let schema = named(schema, whole);
+    match args {
+        Value::Object(fields) => {
+            let Some(known) = schema.get("properties").and_then(Value::as_object) else { return };
+            fields.retain(|name, v| !v.is_null() || known.get(name).is_none_or(|f| takes_null(f, whole)));
+            for (name, v) in fields {
+                if let Some(schema) = known.get(name).and_then(Value::as_object) {
+                    drop_nulls(v, schema, whole);
+                }
+            }
+        }
+        Value::Array(items) => {
+            let Some(schema) = schema.get("items").and_then(Value::as_object) else { return };
+            items.iter_mut().for_each(|v| drop_nulls(v, schema, whole));
+        }
+        _ => {}
+    }
+}
+
+/// `schema`, or the one of `whole` it goes by the name of.
+fn named<'a>(schema: &'a JsonObject, whole: &'a JsonObject) -> &'a JsonObject {
+    let name = schema.get("$ref").and_then(|r| r.as_str()?.strip_prefix("#/$defs/"));
+    name.and_then(|name| whole.get("$defs")?.get(name)?.as_object()).unwrap_or(schema)
+}
+
+fn takes_null(schema: &Value, whole: &JsonObject) -> bool {
+    let Some(schema) = schema.as_object().map(|s| named(s, whole)) else { return true };
+    let null = |t: &Value| t == "null";
+    schema.get("type").is_some_and(|t| null(t) || t.as_array().is_some_and(|all| all.iter().any(null)))
+        || schema.get("anyOf").and_then(Value::as_array).is_some_and(|all| all.iter().any(|s| takes_null(s, whole)))
 }
 
 /// A tool's arguments and `today` and `time`, which every tool takes (docs/agent.md#引用); a write's

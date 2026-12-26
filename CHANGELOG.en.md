@@ -41,6 +41,11 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed pages with a search box, and dialogs such as the new folder one, reaching past the right edge of the screen and scrolling sideways on phones with another font.
 - Fixed titles such as Next, and choices in the filter, breaking over two lines, and the recap scrolling sideways, with larger system text on phones.
 - Fixed the date dialog scrolling sideways in English on narrow phones.
+
+#### AI and agents
+
+- Fixed AI add failing, and failing again on retry, when the model wrote null for a part it had nothing for.
+- Fixed tools turning down agents that write null for arguments they leave out.
 ## 1.5.1342 · 2026-12-25
 
 ### New features

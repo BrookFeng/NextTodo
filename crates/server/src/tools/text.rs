@@ -808,7 +808,7 @@ pub fn item(b: &Board, t: &Task) -> String {
 
 /// An AI job by the start of its text.
 pub fn job_item(j: &AiJob) -> String {
-    format!("“{}”", excerpt(j.text.as_str(), 20))
+    if j.text.as_str().trim().is_empty() { tr!("仅有附件") } else { format!("“{}”", excerpt(j.text.as_str(), 20)) }
 }
 
 #[cfg(test)]

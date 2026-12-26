@@ -141,6 +141,23 @@ async fn schemas_take_null_where_their_words_say_what_it_does_and_no_more_than_t
     assert_eq!(prefs["input_schema"]["properties"]["keep_done"]["maximum"], 20);
 }
 
+/// Models write null for an argument they leave out; where it means something, it does that.
+#[tokio::test]
+async fn null_is_an_argument_left_out_unless_it_means_something() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "订酒店", "due": "2026-11-20", "tags": null, "after": null, "starred": null, "folder": null })).await;
+    let plan = json!({ "folder": "/旅行", "tasks": [{ "title": "订机票", "due": null, "tags": null, "before": [1], "after": null }] });
+    t.ok(&s, "apply", json!({ "plan": plan, "dry_run": null })).await;
+    let shown = t.ok(&s, "next", json!({ "folders": null, "limit": null })).await;
+    assert_eq!(shown["data"]["total"], 1, "{shown}");
+    t.ok(&s, "edit", json!({ "task": 1, "due": null, "title": null })).await;
+    let task = &t.ok(&s, "show", json!({ "task": 1 })).await["data"];
+    assert_eq!((&task["title"], &task["due"]), (&json!("订酒店"), &Value::Null), "{task}");
+    let r = t.tool(&s, "add", json!({ "title": null })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("missing field `title`")));
+}
+
 #[tokio::test]
 async fn mcp_serves_the_same_tools() {
     let t = TestApp::new();

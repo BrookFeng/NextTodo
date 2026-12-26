@@ -384,6 +384,7 @@ pub fn sees_red(answer: &str) -> bool {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answer {
+    #[serde(default)]
     tasks: Vec<Value>,
     #[serde(default)]
     edits: Vec<String>,
@@ -519,12 +520,23 @@ pub fn unwrap(answer: &str) -> &str {
     s
 }
 
+/// The object a model answered, without the fields it wrote as null, as models do for what they have nothing of.
+pub fn object(answer: &str) -> Result<Value, String> {
+    match serde_json::from_str(unwrap(answer)) {
+        Ok(Value::Object(mut fields)) => {
+            fields.retain(|_, f| !f.is_null());
+            Ok(Value::Object(fields))
+        }
+        Ok(_) => Err(tr!("模型返回的结果不符合格式：不是一个对象")),
+        Err(_) => Err(tr!("模型返回的不是合法的 JSON")),
+    }
+}
+
 /// The tasks in the model's answer, linked only to each other and to tasks in `shown`; with the refs of
 /// the attachments each lists. And what it left for tidying.
 pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
-    let v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
     let invalid = |e: ApiError| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe());
-    let Answer { tasks, edits } = from_value(v).map_err(invalid)?;
+    let Answer { tasks, edits } = from_value(object(answer)?).map_err(invalid)?;
     let edits: Vec<String> = edits.iter().map(|e| e.trim()).filter(|e| !e.is_empty()).map(str::to_owned).collect();
     if tasks.is_empty() && edits.is_empty() {
         return Err(tr!("模型未整理出事项"));
@@ -638,8 +650,11 @@ mod tests {
         assert_eq!(parse("好的", &shown).err().unwrap(), "模型返回的不是合法的 JSON");
         assert_eq!(parse(r#"{"tasks": []}"#, &shown).err().unwrap(), "模型未整理出事项");
         assert_eq!(parse(r#"{"tasks": [], "edits": [" "]}"#, &shown).err().unwrap(), "模型未整理出事项");
-        let left = parse(r#"{"tasks": [], "edits": [" 把买牛奶删掉 ", ""]}"#, &shown).unwrap();
-        assert!(left.tasks.is_empty() && left.edits == ["把买牛奶删掉"]);
+        for answer in [r#"{"tasks": [], "edits": [" 把买牛奶删掉 ", ""]}"#, r#"{"tasks": null, "edits": ["把买牛奶删掉"]}"#] {
+            let left = parse(answer, &shown).unwrap();
+            assert!(left.tasks.is_empty() && left.edits == ["把买牛奶删掉"]);
+        }
+        assert_eq!(parse(r#"{"tasks": [{"title": "交初稿"}], "edits": null}"#, &shown).unwrap().tasks.len(), 1);
         assert!(parse(r#"{"tasks": [{"title": " "}]}"#, &shown).err().unwrap().starts_with("模型返回的结果不符合格式：标题不能为空"));
         let empty = parse(r#"{"tasks": [{"title": "交初稿", "due": "", "description": null, "ref": " "}]}"#, &shown).unwrap();
         let empty = &empty.tasks[0].fields;
