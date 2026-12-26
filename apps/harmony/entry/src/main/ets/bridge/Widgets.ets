@@ -1,3 +1,7 @@
+import { window } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { formInfo, formProvider } from '@kit.FormKit';
+import { Shell } from '../shell/Shell';
 import { clock } from '../widgets/Clock';
 import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
@@ -47,16 +51,22 @@ interface Size {
 
 class PlacedWidgets {
   widgets: PlacedWidget[];
+  /** Whether the system has a page to add cards from (`addWidget`): from HarmonyOS 5.1 (API 18) on. */
+  adds: boolean = deviceInfo.sdkApiVersion >= 18;
 
   constructor(widgets: PlacedWidget[]) {
     this.widgets = widgets;
   }
 }
 
+class Answered {
+  answered: boolean = true;
+}
+
 /** The cards on the home screen, in the order they were put there, each with what it lists. */
 export async function widgets(): Promise<PlacedWidgets> {
   const kept = app();
-  const placed = cards().map((id) => {
+  const placed = cards().filter((id) => !card(id)?.offered).map((id) => {
     const c = card(id);
     const kind = c?.kind ?? '';
     return new PlacedWidget(id, kind, kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id], kind === 'month' ? kept.titled?.[id] ?? true : undefined,
@@ -64,6 +74,31 @@ export async function widgets(): Promise<PlacedWidgets> {
   }).filter((w) => w.kind !== '');
   placed.sort((a, b) => (card(a.id)?.placed ?? 0) - (card(b.id)?.placed ?? 0));
   return new PlacedWidgets(placed);
+}
+
+/** Opens the system's page of the app's cards at `kind`'s, in the size it is put up in (`form_config.json`), over the app; until
+ * it is closed again, a card put up or not. */
+export async function addWidget(args: Args): Promise<Answered> {
+  const kind = args['kind'] as string;
+  const dimension = kind === 'card' ? formInfo.FormDimension.Dimension_2_2
+    : kind === 'next' || kind === 'agenda' ? formInfo.FormDimension.Dimension_2_4 : formInfo.FormDimension.Dimension_4_4;
+  const parameters: Record<string, Object> = {
+    'ohos.extra.param.key.form_dimension': dimension,
+    'ohos.extra.param.key.form_name': kind,
+    'ohos.extra.param.key.module_name': 'entry',
+  };
+  formProvider.openFormManager({ bundleName: Shell.context.abilityInfo.bundleName, abilityName: 'Widgets', parameters: parameters });
+  await new Promise<void>((resolve) => {
+    // It takes the focus from the window, which has it again then.
+    const heard = (event: window.WindowEventType): void => {
+      if (event === window.WindowEventType.WINDOW_ACTIVE) {
+        Shell.window.off('windowEvent', heard);
+        resolve();
+      }
+    };
+    Shell.window.on('windowEvent', heard);
+  });
+  return new Answered();
 }
 
 /** Has the cards `ids` list all they do again, whatever folder each was switched to. */

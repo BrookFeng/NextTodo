@@ -2,6 +2,7 @@ package cn.juniexd.nexttodo
 
 import android.Manifest
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
@@ -19,6 +20,8 @@ import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -58,13 +61,17 @@ import java.security.cert.CertificateException
 import java.time.LocalDate
 import java.util.UUID
 import javax.net.ssl.SSLPeerUnverifiedException
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -86,6 +93,19 @@ private val movesLock = Any()
 
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
+
+/** The kinds of widgets, as the page names them. */
+private val WIDGETS = mapOf(
+    "next" to NextWidgetReceiver::class.java,
+    "agenda" to AgendaWidgetReceiver::class.java,
+    "week" to WeekWidgetReceiver::class.java,
+    "timeline" to TimelineWidgetReceiver::class.java,
+    "month" to MonthWidgetReceiver::class.java,
+    "card" to CardWidgetReceiver::class.java,
+)
+
+/** How long the home screen has to answer as asked for a widget (`addWidget`). */
+private const val ANSWER_MS = 2000L
 
 /** What the web app asks of Android beyond the stock plugins: see `apps/web/src/mobile.ts`. Its
  * permission `calendar` is checked and asked for with the plugin's own `checkPermissions` and
@@ -361,22 +381,14 @@ open class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
-     * inherits?, card?, titled?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
+     * inherits?, card?, titled?}], adds}`, `kind` one of `WIDGETS`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
      * them was left, to list what “接下来” did, `card` the one a card widget shows, `{plugin, name}`, once picked, and
-     * `titled` whether a month writes titles
+     * `titled` whether a month writes titles; `adds`, whether the home screen takes widgets from the app (`addWidget`)
      * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
-        val kinds = listOf(
-            "next" to NextWidgetReceiver::class.java,
-            "agenda" to AgendaWidgetReceiver::class.java,
-            "week" to WeekWidgetReceiver::class.java,
-            "timeline" to TimelineWidgetReceiver::class.java,
-            "month" to MonthWidgetReceiver::class.java,
-            "card" to CardWidgetReceiver::class.java,
-        )
-        val placed = kinds.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
+        val placed = WIDGETS.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
         val widgets = JSONArray(
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
@@ -385,7 +397,36 @@ open class NextTodoPlugin : Plugin() {
                     .putOpt("titled", Widget.titled(prefs).takeIf { kind == "month" })
             },
         )
-        call.resolve(JSObject().put("widgets", widgets))
+        call.resolve(JSObject().put("widgets", widgets).put("adds", AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported))
+    }
+
+    /** Has the home screen put up a widget of `kind`: whether it `answered`, once the user has, should it ask them over the app,
+     * or it has put one up. Some phones' do neither, though they say they will, unless their settings let the app
+     * (docs/android/widgets.md#从-app-里添加). */
+    @PluginMethod
+    fun addWidget(call: PluginCall) {
+        val receiver = WIDGETS.getValue(call.getString("kind")!!)
+        work(call, R.string.adding_widget) {
+            val had = Widget.ids(context, receiver)
+            val added = { Widget.ids(context, receiver) != had }
+            AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, receiver), null, null)
+            withTimeoutOrNull(ANSWER_MS) { while (activity.hasWindowFocus() && !added()) delay(100) }
+            val asked = bridge.webView.refocused()
+            JSObject().put("answered", asked || added())
+        }
+    }
+
+    /** Waits for the window this is in to have the focus, which something over it, or another app, has taken; whether it had. */
+    private suspend fun View.refocused(): Boolean = withContext(Dispatchers.Main) {
+        if (hasWindowFocus()) return@withContext false
+        suspendCoroutine { going ->
+            viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
+                override fun onWindowFocusChanged(focused: Boolean) {
+                    viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    going.resume(true)
+                }
+            })
+        }
     }
 
     /** Has the widget `id` list what `filter`, the app's JSON of it, lets through, its fetches asking for

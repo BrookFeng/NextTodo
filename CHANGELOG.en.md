@@ -11,6 +11,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Folders can be archived: they go under "Archived", their tasks no longer reminding you nor showing in Next and the calendar, with everything kept and restored at any time.
 - Chains of 4 or more tasks in a folder can be folded up to the ones whose turn it is.
 
+#### Widgets and quick windows
+
+- Add a widget to the phone's home screen from the app's "Settings → Widgets".
+
 #### Plugins
 
 - Plugins can ask to record with the microphone; a banner says which plugin is recording and can stop it any time.

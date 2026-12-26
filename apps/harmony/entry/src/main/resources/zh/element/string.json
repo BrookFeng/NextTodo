@@ -313,6 +313,10 @@
       "value": "读取小组件"
     },
     {
+      "name": "adding_widget",
+      "value": "添加小组件"
+    },
+    {
       "name": "setting_widget_filter",
       "value": "设置小组件的筛选"
     },

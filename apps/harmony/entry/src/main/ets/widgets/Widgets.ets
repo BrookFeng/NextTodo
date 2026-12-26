@@ -23,6 +23,13 @@ interface Size {
   height: number;
 }
 
+/** Where a card is, a `formInfo.FormLocation`, as HarmonyOS 6 (API 20) and later say: `FormParam.FORM_LOCATION_KEY`, which is
+ * missing as the app runs. */
+const LOCATION = 'ohos.extra.param.key.form_location';
+
+/** Whether `location` is a page to add cards from, `FORM_CENTER` or `FORM_MANAGER`. */
+const offers = (location: number | undefined): boolean => location === 1 || location === 2;
+
 /** The cards' extension, in a process of its own (docs/harmonyos.md#实现): it keeps which cards are on the
  * home screen, and fetches their lists itself as the system wakes it, the app's process not running. */
 export default class Widgets extends FormExtensionAbility {
@@ -45,10 +52,21 @@ export default class Widgets extends FormExtensionAbility {
       width: (params[formInfo.FormParam.WIDTH_KEY] as number) / density,
       height: (params[formInfo.FormParam.HEIGHT_KEY] as number) / density,
       turned: card(id)?.turned,
+      offered: offers(params[LOCATION] as number | undefined),
     };
     write(`card-${id}`, c);
     this.refresh([id], false);
     return shown(id, c);
+  }
+
+  /** Picked from the page it was offered in, it is put up. */
+  onFormLocationChanged(id: string, location: formInfo.FormLocation): void {
+    this.here();
+    const c = card(id);
+    if (c !== undefined) {
+      c.offered = offers(location);
+      write(`card-${id}`, c);
+    }
   }
 
   /** As the system has it: every half hour, and at the time `draw` set. */
@@ -66,11 +84,8 @@ export default class Widgets extends FormExtensionAbility {
       this.refresh(undefined, true);
       return;
     }
-    const turned: Card = {
-      kind: c.kind, dimension: c.dimension, placed: c.placed, width: c.width, height: c.height,
-      turned: { to: to === '' ? undefined : to, at: Date.now() },
-    };
-    write(`card-${id}`, turned);
+    c.turned = { to: to === '' ? undefined : to, at: Date.now() };
+    write(`card-${id}`, c);
     this.drawn(draw([id]));
     if (c.kind === 'next' && to !== '') {
       // Only the first were fetched, of any folder: the rest of this one's.
@@ -82,8 +97,10 @@ export default class Widgets extends FormExtensionAbility {
     this.here();
     const c = card(id);
     if (c !== undefined) {
-      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, width: rect.width, height: rect.height, turned: c.turned };
-      write(`card-${id}`, resized);
+      c.dimension = dimension;
+      c.width = rect.width;
+      c.height = rect.height;
+      write(`card-${id}`, c);
       this.drawn(draw([id]));
     }
   }

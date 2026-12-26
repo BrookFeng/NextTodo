@@ -147,8 +147,11 @@ export interface NextTodoPlugin {
   /** Deletes those changes: signed out. */
   forgetChanges(): Promise<void>;
   /** The widgets on the home screen, in the order they were put there, each with what it lists as
-   * `chosenFilter` gave it (docs/android/widgets.md#小组件的设置). */
-  widgets(): Promise<{ widgets: PlacedWidget[] }>;
+   * `chosenFilter` gave it (docs/android/widgets.md#小组件的设置); and whether the app can have it put up more, `adds`. */
+  widgets(): Promise<{ widgets: PlacedWidget[]; adds?: boolean }>;
+  /** Has the home screen put up a widget of `kind`, and waits for the user should it ask them first; whether it `answered`:
+   * some phones' do nothing, without a word, unless the system's settings let the app. */
+  addWidget(o: { kind: WidgetKind }): Promise<{ answered: boolean }>;
   /** Has the widget `id` list what `filter` lets through, as `chosenFilter` or `showingPage` gives it, its own fetches
    * asking for it as `widgetAsks` does. */
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof widgetAsks>): Promise<void>;

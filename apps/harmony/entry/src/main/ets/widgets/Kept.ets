@@ -317,7 +317,8 @@ export function updateApp(change: (kept: AppKept) => void): void {
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
  * it was put there; how wide and high, in vp, as the system said then or as it was last resized, which its lines and a
- * plugin's picture go by, no width where 1.2 put it there; and what it was switched to. */
+ * plugin's picture go by, no width where 1.2 put it there; what it was switched to; and whether it is `offered` alone,
+ * shown in a page of the system's to add cards from. */
 export interface Card {
   kind: string;
   dimension: number;
@@ -325,6 +326,7 @@ export interface Card {
   width?: number;
   height: number;
   turned?: Turned;
+  offered?: boolean;
 }
 
 export const card = (id: string): Card | undefined => read<Card>(`card-${id}`);
