@@ -242,9 +242,19 @@ async fn a_folder_archived_puts_all_in_it_aside_until_it_is_taken_up_again() {
     let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
     assert_eq!((shown["data"]["status"].as_str(), shown["data"]["due"]["date"].as_str()), (Some("archived"), Some("2026-11-16")));
 
-    // One inside it archived itself is taken up with it, whichever is named first; alone, it stays put aside.
+    // Moved out and back in, and archived at once as the task is paused, what waits for that is told too.
+    let out = t.ok(&s, "move", json!({ "folders": ["/英语/词汇"], "to": "/" })).await;
+    assert!(text(&out).contains("\n1 项重新等待前置：#3 阅读\n"), "{}", text(&out));
+    let undone = t.ok(&s, "undo", json!({ "batch": out["data"]["batch"] })).await;
+    assert!(text(&undone).contains("\n解锁 #3 阅读\n"), "{}", text(&undone));
     let alone = t.ok(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await;
-    t.ok(&s, "undo", json!({ "batch": alone["data"]["batch"] })).await;
+    let both = t.ok(&s, "pause", json!({ "tasks": [1], "folders": ["/英语"] })).await;
+    assert!(text(&both).contains("\n解锁 #3 阅读\n"), "{}", text(&both));
+    for back in [both, alone] {
+        t.ok(&s, "undo", json!({ "batch": back["data"]["batch"] })).await;
+    }
+
+    // One inside it archived itself is taken up with it, whichever is named first.
     let folders = t.snapshot(&s).await["folders"].clone();
     let inner = folders.as_array().unwrap().iter().find(|f| f["name"] == "词汇").unwrap()["id"].clone();
     assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": inner, "archived": true }])).await.status, StatusCode::OK);

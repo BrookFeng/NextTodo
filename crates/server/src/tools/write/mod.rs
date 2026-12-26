@@ -38,7 +38,7 @@ use crate::error::ApiError;
 use crate::files::Files;
 use crate::mutate::{self, Actor};
 use crate::store;
-use report::report;
+use report::{before, report};
 
 /// What write tools build from.
 pub struct WriteCx<'a> {
@@ -176,7 +176,9 @@ fn rendered(
         [Op::Undo { mutation }] => log::kept(&mutate::delivered(c, user, *mutation)?, &after, &names),
         _ => (Vec::new(), Vec::new()),
     };
-    Ok(report(&b, names, &after.devices, now, batch, &effects, kept))
+    let was = before(&after, &effects);
+    let was = Board::new(&was, b.now().clone(), user);
+    Ok(report((&was, &b), names, &after.devices, now, batch, &effects, kept))
 }
 
 /// The user ids of people in shared folders given by username.
