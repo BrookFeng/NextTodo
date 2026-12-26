@@ -295,7 +295,7 @@ Things that take up a stretch of time, like meetings, trips and classes, can hav
 - The details and lists write it as "Dec 21 14:00–15:00"; before the start it says "starts in 3 days", after it "Under way · 40 min left".
 - The calendar draws spans: a block from start to end in the timeline, and a bar across the days in the month view; what goes into the system calendar and calendar subscriptions is the span too.
 - Before the start it's still in Next as usual, grouped by its due date, so next Monday's meeting shows a week ahead. To keep it out of sight until nearer the time, set [Available from](#available) as well.
-- Moving the due day moves the start with it, keeping the length; each time a repeating task moves on, the start moves on too.
+- Moving the due day moves the start with it, keeping the length; picking a start after the due moves the due along too. Each time a repeating task moves on, the start moves on too.
 - Reminders can be "At start", "15 min before start" and so on, counted from the start; see [Due dates and reminders](#due-dates-and-reminders).
 
 ## Available from {#available}

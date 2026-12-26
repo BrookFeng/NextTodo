@@ -33,9 +33,28 @@ test("the start of the span moves with the due date, and follows its time", () =
   expect(saved(without(open(t), "from"))).toEqual({ date: "2026-12-28", time: "15:00" });
 });
 
+// docs/ui/dialogs.md
+test("a start at the due or after it takes the due along, the span as long as it was", () => {
+  const span = (d: ReturnType<typeof open>, t: Partial<Dated>) => {
+    const { due } = { ...t, ...fieldsOf(d, null, { ...none, ...t }, false) };
+    return due && [due.from?.date, due.from?.time, due.date, due.time];
+  };
+  const timed: Partial<Dated> = { due: { date: "2026-12-28", time: "15:00", from: { date: "2026-12-28", time: "14:00" } } };
+  expect(span(fromOn(open(timed), "2026-12-30"), timed)).toEqual(["2026-12-30", "14:00", "2026-12-30", "15:00"]);
+  expect(span(withFrom(open(timed), "14:30"), timed)).toEqual(["2026-12-28", "14:30", "2026-12-28", "15:00"]);
+  expect(span(withFrom(open(timed), "15:00"), timed)).toEqual(["2026-12-28", "15:00", "2026-12-28", "16:00"]);
+  expect(span(withFrom(open(timed), "23:30"), timed)).toEqual(["2026-12-28", "23:30", "2026-12-29", "00:30"]);
+  const days: Partial<Dated> = { due: { date: "2026-12-28", from: { date: "2026-12-26" } } };
+  expect(span(fromOn(open(days), "2026-12-28"), days)).toEqual(["2026-12-28", undefined, "2026-12-30", undefined]);
+  // Not set before, as long as one set anew: an hour, or a day.
+  const [at, on]: Partial<Dated>[] = [{ due: { date: TODAY, time: "18:00" } }, { due: { date: TODAY } }];
+  expect(span(fromOn(open(at), "2026-12-26"), at)).toEqual(["2026-12-26", "17:00", "2026-12-26", "18:00"]);
+  expect(span(fromOn(open(on), TODAY), on)).toEqual([TODAY, undefined, "2026-12-26", undefined]);
+});
+
 test("what can't be saved is said on the side that is open", () => {
   const t: Dated = { due: { date: "2026-12-28", time: "15:00" }, start: null };
-  const from = withFrom(fromOn(open(t, "due"), "2026-12-28"), "15:00");
+  const from = withDue(fromOn(open(t, "due"), "2026-12-28"), "14:00");
   expect(problemOf(from, null, "due")?.[0]).toBe("due");
   expect(problemOf(from, null, "start")?.[0]).toBe("from");
   const late = withStart(startOn(open(t), "2026-12-28"), "16:00");

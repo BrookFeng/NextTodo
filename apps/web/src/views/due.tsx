@@ -254,12 +254,16 @@ function DuePane({ d, t, now, reminders, change, prereqs, endedAs, onSettle }: P
   );
 }
 
-function FromPane({ d, t, reminders, change, onDue }: PaneProps & { onDue(): void }) {
+function FromPane({ d, t, now, reminders, change, onDue }: PaneProps & { onDue(): void }) {
   const { due, from } = d;
   const date = bound(d);
   return (
     <>
-      <p className="group-note">{tr("从开始到截止是它的时段，日历照这段画")}</p>
+      <p className="group-note">
+        {date === null
+          ? tr("从开始到截止是它的时段，日历照这段画")
+          : tr("从开始到截止（{{due}}）是它的时段，日历照这段画", { due: formatDue({ date, ...(due.time && { time: due.time }) }, now) })}
+      </p>
       {date === null ? (
         <div className="cal-off">
           <div inert>
@@ -274,11 +278,10 @@ function FromPane({ d, t, reminders, change, onDue }: PaneProps & { onDue(): voi
           )}
         </div>
       ) : (
-        // Before the due date, on its day only at a time before it.
-        <Calendar value={from.on ? plus(date, -from.days) : ""} max={due.time ? date : plus(date, -1)} onChange={(on) => change((d) => fromOn(d, on))} />
+        <Calendar value={from.on ? plus(date, -from.days) : ""} onChange={(on) => change((d) => fromOn(d, on))} />
       )}
       <div className="group settings">
-        {hasSpan(d) && due.time && <TimeRow value={from.time} extra={t.due?.from?.time} max={from.days === 0 ? due.time : undefined} onChange={(to) => change((d) => withFrom(d, to))} />}
+        {hasSpan(d) && due.time && <TimeRow value={from.time} extra={t.due?.from?.time} onChange={(to) => change((d) => withFrom(d, to))} />}
         {reminders}
       </div>
     </>

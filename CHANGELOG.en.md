@@ -21,6 +21,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - "Reschedule" becomes "Later": moving a task to another day, skipping this time, hiding it until a day, having it wait for another task, pausing, snoozing and dropping it are all on that page, in the task menu, the details, swipes and batch actions alike.
 - The add box reads more of the ways a time is written in Chinese, and takes a number that can't be a date, such as 9.45, for a time.
+- In the date dialog, a start can be picked after the due, which moves along, the span keeping its length.
 
 #### Folders and tags
 
