@@ -435,7 +435,8 @@ function useHeld() {
     const away = new Set<TaskId>();
     for (const { chain, next, rest } of foldable(board, open, foldedUp)) {
       const up = foldedUp.has(chain);
-      const toggle = () => (marking.folded(rest.map((t) => t.id), !up), turn(chain));
+      // By the last of it, which is there the longest.
+      const toggle = () => (marking.folded(rest.map((t) => t.id), !up), turn(rest.at(-1)!));
       next.forEach((t, i) => chains.set(t.id, { open: !up, toggle: i === 0 ? toggle : undefined }));
       if (up) for (const t of rest) away.add(t.id);
     }
@@ -488,11 +489,11 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   if (showing && !doneOpen && done.some((t) => t.id === showing.id)) setDoneOpen(true);
   const show = showing?.id;
   // Or out of its chain folded up.
-  const inside = showing && open.some((t) => t.id === show) && !shown.some((t) => t.id === show) ? board.chainOf(showing) : undefined;
+  const inside = open.some((t) => t.id === show) && !shown.some((t) => t.id === show);
   const [, turn] = useFoldedChains(board);
-  const unfold = useEffectEvent(turn);
+  const unfold = useEffectEvent(() => turn(showing!));
   useEffect(() => {
-    if (inside) return unfold(inside);
+    if (inside) return unfold();
     if (!show) return;
     document.querySelector(`[data-task="${show}"]`)?.scrollIntoView({ block: "center" });
     marking.flash([show]);

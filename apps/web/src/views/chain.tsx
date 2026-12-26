@@ -47,8 +47,17 @@ function useKeptTasks(prefix: string, board: Board): [Set<TaskId>, (id: TaskId) 
 /** Which tasks have what follows them unfolded in “接下来”. */
 export const useChains = (board: Board) => useKeptTasks("nexttodo.openChains", board);
 
-/** Which chains, as `Board.chainOf` names them, are folded up in folders' lists. */
-export const useFoldedChains = (board: Board) => useKeptTasks("nexttodo.foldedChains", board);
+/** Which chains are folded up in folders' lists, as `Board.chainOf` names them now, and turning the one of a task. Each is kept by
+ * the task it was folded up by: the one it is named by may be deleted, or come to follow an earlier one. */
+export function useFoldedChains(board: Board): [ReadonlySet<TaskId>, (t: Task) => void] {
+  const [kept, toggle] = useKeptTasks("nexttodo.foldedChains", board);
+  const there = [...kept].map((id) => board.task(id)).filter((t) => t !== undefined);
+  const turn = (t: Task) => {
+    const by = there.filter((k) => board.chainOf(k) === board.chainOf(t));
+    for (const k of by.length ? by : [t]) toggle(k.id);
+  };
+  return [new Set(there.map((t) => board.chainOf(t))), turn];
+}
 
 type Countdown = ReturnType<typeof useCountdown>;
 
