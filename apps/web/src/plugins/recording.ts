@@ -6,6 +6,7 @@ import type { PluginId } from "../api/types/PluginId";
 import { phoneApp } from "../api/http";
 import { isoDate, isoTime } from "../domain/dates";
 import { UserError, tr } from "../i18n";
+import { can } from "./can";
 
 /** The longest a recording may be, in seconds: about 19 MB on Windows and iOS, whose AAC takes 90 kbit/s and more whatever it is
  * asked for, of the 20 an attachment may be. And how long one goes on for unless it is told. */
@@ -80,6 +81,13 @@ const release = (stream: MediaStream) => {
   for (const track of stream.getTracks()) track.stop();
 };
 
+/** Keeps the screen on till `over`, where it can be: going dark by itself, a phone's would end the recording. */
+async function keepOn(over: Promise<unknown>) {
+  const lock = await navigator.wakeLock.request("screen");
+  await over;
+  await lock.release();
+}
+
 function recorded(stream: MediaStream, plugin: PluginId, seconds: number, signal: AbortSignal): Recorded {
   const [mimeType, ending] = FORMATS.find(([type]) => MediaRecorder.isTypeSupported(type)) ?? FORMATS[1];
   const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: RATE });
@@ -110,5 +118,7 @@ function recorded(stream: MediaStream, plugin: PluginId, seconds: number, signal
   document.addEventListener("visibilitychange", away);
   signal.addEventListener("abort", gone);
   turn({ plugin, since: Date.now(), end });
+  // eslint-disable-next-line no-restricted-syntax -- it records all the same, the battery low say: to the console (docs/web.md#出错)
+  if (can.keepAwake) keepOn(file).catch((e: unknown) => console.warn("the screen not kept on while recording", e));
   return { file, end };
 }

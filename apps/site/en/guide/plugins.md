@@ -409,7 +409,7 @@ recordButton.onclick = async () => {
 stopButton.onclick = () => recording.stop(); // or recording.cancel(), to throw it away
 ```
 
-`seconds` is 600 by default and 1500 at most, after which it stops by itself; on phones it stops too as the user goes to another app. The file is M4A, or WebM on devices that can't record that: see `file.type`. There is one recording at a time: asking for another meanwhile throws `conflict`.
+`seconds` is 600 by default and 1500 at most, after which it stops by itself; on phones it stops too as the user goes to another app, and the screen stays on meanwhile. The file is M4A, or WebM on devices that can't record that: see `file.type`. There is one recording at a time: asking for another meanwhile throws `conflict`.
 
 What this device can't do is `false` in `nt.context.can` and throws `unsupported`: check it first and hide what can't work. Reading the clipboard and recording can't on HarmonyOS and Linux, sharing can't on Linux and in browsers without the system's sharing, nor share text and files together on HarmonyOS, vibrating can't on computers, keeping the screen on needs the browser's support. `copy`, `open` and `save` work everywhere; some browsers let `copy` only as the user taps too. On a device with no vibration motor (an iPad) `vibrate` does nothing.
 

@@ -409,7 +409,7 @@ recordButton.onclick = async () => {
 stopButton.onclick = () => recording.stop(); // 或 recording.cancel()，不要这一段
 ```
 
-`seconds` 默认 600，最长 1500，到时自己停；手机上切到别的 App 时也停。文件是 M4A，录不了的设备上是 WebM，看 `file.type`。同时只能录一段，已经在录时报 `conflict`。
+`seconds` 默认 600，最长 1500，到时自己停；手机上切到别的 App 时也停，屏幕不会自己熄灭。文件是 M4A，录不了的设备上是 WebM，看 `file.type`。同时只能录一段，已经在录时报 `conflict`。
 
 这台设备做不到的，`nt.context.can` 里是 `false`，调用时报 `unsupported`，先看它，把入口藏起来：读剪贴板和录音在鸿蒙和 Linux 上不能，系统分享在 Linux 和没有系统分享的浏览器里不能、在鸿蒙上不能同时分享文字和文件，震动在电脑上不能，不熄屏要浏览器支持。`copy`、`open`、`save` 哪里都能用；`copy` 在有的浏览器上也要在点按时调。没有震动马达的设备（iPad）上 `vibrate` 什么也不做。
 
