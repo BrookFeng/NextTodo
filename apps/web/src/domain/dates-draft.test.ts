@@ -52,6 +52,11 @@ test("a start at the due or after it takes the due along, the span as long as it
   expect(span(fromOn(late, "2026-12-28"), timed)).toEqual(["2026-12-28", "14:30", "2026-12-28", "15:00"]);
   expect(span(withFrom(fromOn(late, "2026-12-27"), "14:00"), timed)).toEqual(["2026-12-27", "14:00", "2026-12-28", "15:00"]);
   expect(span(fromOn(dueOn(late, "2026-12-31"), "2026-12-28"), timed)).toEqual(["2026-12-28", "14:30", "2026-12-31", "15:30"]);
+  // As long as made before by the other of the two, not by one tried of the same.
+  const night: Partial<Dated> = { due: { date: "2026-12-27", time: "02:00", from: { date: "2026-12-26", time: "22:00" } } };
+  const shorter = withFrom(withFrom(open(night), "01:00"), "23:30");
+  expect(span(fromOn(fromOn(shorter, "2026-12-20"), "2026-12-27"), night)).toEqual(["2026-12-27", "23:30", "2026-12-28", "02:00"]);
+  expect(span(withFrom(withFrom(fromOn(shorter, "2026-12-27"), "01:00"), "15:00"), night)).toEqual(["2026-12-27", "15:00", "2026-12-27", "17:30"]);
   // Set to where it was too.
   expect(span(fromOn(dueOn(dueOn(late, "2026-12-31"), "2026-12-30"), "2026-12-28"), timed)).toEqual(["2026-12-28", "14:30", "2026-12-30", "15:30"]);
   // Not set before, as long as one set anew: an hour, or a day.

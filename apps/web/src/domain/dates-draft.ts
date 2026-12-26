@@ -39,9 +39,9 @@ export interface DatesDraft {
   repeat: RepeatDraft;
   /** The start of the span, `days` before the due date, moving with it (docs/design/dates.md#时段). */
   from: Side & { days: number };
-  /** The due date as picking the start left it, and as it `was` before, so `long` after the start: while it stays there, not picked
-   * itself, the next start picked goes by how it was, not by those tried on the way. */
-  picked: { due: DueAt; was: { due: DueAt; long: number } } | null;
+  /** The due date as picking the start left it, with how the two were `set` before and how long the span is to stay: while it is
+   * there, not picked itself, the next start picked goes by that, not by those tried on the way. */
+  picked: { due: DueAt; set: { due: DueAt; from: StartAt }; long: number } | null;
   /** When it can be done from: a day, whatever becomes of the due date; `back`, picked by how long before that
    * (docs/design/dates.md#可做时间). */
   start: Side & { date: string; back: boolean };
@@ -51,6 +51,9 @@ export interface DatesDraft {
 
 /** The due date and its time, "" for none, with the day its repeat is counted from. */
 type DueAt = Pick<RepeatDraft, "anchor" | "date"> & Pick<Side, "time">;
+
+/** The start of the span, its time "" for none. */
+type StartAt = Pick<DueAt, "date" | "time">;
 
 /** The longest a start is counted back from the due date. */
 export const MAX_AHEAD = 365;
@@ -120,26 +123,32 @@ export const dueOn = (d: DatesDraft, date: string): DatesDraft => set({ ...d, pi
 /** Due so long `after` the prerequisites are done, or by the day. */
 export const dueAfter = (d: DatesDraft, after: boolean): DatesDraft => set({ ...d, picked: null, due: { ...d.due, after }, start: { ...d.start, back: !after && d.start.back } }, "due");
 
-/** Its span starting on `date` at `time`: not before the due any more, that moves along, the span as long as it was, or as
- * one set anew. */
-function spanFrom(d: DatesDraft, date: string, time: string): DatesDraft {
+/** Its span starting on the day or at the time picked, `to`: not before the due any more, that moves along, the span as long as it was
+ * with what is picked as it was set, or as one set anew. */
+function spanFrom(d: DatesDraft, to: Partial<StartAt>): DatesDraft {
   const minutes = (time: string) => (time ? minutesOf(time) : 0);
+  const till = (from: StartAt, due: StartAt) => daysBefore(from.date, due.date) * 1440 + minutes(due.time) - minutes(from.time);
   const now: DueAt = { anchor: d.repeat.anchor, date: d.repeat.date, time: d.due.time };
-  const long = (from: { days: number; time: string }) => from.days * 1440 + minutes(now.time) - minutes(from.time);
-  const was = d.picked && same(d.picked.due, now) ? d.picked.was : { due: now, long: long(d.from.on && long(d.from) > 0 ? d.from : freshFrom(now.time)) };
-  const left = daysBefore(date, was.due.date) * 1440 + minutes(was.due.time) - minutes(time);
-  const end = minutes(time) + was.long;
-  const on = plus(date, Math.floor(end / 1440));
-  const due = left > 0 ? was.due : { anchor: on, date: on, time: now.time && timeAt(end % 1440) };
-  const to = withSide({ ...d, picked: { due, was }, from: { ...d.from, days: daysBefore(date, due.date) }, repeat: { ...d.repeat, anchor: due.anchor, date: due.date } }, "from", time);
-  return due.time === now.time ? to : withSide(to, "due", due.time);
+  const startOf = ({ days, time }: { days: number; time: string }): StartAt => ({ date: plus(now.date, -days), time });
+  const fresh = startOf(freshFrom(now.time));
+  const was = d.from.on ? startOf(d.from) : fresh;
+  const { set, long: kept } = d.picked && same(d.picked.due, now) ? d.picked : { set: { due: now, from: was }, long: till(fresh, now) };
+  const before = till({ ...was, ...(to.date === undefined ? { time: set.from.time } : { date: set.from.date }) }, set.due);
+  const long = before > 0 ? before : kept;
+  const from = { ...was, ...to };
+  const end = minutes(from.time) + long;
+  const on = plus(from.date, Math.floor(end / 1440));
+  const due = till(from, set.due) > 0 ? set.due : { anchor: on, date: on, time: now.time && timeAt(end % 1440) };
+  const moved = { ...d, picked: { due, set, long }, from: { ...d.from, days: daysBefore(from.date, due.date) }, repeat: { ...d.repeat, anchor: due.anchor, date: due.date } };
+  const spanned = withSide(moved, "from", from.time);
+  return due.time === now.time ? spanned : withSide(spanned, "due", due.time);
 }
 
 /** Its span starting on `date`. */
-export const fromOn = (d: DatesDraft, date: string) => spanFrom(d, date, d.from.on ? d.from.time : freshFrom(d.due.time).time);
+export const fromOn = (d: DatesDraft, date: string) => spanFrom(d, { date });
 
 /** Its span starting at `time`. */
-export const withFrom = (d: DatesDraft, time: string) => spanFrom(d, plus(d.repeat.date, -d.from.days), time);
+export const withFrom = (d: DatesDraft, time: string) => spanFrom(d, { time });
 
 /** To be done from `date`, picked as a day. */
 export const startOn = (d: DatesDraft, date: string): DatesDraft => set({ ...d, start: { ...d.start, date, back: false } }, "start");
