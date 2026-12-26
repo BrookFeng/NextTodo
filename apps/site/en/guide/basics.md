@@ -86,7 +86,7 @@ For a task you're not doing now, tap "Later" and pick from one page when to come
 - **Snooze**: remind you once more a little later, the due date unchanged, see [Due dates and reminders](#due-dates-and-reminders).
 - **Drop**: you won't do it at all, see [Drop](#drop).
 
-When a task ends up due after one of its follow-ups, the message has "Put off follow-ups": the first of them moves just far enough to come after it and the rest by as many days, the time between them kept, undone in one step; those with no due date, paused, or repeating only until before the new day stay as they are; the same is in the details, after "Later than…". When several have piled up, "Go through" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) have "Later" too, to reschedule, skip or pause several at once.
+When a task ends up due after one of its follow-ups, the message has "Put off follow-ups": the first of them moves just far enough to come after it and the rest by as many days, the time between them kept, undone in one step; those with no due date, paused, or repeating only until before the new day stay as they are; the same is in the details, after "Later than…". When several have piled up, "Go through" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now, and then, if you like, plans today's the same way; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) have "Later" too, to reschedule, skip or pause several at once.
 
 ## Attachments
 

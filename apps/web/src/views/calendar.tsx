@@ -457,7 +457,9 @@ export function AgendaBody({ now }: { now: Date }) {
     <>
       {overdue.length > 0 && (
         <section>
-          <Overdue tasks={overdue}>{overdue.map((t) => row(t, true))}</Overdue>
+          <Overdue tasks={overdue} today={dueTasks(days.find(([date]) => date === board.now.today)?.[1] ?? [])}>
+            {overdue.map((t) => row(t, true))}
+          </Overdue>
         </section>
       )}
       {days.map(([date, due]) => {
@@ -525,9 +527,9 @@ function Year(p: {
   );
 }
 
-/** The overdue `tasks` before the rest, folded away and back as “接下来”'s groups are: in the day's list
+/** The overdue `tasks` before the rest, those due `today` among it, folded away and back as “接下来”'s groups are: in the day's list
  * and the agenda alike, as on this device. */
-function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: ReactNode[] }) {
+function Overdue({ tasks, today, as, children }: { tasks: Task[]; today: Task[]; as?: "h3"; children: ReactNode[] }) {
   const { board } = useView();
   const choice = useChoice();
   const open = !useClosedGroups(board.me).has("calendar-overdue");
@@ -537,7 +539,7 @@ function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: 
       {choice.on ? (
         <GroupChoice as={as} label={tr("已逾期")} className="overdue" tasks={tasks.filter((t) => board.editable(t.folder_id))} open={open} onOpen={toggle} />
       ) : (
-        <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={<HandleOverdue tasks={tasks} />} onToggle={toggle} />
+        <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={<HandleOverdue tasks={tasks} today={today} />} onToggle={toggle} />
       )}
       <Fold open={open}>
         <div className="group tasks">
@@ -599,7 +601,7 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
       </div>
       {!overdue.length && !due.length && !ended.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
-        <Overdue tasks={overdue} as="h3">
+        <Overdue tasks={overdue} today={dueTasks(due)} as="h3">
           {overdue.map(task)}
         </Overdue>
       )}

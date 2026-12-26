@@ -24,6 +24,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - In the date dialog, a start can be picked after the due, which moves along, the span keeping its length.
 - The time a task took counts from the start of its span or from Available from, or as before from when it was created if it has neither.
 
+#### Next
+
+- After going through the overdue tasks one by one, you can go on to plan those due today.
+
 #### Folders and tags
 
 - With a fixed folder set for quick add, adding in a folder still remembers the subfolder last picked there.

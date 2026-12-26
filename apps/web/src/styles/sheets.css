@@ -286,6 +286,7 @@
 .late-path { display: flex; justify-content: space-between; gap: 12px; }
 .late-title { margin-top: 2px; font-size: 18px; line-height: 1.4; font-weight: 600; }
 .late-due { margin-top: 4px; font-size: 14px; color: var(--error); }
+.late-due.today { color: var(--warn); }
 .late-words { margin-top: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .late-held { margin-top: 6px; }
 /* As many side by side as their words have room for, on lines of their own where they are long. */

@@ -322,7 +322,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
             {!label ? null : choice.on ? (
               <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => fold(g, false)} />
             ) : (
-              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && <HandleOverdue tasks={tasks} />} onToggle={() => fold(g, open)} />
+              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && <HandleOverdue tasks={tasks} today={groups.find(([g]) => g === "today")?.[3] ?? []} />} onToggle={() => fold(g, open)} />
             )}
             <Fold open={open || !label}>
               {waits ? (
