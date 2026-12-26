@@ -538,6 +538,8 @@ describe("how often, written in a title", () => {
     ["每周一到周五每天早上7点跑步", "每周一到周五每天早上7点", "2026-12-09", "07:00", [1, "week", [1, 2, 3, 4, 5]], "跑步"],
     // From the day said.
     ["从明天开始每天早上7点跑步", "从明天开始每天早上7点", "2026-12-09", "07:00", [1, "day"], "跑步"],
+    ["每天从明天开始背单词", "每天从明天开始", "2026-12-09", undefined, [1, "day"], "背单词"],
+    ["每周从下周一开始 9:00 跑步", "每周从下周一开始 9:00", "2026-12-14", "09:00", [1, "week"], "跑步"],
     ["1月1日起每周五交周报", "1月1日起每周五", "2027-01-01", undefined, [1, "week"], "交周报"],
     ["Run every day starting tomorrow 7am", "every day starting tomorrow 7am", "2026-12-09", "07:00", [1, "day"], "Run"],
     ["Sync Friday every 2 weeks 3pm", "Friday every 2 weeks 3pm", "2026-12-11", "15:00", [2, "week"], "Sync"],

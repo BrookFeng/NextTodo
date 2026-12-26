@@ -200,7 +200,8 @@ const ZH_DAILY = /\s*(?:[,，]\s*)?每(?:([早晚])上?(?![期宴])|[天日]都?
 const ZH_DAYS_EACH = /(?:周|星期|礼拜)(末)?/y;
 // Between the day something starts repeating on and how often: 从明天开始每天, 1月1日起，每周五.
 const ZH_SINCE = /\s*(开始|起)?\s*[,，]?\s*/y;
-const EN_SINCE = /\s*(?:,\s*)?(?:starting|beginning|from)\s+(?:on\s+)?/iy;
+// And from which day on, said after how often: every day starting tomorrow, 每天从明天开始.
+const FROM_ON = /\s*(?:[,，]\s*)?(?:(?:starting|beginning|from)\s+(?:on\s+)?|[从自]\s*)/iy;
 const SINCE_LEAD = /(?:[从自]|(?<!\S)(?:starting|beginning|from)\s+(?:on\s+)?)$/i;
 const ZH_ON_WEEK = /\s*(?:的\s*)?(?:周|星期|礼拜)/y;
 const ZH_MONTH_DAYS = new RegExp(`\\s*(?:的\\s*)?((?:\\d{1,2}|${ZH_DAY_NUM})(?:\\s*(?:[日号]\\s*)?[、/，,和及]\\s*(?:\\d{1,2}|${ZH_DAY_NUM}))*)\\s*(?:${NUMBERED}|日)(?!\\s*[-–—~～到至]\\s*\\d)`, "y");
@@ -826,9 +827,11 @@ function meant(text: string, i: number, o: Often): boolean {
 /** How often something repeats, `o` written at `i` in `text`, counted from the day it starts on if that is said right after it, as in
  * every weekday starting Monday; and that day, none for several, as in every day from Monday to Friday. */
 function oftenFrom(text: string, i: number, o: Often, today: Date, weekStart: WeekStart): Often | Day {
-  const from = at(EN_SINCE, text, o.to);
+  const from = at(FROM_ON, text, o.to);
   const start = from && dayAt(text, from[1], today, weekStart);
-  return start?.date ? { ...oftenAt(text, i, isoDate(start.date))!, to: start.to, loose: false } : (start ?? o);
+  if (!start?.date) return start ?? o;
+  const begins = at(ZH_SINCE, text, start.to)!;
+  return { ...oftenAt(text, i, isoDate(start.date))!, to: begins[0][1] ? begins[1] : start.to, loose: false };
 }
 
 /** How often something repeats that starts on the day `since` written in `text`, counted from then, if that is said right after it:
