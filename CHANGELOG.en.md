@@ -84,6 +84,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed a particle left at the start of the title when a day is written before it in Chinese.
 - Fixed the start of a span of days keeping the time the menu opened at when the due is given a time.
 - Fixed the days picked for a shift being lost when a longer cycle is typed.
+- Fixed the recap not listing tasks done on the same day in the order they were done.
 
 #### Next
 

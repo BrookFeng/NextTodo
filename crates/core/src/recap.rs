@@ -18,7 +18,8 @@ pub struct Recapped<'a> {
 }
 
 pub struct Recap<'a> {
-    /// By folder, in the order of the folders, then by the day last done.
+    /// By folder, in the order of the folders, then by when last done: of a day, those repeating first, of which only the day
+    /// is known.
     pub done: Vec<Recapped<'a>>,
     /// Open, due over the days and past due now, by when.
     pub overdue: Vec<&'a Task>,
@@ -62,7 +63,7 @@ pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> 
         .into_values()
         .map(|(task, list)| Recapped { task, count: list.len(), last: list.into_iter().max().expect("done once at least") })
         .collect();
-    done.sort_by_cached_key(|d| (folders[&d.task.folder_id], d.last.clone(), rank[&d.task.id]));
+    done.sort_by_cached_key(|d| (folders[&d.task.folder_id], d.last.clone(), d.task.done_at, rank[&d.task.id]));
     let mut overdue: Vec<&'a Task> =
         b.tasks().filter(|t| b.active(t) && t.due.as_ref().is_some_and(|d| within(&d.date)) && past_due(t, b.now()) && kept(t)).collect();
     b.by_due(&mut overdue);

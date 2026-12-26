@@ -51,7 +51,7 @@ export function recap(board: Board, from: string, to: string, dayOf: (ms: number
   const folders = new Map<string | null, number>();
   for (const t of order) if (!folders.has(t.folder_id)) folders.set(t.folder_id, folders.size);
   const done = [...days].map(([task, list]): Recapped => ({ task, count: list.length, last: list.reduce((a, b) => (a > b ? a : b)) }));
-  done.sort((a, b) => folders.get(a.task.folder_id)! - folders.get(b.task.folder_id)! || cmp(a.last, b.last) || rank.get(a.task)! - rank.get(b.task)!);
+  done.sort((a, b) => folders.get(a.task.folder_id)! - folders.get(b.task.folder_id)! || cmp(a.last, b.last) || (a.task.done_at ?? 0) - (b.task.done_at ?? 0) || rank.get(a.task)! - rank.get(b.task)!);
   const { today, time } = now;
   const past = (t: Task) => t.due!.date < today || (t.due!.date === today && t.due!.time !== undefined && time !== undefined && t.due!.time <= time);
   const overdue = board.byDue(board.snapshot.tasks.filter((t) => board.active(t) && t.due && within(t.due.date) && past(t) && kept(t)));
