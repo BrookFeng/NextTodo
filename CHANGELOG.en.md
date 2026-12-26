@@ -73,6 +73,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Fixed the keyboard coming up and going down again on tapping the text field with a menu open, such as the one for attachments.
+- Fixed "Show in folder" being offered in a folder's own list in the menu a swipe opens.
 - Fixed the add box missing a day and taking the time after it as today's or tomorrow's, as in "in 2 weeks 3pm" or "Christmas 9am".
 - Fixed "on the 1st every month" in the add box repeating from today's date, and "mon, wed and fri" being read as Monday only; "every day starting tomorrow 7am" is now read whole.
 - Fixed the add box reading "tonight 12am" as the midnight gone by and, in Chinese, midnight tonight as noon and 6 in the evening as 6 in the morning.

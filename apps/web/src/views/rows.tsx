@@ -525,7 +525,7 @@ function TaskMenuAt({
   now = new Date(),
   actions,
   selected,
-  path = true,
+  path,
   how,
   at,
 }: {
@@ -554,7 +554,7 @@ function TaskMenuAt({
 }
 
 /** `TaskMenuAt` for the `n`th swipe in a frame, as the app hands it to the frames (plugins/host.tsx `SwipedMenus`). */
-export const swipedMenu = ({ n, ...swiped }: { task: Task; how: Opening; at: Rect; actions: RowActions; n: number }) => <TaskMenuAt key={n} {...swiped} />;
+export const swipedMenu = ({ n, ...swiped }: { task: Task; how: Opening; at: Rect; actions: RowActions; n: number }) => <TaskMenuAt key={n} path {...swiped} />;
 
 /** The star after the title of a starred task, whole however long the title; not in a desktop widget, as in none
  * (docs/design/tags.md#星标). */
