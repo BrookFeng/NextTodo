@@ -21,4 +21,6 @@ export const can = {
   // iOS's and HarmonyOS's native parts, iOS's WebKit asking again each time the app starts; the computers' WebViews
   // give a page none.
   location: app === "ios" || app === "harmony" || (app !== "desktop" && "geolocation" in navigator && isSecureContext),
+  // ArkWeb and WebKitGTK leave asking for the microphone to the apps, which don't; a browser gives it over HTTPS alone.
+  record: app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "mediaDevices" in navigator && "MediaRecorder" in globalThis,
 };

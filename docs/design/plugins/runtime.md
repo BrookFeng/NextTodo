@@ -110,8 +110,9 @@
 | `vibrate` 震动 | 浏览器有的才有（Android 上的 Chrome 等） | 同网页 | 系统的触感反馈 | 系统的震动，电脑上不能 | 不能 |
 | `keepAwake` 不熄屏 | 浏览器有屏幕常亮（Wake Lock）的才有 | 同网页 | 同网页 | 同网页 | 同网页 |
 | `location` 大致位置 | 浏览器给的才有，经 HTTPS 打开，浏览器问用户 | WebView 的定位，系统问用户 | 原生（Core Location），系统问用户 | 原生（定位服务），系统问用户 | 不能 |
+| `record` 录音 | 浏览器给麦克风的才有，经 HTTPS 打开，浏览器问用户 | WebView 的麦克风，系统问用户 | 同 Android | 不能 | macOS、Windows 能，系统或 WebView2 问用户；Linux 不能 |
 
-- 不能的，`nt.context.can` 里的 `paste`、`share`、`vibrate`、`keepAwake`、`location` 是 `false`，调用时报 `unsupported`；`open`、`save`、`copy` 哪里都有。网页经普通 HTTP 打开时，浏览器不给读剪贴板、分享和屏幕常亮。
+- 不能的，`nt.context.can` 里的 `paste`、`share`、`vibrate`、`keepAwake`、`location`、`record` 是 `false`，调用时报 `unsupported`；`open`、`save`、`copy` 哪里都有。网页经普通 HTTP 打开时，浏览器不给读剪贴板、分享和屏幕常亮。
 - `open`、`save`、`paste`、`share` 只在用户正操作这个插件时能用，免得插件趁用户不注意读剪贴板、弹出选择框：插件的界面显示着、焦点在它里面（点进去的，或用 Tab 键移进去的），浏览器说刚有过真实的点按或按键（`navigator.userActivation`，插件自己说的不算；没有它的浏览器，如 Firefox 120 以前，就不能用），不然报 `forbidden`；后台里不能用。点主体别处时焦点就离开了插件。插件在点按的处理函数里直接调，中间不先等别的，浏览器只认刚点过的一小会儿。`copy` 不限，只是有的浏览器不在点按时不让复制，报 `failed`。
 - `open` 得到 `File` 的列表，用户取消时是空的（Chromium 113 以前的 Android WebView 不说用户取消了，这时一直不返回）；`accept` 同 `<input type="file">` 的，只是提示。`save` 网页上是下载，用户取消时也正常返回。
 - 一次点按只弹一个选择或分享的面板：前一个还没返回时再弹，各端不一样，可能报 `forbidden` 或 `failed`，也可能一直不返回。要接着弹的，等前一个返回后请用户再点一下，浏览器只认刚点过的一小会儿。
@@ -120,6 +121,17 @@
 - `vibrate` 1 到 5000 毫秒；没有震动马达的设备（如 iPad、电脑上的浏览器）上什么也不做。
 - `location` 要 `location` 权限，得到 `{latitude, longitude}`，保留两位小数（约 1 公里），系统只给了更粗的位置时更粗；十分钟内取到过的直接用。后台也能用：天气这类插件在打开时自己取，不用等用户点。这台设备上第一次用时系统问用户（iOS 默认给大致位置），用户不允许时报 `forbidden`，可在系统设置（网页还有浏览器的网站设置）里改；定位关着、取不到时报 `failed`。桌面 App 上不能：macOS 的 WebView 不给网页定位，Windows、Linux 的还没接。
 - `keepAwake(true)` 后，这个插件的界面显示着、NextTodo 在前台时屏幕不熄；切到别的 App 再回来时接着保持，`keepAwake(false)` 或界面关掉时恢复。后台里不能用。
+
+### 录音
+
+`nt.device.record({seconds})`（接口 1.8 起）给语音日记、语音备忘这类插件，要 `microphone` 权限。录的是主体，插件的框架没有麦克风，所以：
+
+- 只在用户正操作这个插件时能开始（同 `open`、`paste`），后台里不能；这台设备上第一次用时系统或浏览器问用户，不允许时报 `forbidden`。一个窗口里同时只录一段，正在录时再录报 `conflict`；没有麦克风时报 `failed`。
+- 录着时顶上一条横幅“‘语音日记’正在录音 0:12”，带“停止”：插件不能悄悄录，用户在哪一页都能停下，停下的照样交给插件。
+- 得到的 `{file, stop(), cancel()}` 在真的录起来以后才返回，插件这时才显示“正在录”；`file` 是录完后的文件，取消的是 `null`。
+- 结束：插件 `stop()`；用户点横幅的“停止”；到了 `seconds`（默认 600，最长 1500）；手机上切到别的 App、锁屏（系统不让看不见的 App 听）。这几样都留着录到的。`cancel()`、插件的界面关掉、换了版本或退出登录时丢掉。
+- 格式：能录 AAC 的是 M4A，哪里都能放；不能的是 WebM（Opus），Safari 17 以前放不了。每秒 6 KB；iOS 和 Windows 的 AAC 压不到这么低，每秒约 12 KB，最长的一段约 19 MB，不超过附件的上限。插件的界面里用 `<audio>` 放，存成附件用 `nt.files.attach`，要转成文字的自己连服务（`network`）。
+- 不给原始的声音流、音量和实时转写：要的插件多了再加。
 
 ## 调用 AI
 

@@ -552,6 +552,7 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("nt.device.paste", "clipboard", !asked(Permission::Clipboard) && uses(html, "nt.device.paste(")),
         ("nt.backup", "backup", !asked(Permission::Backup) && uses(html, "nt.backup(")),
         ("nt.device.location", "location", !asked(Permission::Location) && uses(html, "nt.device.location(")),
+        ("nt.device.record", "microphone", !asked(Permission::Microphone) && uses(html, "nt.device.record(")),
         ("nt.auth.signIn", "network", !asked(Permission::Network) && uses(html, "nt.auth.signIn(")),
     ]
     .into_iter()

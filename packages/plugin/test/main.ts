@@ -1,10 +1,10 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Repeat, SidebarContent, SidebarItem, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Recording, Repeat, SidebarContent, SidebarItem, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake, can.record);
 
 const off = [
   nt.on("context", (c) => console.log(c.place, c.view && ("byFolder" in c.view ? c.view.byFolder : c.view.date))),
@@ -176,6 +176,12 @@ if (can.keepAwake) await nt.device.keepAwake(true);
 if (can.location) {
   const { latitude, longitude }: { latitude: number; longitude: number } = await nt.device.location();
   console.log(latitude, longitude);
+}
+if (can.record) {
+  const recording: Recording = await nt.device.record({ seconds: 60 });
+  setTimeout(() => recording.stop(), 1000);
+  const file: File | null = await recording.file;
+  console.log(file?.name, file?.type);
 }
 
 // The user's model, asked on.

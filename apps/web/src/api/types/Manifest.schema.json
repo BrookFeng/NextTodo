@@ -754,7 +754,8 @@
         "ai",
         "clipboard",
         "backup",
-        "location"
+        "location",
+        "microphone"
       ]
     },
     "PlaceId": {

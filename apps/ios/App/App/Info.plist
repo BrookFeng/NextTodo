@@ -46,6 +46,8 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lets plugins use your approximate location, such as a weather plugin showing the local weather</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Lets plugins record with the microphone, such as a diary plugin taking a voice note</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to a NextTodo server or an AI model on the local network</string>
 	<key>NSBonjourServices</key>

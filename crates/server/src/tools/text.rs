@@ -167,6 +167,7 @@ pub fn permissions(m: &Manifest) -> String {
             Permission::Clipboard => tr!("读取剪贴板里的文字"),
             Permission::Backup => tr!("读取完整的备份：所有事项、附件、设置和其他插件的数据"),
             Permission::Location => tr!("获取大致位置"),
+            Permission::Microphone => tr!("使用麦克风录音"),
         })
         .collect();
     if said.is_empty() { tr!("无需权限") } else { said.join(&tr!("；")) }

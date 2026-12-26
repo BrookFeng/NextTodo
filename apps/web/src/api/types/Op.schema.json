@@ -3001,7 +3001,8 @@
         "ai",
         "clipboard",
         "backup",
-        "location"
+        "location",
+        "microphone"
       ]
     },
     "Picks": {

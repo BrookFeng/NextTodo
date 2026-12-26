@@ -902,6 +902,7 @@ function limits(m: Manifest): string[] {
     ...(m.permissions?.includes("clipboard") ? [tr("鸿蒙和 Linux 上无法读取剪贴板")] : []),
     ...(m.permissions?.includes("backup") ? [tr("本机模式中无法读取备份")] : []),
     ...(m.permissions?.includes("location") ? [tr("桌面 App 上无法获取位置")] : []),
+    ...(m.permissions?.includes("microphone") ? [tr("鸿蒙和 Linux 上无法录音")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }

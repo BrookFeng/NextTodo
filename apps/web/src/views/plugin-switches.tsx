@@ -87,6 +87,8 @@ function allowed(p: Exclude<Permission, "network">): string {
       return tr("读取完整的备份：所有事项、附件、设置和其他插件的数据");
     case "location":
       return tr("获取大致位置");
+    case "microphone":
+      return tr("使用麦克风录音");
   }
 }
 

@@ -10,8 +10,9 @@ type Named<T, In extends string = ""> = {
   [K in keyof T & string]: T[K] extends (...args: never) => infer R ? (R extends Promise<unknown> ? `${In}${K}` : never) : T[K] extends object ? Named<T[K], `${In}${K}.`> : never;
 }[keyof T & string];
 
-/** What a frame asks NextTodo to do, as `nt`'s functions are named. */
-export type Call = Named<Nt>;
+/** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
+ * once it ends, and to end it. */
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording";
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }

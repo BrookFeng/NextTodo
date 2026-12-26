@@ -55,6 +55,7 @@ import { ADD_PLUGIN_LINK, addPluginUrl, pluginStart, pluginUrl, reportUrl, setti
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
+import { Recording } from "./Recording";
 import { useUpdateNextTodo } from "./About";
 import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
@@ -100,6 +101,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
             <Banners>
               {webLocal && <WebBanners />}
               <PluginsPaused />
+              <Recording />
             </Banners>
             {inPanel || beside ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
             {!inPanel && !inCard && <PluginBackgrounds />}

@@ -66,10 +66,10 @@ export interface Context {
   theme: { base: Theme; controls: Theme; motion: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3.
+  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3, `record` since 1.8.
    * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
    * window (`Notification.window`). */
-  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
    * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
@@ -316,6 +316,15 @@ export interface Events {
   "card.refresh": undefined;
 }
 
+/** A recording going on, `nt.device.record`. Since 1.8. */
+export interface Recording {
+  /** The recording once it has ended, an audio file, M4A or, where the device records none, WebM: by `stop`, by the user, at its
+   * longest, or, on a phone, as NextTodo leaves the screen. Null of one cancelled, by `cancel` or as the plugin's page closed. */
+  file: Promise<File | null>;
+  stop(): void;
+  cancel(): void;
+}
+
 export interface Nt {
   readonly context: Context;
   on<E extends keyof Events>(event: E, listener: (value: Events[E]) => void | Promise<void>): () => void;
@@ -481,6 +490,11 @@ export interface Nt {
     /** Where the device is, roughly: latitude and longitude to two decimals, about a kilometre; with `location`, in the
      * background too. Asks the user the first time; throws `forbidden` when they don't allow it. Since 1.3. */
     location(): Promise<{ latitude: number; longitude: number }>;
+    /** Records with the microphone, with `microphone`: only as the user has just tapped for it in the plugin, one recording at a
+     * time in a window, for `seconds` at most, 600 unless it says, 1500 the most. Fulfilled once it goes on, the user having
+     * allowed it, asked the first time; throws `forbidden` when they don't. NextTodo shows that the plugin records, with a button to
+     * stop. Since 1.8. */
+    record(options?: { seconds?: number }): Promise<Recording>;
     /** Its own data on this device alone, as `storage` is but kept here, up to 20 KB counted as `storage` counts: what
      * is of this device, a pane's width say. None again once its data starts anew: rolled back, or removed and installed
      * again, its data kept or not. */

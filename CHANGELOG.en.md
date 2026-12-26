@@ -11,6 +11,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Folders can be archived: they go under "Archived", their tasks no longer reminding you nor showing in Next and the calendar, with everything kept and restored at any time.
 - Chains of 4 or more tasks in a folder can be folded up to the ones whose turn it is.
 
+#### Plugins
+
+- Plugins can ask to record with the microphone; a banner says which plugin is recording and can stop it any time.
+
 #### AI and agents
 
 - Agents and the command line can archive and restore folders.
@@ -35,6 +39,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - In the computer's quick window and desktop widgets, the menus of tasks and folders list the plugins' items too, which open in the main window.
+
+#### Plugins
+
+- The plugin API is now 1.8.
 
 #### Appearance
 
