@@ -53,20 +53,31 @@ function Walk({ overdue, today, onClose }: { overdue: TaskId[]; today: TaskId[];
   const [seen, setSeen] = useState<ReadonlySet<TaskId>>(new Set());
   const [last, setLast] = useState<Snack | null>(null);
   const [back, setBack] = useState(false);
-  const left = (seen: ReadonlySet<TaskId>) => queue.filter((id) => !seen.has(id) && board.task(id) && goesThrough(board, board.task(id)!, round, now));
+  /** Whether task `id` is still to go through in `round`. */
+  const stays = (id: TaskId, in_: Round = round) => !!board.task(id) && goesThrough(board, board.task(id)!, in_, now);
+  const left = (seen: ReadonlySet<TaskId>) => queue.filter((id) => !seen.has(id) && stays(id));
   /** Those to go on to, several of them, after the overdue ones `seen` to, some moved to today. */
   const more = (seen: ReadonlySet<TaskId>) => {
     const next = round === "overdue" ? today.filter((id) => !seen.has(id)) : [];
     return next.length < SEVERAL ? null : next;
   };
   const id = left(seen)[0];
-  const task = id && board.task(id);
+  const task = id ? board.task(id) : undefined;
   const next = task ? null : more(seen);
   const over = !task && !next;
+  // The one at hand seen to elsewhere meanwhile is passed by with a word.
+  const [at, setAt] = useState(task);
+  const elsewhere = at && at.id !== id && !seen.has(at.id) && !stays(at.id) ? tr("“{{v1}}”已在别处处理", { v1: at.title }) : null;
+  if (id !== at?.id) {
+    setAt(task);
+    if (elsewhere) setLast({ text: elsewhere });
+  }
   // The last ones seen to from elsewhere, it is through.
   useEffect(() => {
-    if (over) onClose();
-  }, [over, onClose]);
+    if (!over) return;
+    if (last && !last.action) snack(last);
+    onClose();
+  }, [over, last, snack, onClose]);
   if (over) return null;
   /** On to the next, with what was done to this one said, or out after the last one, where it is said as ever. */
   const pass = (done: Snack | null) => {
@@ -89,6 +100,7 @@ function Walk({ overdue, today, onClose }: { overdue: TaskId[]; today: TaskId[];
       },
     );
   };
+  const kept = overdue.filter((id) => stays(id, "overdue")).length;
   const goOn = () => {
     setRound({ round: "today", queue: next! });
     setSeen(new Set());
@@ -102,7 +114,7 @@ function Walk({ overdue, today, onClose }: { overdue: TaskId[]; today: TaskId[];
           <Card task={task} now={now} at={queue.indexOf(id) + 1} count={queue.length} />
         ) : (
           <>
-            <h4 className="late-title">{tr("逾期事项已处理完")}</h4>
+            <h4 className="late-title">{kept ? tr("已看完，仍有 {{count}} 项逾期", { count: kept }) : tr("逾期事项已处理完")}</h4>
             <p className="late-words">{tr("今天还有 {{count}} 项，可以接着逐项安排。", { count: next!.length })}</p>
           </>
         )}
@@ -110,7 +122,7 @@ function Walk({ overdue, today, onClose }: { overdue: TaskId[]; today: TaskId[];
       {task ? (
         // What can't be done is only said, with nothing to undo.
         <SnackInto to={(s) => (s.action ? pass(s) : setLast(s))}>
-          <Ways task={task} round={round} now={now} onLater={() => pass(null)} />
+          <Ways key={id} task={task} round={round} now={now} onLater={() => pass(null)} />
         </SnackInto>
       ) : (
         <>

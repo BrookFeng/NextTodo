@@ -340,6 +340,8 @@ a.text-btn { display: inline-flex; align-items: center; }
 .snackbar { pointer-events: auto; position: absolute; z-index: 50; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + max(72px, var(--floor, 0px) + 22px)); min-height: 48px; padding: 6px 8px 6px 16px; border-radius: 12px;
   display: flex; align-items: center; gap: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 14px; box-shadow: var(--shadow-3);
   touch-action: pan-y; transition: transform var(--in-card) var(--ease), opacity var(--in-card) var(--ease); }
+/* At the top over a phone's panel, whose buttons are where it would be. */
+.phone:has(> .modal:not(.leave)) > .snackbar { bottom: auto; top: calc(12px + var(--safe-top)); }
 .snackbar.swiping { transition: none; }
 .snackbar.enter { animation: snack-in var(--in-card) var(--ease); }
 .snackbar.leave { animation: fade-out var(--out-card) var(--ease-exit) forwards; pointer-events: none; }

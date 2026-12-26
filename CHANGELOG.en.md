@@ -80,6 +80,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the start of a span of days keeping the time the menu opened at when the due is given a time.
 - Fixed the days picked for a shift being lost when a longer cycle is typed.
 
+#### Next
+
+- Fixed the date picker staying open, doing nothing when tapped, on going through overdue tasks when the task is dealt with on another device.
+
 #### Folders and tags
 
 - Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.
@@ -101,6 +105,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed pages with a search box, and dialogs such as the new folder one, reaching past the right edge of the screen and scrolling sideways on phones with another font.
 - Fixed titles such as Next, and choices in the filter, breaking over two lines, and the recap scrolling sideways, with larger system text on phones.
 - Fixed the date dialog scrolling sideways in English on narrow phones.
+- Fixed notices covering the buttons of an open dialog on phones.
 
 #### AI and agents
 
