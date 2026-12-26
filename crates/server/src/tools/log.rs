@@ -767,7 +767,7 @@ fn tags_turned(before: &Prefs, after: &Prefs, n: &Names) -> Vec<(Kind, String, V
         return std::iter::once(turned(Kind::TagRenamed, from, to)).chain(filtered).collect();
     }
     let alone = |kind: Kind, t: &Tag| (kind, format!("#{}", t.as_str()), json!({ "tag": t }));
-    let into = |t: &Tag| n.renaming.iter().find(|(from, _)| from == t).map(|(_, to)| to);
+    let into = |t: &Tag| n.renaming.iter().find(|(from, to)| from == t && is.contains(to)).map(|(_, to)| to);
     let gone = gone.iter().map(|t| into(t).map_or_else(|| alone(Kind::TagDeleted, t), |to| turned(Kind::TagMerged, t, to)));
     gone.chain(new.iter().map(|t| alone(Kind::TagCreated, t))).chain(filtered).collect()
 }
@@ -1016,13 +1016,14 @@ pub struct LogHead {
 }
 
 /// What a change was to, telling the same thing changed twice from two alike: a member by the folder and
-/// the user; what no change elsewhere is to, by where it was said.
+/// the user, a kept filter by its name; what no change elsewhere is to, by where it was said.
 #[derive(PartialEq)]
 enum Subject {
     Task(TaskId),
     Folder(FolderId),
     Attachment(AttachmentId),
     Member(FolderId, Value),
+    Filter(Value),
     Said(usize, usize),
 }
 
@@ -1045,6 +1046,7 @@ fn subject(e: &Effect, edit: Option<(&Completion, &Completion)>, data: &Value, s
         (Effect::Share(Change::Created(sh) | Change::Updated { after: sh, .. } | Change::Deleted(sh)), _) => {
             Subject::Member(sh.folder_id, data["user"].clone())
         }
+        (Effect::Prefs(_), _) if !data["filter"].is_null() => Subject::Filter(data["filter"].clone()),
         _ => Subject::Said(said.0, said.1),
     }
 }

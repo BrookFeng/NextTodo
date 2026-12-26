@@ -271,6 +271,14 @@ async fn the_history_tells_of_tags_no_task_has_and_of_the_filters_by_them() {
     let back = t.ok(&s, "undo", json!({ "batch": merged["data"]["batch"] })).await;
     assert!(text(&back).starts_with("新建标签 #报账\n修改筛选 钱\n"), "{}", text(&back));
     assert_eq!(head().await["title"], "撤销：#报账 → #记账");
+    // In one batch, each with the one it went into.
+    t.ok(&s, "tag", json!({ "name": "发票", "color": "blue" })).await;
+    let rename = |from: &str, to: &str| json!({ "op": "tag.rename", "from": from, "to": to });
+    let r = t.mutate(&s, json!([rename("报账", "记账"), rename("记账", "报账"), rename("报账", "发票")])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let batch = t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0].clone();
+    assert_eq!(batch["changes"], json!(["标签改名 #记账 → #报账", "合并 2 个标签：#报账 → #记账、#报账 → #发票", "修改筛选 钱"]));
+    t.ok(&s, "undo", json!({ "batch": batch["batch"] })).await;
     // How one looks, a setting, is told as it is.
     assert!(text(&t.ok(&s, "tag", json!({ "name": "报账", "color": "red" })).await).starts_with("设置已修改"));
 }
