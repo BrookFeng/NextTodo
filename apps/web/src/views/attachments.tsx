@@ -30,6 +30,8 @@ import { PictureViewer } from "./picture-viewer";
 /** What a browser opens in a tab of its own rather than downloading: what runs no script there
  * (docs/web.md#附件). Text is opened as plain text. */
 const TABBED = new Set([...PICTURES, "application/pdf"]);
+/** And a sound or a film it can play. */
+const plays = (type: string) => /^(audio|video)\//.test(type) && document.createElement("video").canPlayType(type) !== "";
 
 /** `320 KB`, `1.2 MB`: as the server's tools say it (`crates/server/src/tools/text.rs`). */
 export function sizeLabel(n: number): string {
@@ -126,7 +128,7 @@ function useFileActions() {
       }
       const text = a.type.startsWith("text/");
       // The tab opens now, while the click still allows it; the file comes after.
-      const tab = text || TABBED.has(a.type) ? window.open("", "_blank") : null;
+      const tab = text || TABBED.has(a.type) || plays(a.type) ? window.open("", "_blank") : null;
       files.blob(a).then(
         (b) => {
           if (!tab) return download(a.name, b);

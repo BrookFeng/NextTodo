@@ -32,6 +32,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - The add box reads spans in short, such as 3-5pm, and more of the ways a time is written in Chinese, and takes a number that can't be a date, such as 9.45, for a time.
 - In the date dialog, a start can be picked after the due, which moves along, the span keeping its length.
 - The time a task took counts from the start of its span or from Available from, or as before from when it was created if it has neither.
+- On the web, sound and video attachments play in a new tab when clicked rather than being downloaded.
 
 #### Next
 
