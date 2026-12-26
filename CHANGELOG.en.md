@@ -19,6 +19,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - "Reschedule" becomes "Later": moving a task to another day, skipping this time, hiding it until a day, having it wait for another task, pausing, snoozing and dropping it are all on that page, in the task menu, the details, swipes and batch actions alike.
+- The add box reads more of the ways a time is written in Chinese, and takes a number that can't be a date, such as 9.45, for a time.
 
 #### Folders and tags
 
@@ -38,6 +39,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Fixed the keyboard coming up and going down again on tapping the text field with a menu open, such as the one for attachments.
+- Fixed the add box reading "tonight 12am" as the midnight gone by and, in Chinese, midnight tonight as noon and 6 in the evening as 6 in the morning.
+- Fixed a particle left at the start of the title when a day is written before it in Chinese.
 
 #### Folders and tags
 

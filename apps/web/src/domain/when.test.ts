@@ -17,6 +17,21 @@ describe("a due written in a title", () => {
     ["今晚8点看球", "今晚8点", "2026-12-08", "20:00", "看球"],
     ["明早 7:30 跑步", "明早 7:30", "2026-12-09", "07:30", "跑步"],
     ["明晚聚餐", "明晚", "2026-12-09", undefined, "聚餐"],
+    ["今早八点开会", "今早八点", "2026-12-08", "08:00", "开会"],
+    ["今晚上8点看球", "今晚上8点", "2026-12-08", "20:00", "看球"],
+    ["晚8点看球", "晚8点", "2026-12-08", "20:00", "看球"],
+    ["周五晚 7.30 看演出", "周五晚 7.30", "2026-12-11", "19:30", "看演出"],
+    ["明天早八点半出发", "明天早八点半", "2026-12-09", "08:30", "出发"],
+    ["傍晚6点散步", "傍晚6点", "2026-12-08", "18:00", "散步"],
+    ["周五凌晨2点抢票", "周五凌晨2点", "2026-12-11", "02:00", "抢票"],
+    ["今晚12点截止", "今晚12点", "2026-12-08", "23:59", "截止"],
+    ["周五24点前交报告", "周五24点前", "2026-12-11", "23:59", "交报告"],
+    ["今晚1点看球", "今晚1点", "2026-12-09", "01:00", "看球"],
+    ["周五晚上12点半看球", "周五晚上12点半", "2026-12-12", "00:30", "看球"],
+    ["Watch the game tonight 1am", "tonight 1am", "2026-12-09", "01:00", "Watch the game"],
+    ["明天的例会", "明天的", "2026-12-09", undefined, "例会"],
+    ["周五前的周报", "周五前的", "2026-12-11", undefined, "周报"],
+    ["9.45 开会", "9.45", "2026-12-09", "09:45", "开会"],
     ["中午1点吃饭", "中午1点", "2026-12-08", "13:00", "吃饭"],
     ["周五开会", "周五", "2026-12-11", undefined, "开会"],
     ["星期二交", "星期二", "2026-12-08", undefined, "交"],
@@ -332,6 +347,17 @@ describe("a due written in a title", () => {
     expect(findDue(text, now, "monday")?.date).toBe(findDue(`${day} 交报告`, now, "monday")?.date);
   });
 
+  test("the night's small hours are today's once it is past midnight", () => {
+    const late = { today: "2026-12-08", time: "00:30" };
+    expect(findDue("今晚1点看球", late, "monday")).toMatchObject({ date: "2026-12-08", time: "01:00" });
+    expect(findDue("明晚1点看球", late, "monday")).toMatchObject({ date: "2026-12-10", time: "01:00" });
+  });
+
+  test("最早, 最晚 and 晚一点 say no part of the day, and 如今 no day", () => {
+    expect(read("最晚8点前交")).toMatchObject({ written: "8点前", time: "08:00" });
+    expect(["晚一点去", "早点睡", "如今天气冷", "前晚8点"].map((text) => findDue(text, now, "monday"))).toEqual([null, null, null, null]);
+  });
+
   test("one written as tomorrow says so, for the hours after midnight", () => {
     for (const text of ["明天交", "明早7点跑步", "明晚聚餐", "Call Ann 3pm tomorrow"]) expect(findDue(text, now, "monday")?.tomorrow, text).toBe(true);
     for (const text of ["后天交", "周三交", "1天后交", "tonight"]) expect(findDue(text, now, "monday"), text).not.toHaveProperty("tomorrow");
@@ -459,6 +485,7 @@ describe("a span written in a title", () => {
     ["下午3点到4点开会", "下午3点到4点", "2026-12-08", "15:00", "16:00"],
     ["上午11点到下午1点 午餐", "上午11点到下午1点", "2026-12-08", "11:00", "13:00"],
     ["今晚8点到10点看球", "今晚8点到10点", "2026-12-08", "20:00", "22:00"],
+    ["今晚10点到12点看球", "今晚10点到12点", "2026-12-08", "22:00", "23:59"],
     // Started already today, tomorrow's, as a time alone.
     ["3点到4点半 打球", "3点到4点半", "2026-12-09", "03:00", "04:30"],
     ["两点到三点 午休", "两点到三点", "2026-12-09", "02:00", "03:00"],
