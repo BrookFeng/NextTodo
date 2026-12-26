@@ -39,12 +39,18 @@ export interface DatesDraft {
   repeat: RepeatDraft;
   /** The start of the span, `days` before the due date, moving with it (docs/design/dates.md#时段). */
   from: Side & { days: number };
+  /** The due date as picking the start left it, and as it `was` before, so `long` after the start: while it stays there, the
+   * next start picked goes by how it was, not by those tried on the way. */
+  picked: { due: DueAt; was: { due: DueAt; long: number } } | null;
   /** When it can be done from: a day, whatever becomes of the due date; `back`, picked by how long before that
    * (docs/design/dates.md#可做时间). */
   start: Side & { date: string; back: boolean };
   /** The task's reminders of each kind. */
   reminders: Record<DatesTab, Remind[]> & { at: RemindAt[] };
 }
+
+/** The due date and its time, "" for none, with the day its repeat is counted from. */
+type DueAt = Pick<RepeatDraft, "anchor" | "date"> & Pick<Side, "time">;
 
 /** The longest a start is counted back from the due date. */
 export const MAX_AHEAD = 365;
@@ -74,6 +80,7 @@ export function datesDraft(t: Dated, opened: DatesTab, adding: { day?: string; t
     due: { on: timing !== null, time, after: !!t.due_after, days: t.due_after?.days ?? 7 },
     repeat: repeatDraft(t.due?.repeat, t.due?.date ?? adding?.day ?? later, today),
     from: from ? { on: true, days: daysBefore(from.date, due.date), time: from.time ?? "" } : { on: false, days: freshFrom(time).days, time: "" },
+    picked: null,
     start: { on: t.start !== null, date: t.start ?? (due && (back || due.date < today) ? due.date : today), time: t.start_time ?? "", back },
     reminders,
   };
@@ -117,13 +124,15 @@ export const dueAfter = (d: DatesDraft, after: boolean): DatesDraft => set({ ...
  * one set anew. */
 function spanFrom(d: DatesDraft, date: string, time: string): DatesDraft {
   const minutes = (time: string) => (time ? minutesOf(time) : 0);
-  const long = (from: { days: number; time: string }) => from.days * 1440 + minutes(d.due.time) - minutes(from.time);
-  const from = { days: daysBefore(date, d.repeat.date), time };
-  if (long(from) > 0) return withSide({ ...d, from: { ...d.from, days: from.days } }, "from", time);
-  const end = minutes(time) + long(d.from.on && long(d.from) > 0 ? d.from : freshFrom(d.due.time));
-  const days = Math.floor(end / 1440);
-  const to = withSide({ ...d, from: { ...d.from, days }, repeat: onDay(d.repeat, plus(date, days)) }, "from", time);
-  return d.due.time ? withSide(to, "due", timeAt(end % 1440)) : to;
+  const now: DueAt = { anchor: d.repeat.anchor, date: d.repeat.date, time: d.due.time };
+  const long = (from: { days: number; time: string }) => from.days * 1440 + minutes(now.time) - minutes(from.time);
+  const was = d.picked && same(d.picked.due, now) ? d.picked.was : { due: now, long: long(d.from.on && long(d.from) > 0 ? d.from : freshFrom(now.time)) };
+  const left = daysBefore(date, was.due.date) * 1440 + minutes(was.due.time) - minutes(time);
+  const end = minutes(time) + was.long;
+  const on = plus(date, Math.floor(end / 1440));
+  const due = left > 0 ? was.due : { anchor: on, date: on, time: now.time && timeAt(end % 1440) };
+  const to = withSide({ ...d, picked: { due, was }, from: { ...d.from, days: daysBefore(date, due.date) }, repeat: { ...d.repeat, anchor: due.anchor, date: due.date } }, "from", time);
+  return due.time === now.time ? to : withSide(to, "due", due.time);
 }
 
 /** Its span starting on `date`. */

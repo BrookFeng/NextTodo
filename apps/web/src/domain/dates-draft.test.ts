@@ -46,6 +46,12 @@ test("a start at the due or after it takes the due along, the span as long as it
   expect(span(withFrom(open(timed), "23:30"), timed)).toEqual(["2026-12-28", "23:30", "2026-12-29", "00:30"]);
   const days: Partial<Dated> = { due: { date: "2026-12-28", from: { date: "2026-12-26" } } };
   expect(span(fromOn(open(days), "2026-12-28"), days)).toEqual(["2026-12-28", undefined, "2026-12-30", undefined]);
+  // Picking on, a day or a time, goes by the due as it was set, until that is set itself.
+  const late = withFrom(fromOn(open(timed), "2026-12-30"), "14:30");
+  expect(span(late, timed)).toEqual(["2026-12-30", "14:30", "2026-12-30", "15:30"]);
+  expect(span(fromOn(late, "2026-12-28"), timed)).toEqual(["2026-12-28", "14:30", "2026-12-28", "15:00"]);
+  expect(span(withFrom(fromOn(late, "2026-12-27"), "14:00"), timed)).toEqual(["2026-12-27", "14:00", "2026-12-28", "15:00"]);
+  expect(span(fromOn(dueOn(late, "2026-12-31"), "2026-12-28"), timed)).toEqual(["2026-12-28", "14:30", "2026-12-31", "15:30"]);
   // Not set before, as long as one set anew: an hour, or a day.
   const [at, on]: Partial<Dated>[] = [{ due: { date: TODAY, time: "18:00" } }, { due: { date: TODAY } }];
   expect(span(fromOn(open(at), "2026-12-26"), at)).toEqual(["2026-12-26", "17:00", "2026-12-26", "18:00"]);
