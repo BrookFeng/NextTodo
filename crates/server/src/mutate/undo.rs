@@ -282,13 +282,17 @@ impl Cx<'_> {
                 })
                 .map(|e| match e {
                     // A folder shared from within another has no parent for its members, and is as the
-                    // plugin's folder it is in (Side::folder): where it stayed, that is all they don't see
-                    // of it.
+                    // plugin's folder or the archived one it is in (Side::folder): where it stayed, that is all
+                    // they don't see of it.
                     Effect::Folder(Change::Updated { before, after }) if before.parent_id == after.parent_id => {
-                        Effect::Folder(Change::Updated {
-                            before: Folder { parent_id: None, plugin: None, ..before.clone() },
-                            after: Folder { parent_id: None, plugin: None, ..after.clone() },
-                        })
+                        let turned = before.archived_at != after.archived_at;
+                        let of_it = |f: &Folder| Folder {
+                            parent_id: None,
+                            plugin: None,
+                            archived_at: f.archived_at.filter(|_| turned),
+                            ..f.clone()
+                        };
+                        Effect::Folder(Change::Updated { before: of_it(before), after: of_it(after) })
                     }
                     e => e.clone(),
                 })

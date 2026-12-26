@@ -298,6 +298,10 @@ async fn a_shared_folder_is_put_aside_for_its_members_with_the_one_it_is_in() {
     assert_eq!(told[0]["before"]["archived_at"], Value::Null);
     let log = s.t.ok(&s.bob, "log", json!({ "limit": 1 })).await;
     assert!(text(&log).ends_with("归档文件夹 @alice/装修"), "{}", text(&log));
+    // What he changes of it meanwhile he can take back.
+    let r = s.t.mutate(&s.bob, json!([{ "op": "folder.update", "id": s.home, "description": "钥匙在门垫下" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    s.t.ok(&s.bob, "undo", json!({ "batch": r.body["seq"] })).await;
     // Renamed meanwhile, it is archived to him still; and it stays so while a folder around it is.
     let ops = json!([{ "op": "folder.update", "id": s.home, "name": "新家" }]);
     assert_eq!(s.t.mutate(&s.alice, ops).await.status, StatusCode::OK);
