@@ -378,7 +378,7 @@ function DialogFrame({ title, close, children }: { title: string; close(): void;
     <Dialog.Root open onOpenChange={(o) => !o && close()}>
       <Dialog.Portal container={root}>
         <Dialog.Overlay ref={scrim} className="dialog-scrim enter">
-          <Dialog.Content className="dialog" role="alertdialog" aria-describedby={undefined} onCloseAutoFocus={back}>
+          <Dialog.Content className="dialog" role="alertdialog" aria-describedby={undefined} onCloseAutoFocus={back} onInteractOutside={pressedOutside}>
             <Dialog.Title asChild>
               <h3>{title}</h3>
             </Dialog.Title>

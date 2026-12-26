@@ -55,6 +55,7 @@ test("a plugin's change puts nothing into an archived folder unless it takes tha
     { op: "task.create", id: id(6), title: "听力", folder_id: id(2) },
     { op: "task.update", id: id(5), folder_id: id(1) },
     { op: "folder.create", id: id(3), name: "语法", parent_id: id(2) },
+    { op: "ai_job.create", id: id(8), folder_id: id(2), text: "听写、跟读", local_time: "2026-11-20 10:00 星期五" },
   ];
   for (const add of adds) expect([fillsArchive(board(d), [add]), fillsArchive(board(d), [back, add]), fillsArchive(board(d), [add, back])]).toEqual([true, false, true]);
   // What is in it changes, and leaves.

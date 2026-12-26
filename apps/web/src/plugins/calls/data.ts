@@ -74,7 +74,8 @@ export const dataCalls = {
     const readable = seenBy(was.all, was.board.me, plugin.id, may("read"), limit).attachments;
     if (read.ops.some((op) => op.op === "attachment.update" && op.task_id !== undefined && !readable.some((a) => a.id === op.id)))
       throw new Refused("forbidden", tr("插件只能移动它读得到的附件"));
-    if (fillsArchive(was.board, read.ops)) throw new Refused("invalid", tr("文件夹已归档，不能添加事项"));
+    // As all the data has them, its hidden folders too.
+    if (fillsArchive(new Board(was.all, was.board.now, was.board.me), read.ops)) throw new Refused("invalid", tr("文件夹已归档，不能添加事项"));
     if (!read.ops.length) return;
     if (needs.has("share")) return void (await online(read.ops));
     const { id, effects } = commit(read.ops, plugin.id, !may("read") || !!limit);

@@ -37,10 +37,11 @@ pub fn past_due(t: &Task, now: &Now) -> bool {
 pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> Date, keep: impl Fn(&Task) -> bool) -> Recap<'a> {
     let within = |d: &Date| (from..=to).contains(&d);
     let kept = |t: &Task| b.mine(t) && b.shows(t.folder_id, Show::Tree) && keep(t);
-    let mut days: HashMap<_, (&'a Task, Vec<Date>)> = HashMap::new();
+    // With the days done, when: known only of one done for good.
+    let mut days: HashMap<_, (&'a Task, Vec<Date>, Option<i64>)> = HashMap::new();
     for r in b.completions().iter().filter(|r| !r.deleted && within(&r.done)) {
         if let Some(t) = b.task(r.task_id).filter(|t| kept(t)) {
-            days.entry(t.id).or_insert((t, Vec::new())).1.push(r.done.clone());
+            days.entry(t.id).or_insert((t, Vec::new(), None)).1.push(r.done.clone());
         }
     }
     // Done for good: by its record when it repeated, which is there already.
@@ -48,10 +49,12 @@ pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> 
         if let Some(d) = t.done_at.map(&day_of).filter(within)
             && ending_record(b, t).is_none()
         {
-            days.entry(t.id).or_insert((t, Vec::new())).1.push(d);
+            let of = days.entry(t.id).or_insert((t, Vec::new(), None));
+            of.1.push(d);
+            of.2 = t.done_at;
         }
     }
-    let mut order: Vec<&'a Task> = days.values().map(|(t, _)| *t).collect();
+    let mut order: Vec<&'a Task> = days.values().map(|(t, ..)| *t).collect();
     b.sort(&mut order);
     let rank: HashMap<_, usize> = order.iter().enumerate().map(|(i, t)| (t.id, i)).collect();
     let mut folders: HashMap<Option<FolderId>, usize> = HashMap::new();
@@ -59,11 +62,12 @@ pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> 
         let n = folders.len();
         folders.entry(t.folder_id).or_insert(n);
     }
+    let at: HashMap<_, Option<i64>> = days.iter().map(|(id, (_, _, at))| (*id, *at)).collect();
     let mut done: Vec<Recapped> = days
         .into_values()
-        .map(|(task, list)| Recapped { task, count: list.len(), last: list.into_iter().max().expect("done once at least") })
+        .map(|(task, list, _)| Recapped { task, count: list.len(), last: list.into_iter().max().expect("done once at least") })
         .collect();
-    done.sort_by_cached_key(|d| (folders[&d.task.folder_id], d.last.clone(), d.task.done_at, rank[&d.task.id]));
+    done.sort_by_cached_key(|d| (folders[&d.task.folder_id], d.last.clone(), at[&d.task.id], rank[&d.task.id]));
     let mut overdue: Vec<&'a Task> =
         b.tasks().filter(|t| b.active(t) && t.due.as_ref().is_some_and(|d| within(&d.date)) && past_due(t, b.now()) && kept(t)).collect();
     b.by_due(&mut overdue);
