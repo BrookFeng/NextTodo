@@ -1,14 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A button of a plugin's card, over the picture the card is drawn as (CardWidget.kt): `button_room` keeps clear all around
-     where it is on the picture. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/button_room"
+<!-- A button of a plugin's card, over the picture the card is drawn as (CardWidget.kt), and a wheel on it while its tap is under
+     way. By its share of the picture, stretched to the widget: some home screens draw a widget at another size than they say.
+     Each of the layouts leaves its one child a share of its width or height, by the sum of weights set. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/from_left"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:gravity="end"
+    android:layoutDirection="ltr"
+    android:orientation="horizontal">
 
-    <FrameLayout
-        android:id="@+id/button"
-        android:layout_width="match_parent"
+    <LinearLayout
+        android:id="@+id/from_top"
+        android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:background="@drawable/widget_card_button" />
-</FrameLayout>
+        android:layout_weight="1"
+        android:clipChildren="false"
+        android:gravity="bottom"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/to_right"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipChildren="false"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:id="@+id/to_bottom"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clipChildren="false"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/button"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_card_button"
+                    android:clipChildren="false">
+
+                    <FrameLayout
+                        android:id="@+id/busy"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center"
+                        android:visibility="gone">
+
+                        <!-- A ground of its own, as the button may be of any colour. -->
+                        <ImageView
+                            android:id="@+id/busy_ground"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:src="@drawable/ic_widget_dot" />
+
+                        <ProgressBar
+                            android:id="@+id/busy_wheel"
+                            style="?android:attr/progressBarStyleSmall"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_gravity="center" />
+                    </FrameLayout>
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

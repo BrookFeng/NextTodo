@@ -3,11 +3,13 @@ package cn.juniexd.nexttodo.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,16 +17,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
-import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
@@ -32,18 +30,15 @@ import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.absolutePadding
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
-import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -55,7 +50,6 @@ import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
 import java.time.LocalDate
-import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -281,8 +275,10 @@ object Cards {
 
 /** The home-screen card of a plugin's: see docs/android/widgets.md#插件卡片. */
 class CardWidget : GlanceAppWidget() {
-    /** As much of the card as fits the size it is. */
-    override val sizeMode = SizeMode.Exact
+    /** As much of the card as fits the size it is. Once, as the other widgets, with a picture for each way the phone is held
+     * (`CardImage`): from Android 12, a launcher that names its sizes a little larger than it draws them would show the smallest of
+     * several, the one for the phone on its side, squeezed. On a phone that folds, one for each size on its screens. */
+    override val sizeMode = if (folds) SizeMode.Exact else SizeMode.Single
 
     override val previewSizeMode = previewAt(150.dp, 150.dp)
 
@@ -292,7 +288,9 @@ class CardWidget : GlanceAppWidget() {
         val first = Cards.firstShown(context, widget)
         provideContent {
             val shown = Owed.shown(widget, first, changes)
-            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { CardContent(shown.speaking, widget, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) {
+                if (folds) CardContent(shown.speaking, widget, shown) else AtItsSize(widget) { CardContent(shown.speaking, widget, shown) }
+            }
         }
     }
 
@@ -311,57 +309,66 @@ private fun CardContent(context: Context, widget: Int, shown: CardShown) {
             card == null -> Note(context.getString(if (shown.chosen == null) R.string.pick_card else R.string.card_gone), picking(context, widget))
             else -> {
                 val onClick = open(context, "nexttodo://plugin/${card.plugin}")
-                shown.pictures?.get(LocalSize.current)?.let { CardImage(context, widget, shown, card, it, onClick) } ?: CardBody(context, card, shown.look.scale, onClick)
+                if (LocalSize.current in shown.pictures.orEmpty()) CardImage(context, widget, shown, card, onClick) else CardBody(context, card, shown.look.scale, onClick)
             }
         }
     }
 }
 
-/** `card` as its plugin draws it, read out as the app's: tapped, it opens `onClick`, but on a button of its own. */
+/** `card` as its plugin draws it, by the way the phone is held: tapped, it opens `onClick`, but on a button of its own. */
 @Composable
-private fun ColumnScope.CardImage(context: Context, widget: Int, shown: CardShown, card: PluginCard, picture: CardPicture, onClick: Action) {
+private fun ColumnScope.CardImage(context: Context, widget: Int, shown: CardShown, card: PluginCard, onClick: Action) {
+    val colors = LocalColors.current
+    val pictures = shown.pictures.orEmpty()
+    val at = { size: DpSize -> cardViews(context, widget, shown, card, size, pictures.getValue(size), colors) }
+    val aside = if (folds) null else sizesHeld(context, widget)?.second?.takeIf { it != LocalSize.current && it in pictures }
+    Box(GlanceModifier.defaultWeight().fillMaxWidth().clickable(onClick)) {
+        AndroidRemoteViews(at(LocalSize.current).let { if (aside == null) it else RemoteViews(at(aside), it) }, GlanceModifier.fillMaxSize())
+    }
+}
+
+/** `picture` of `card`, of `size`, read out as the app's card, with its buttons to tap over it. */
+private fun cardViews(context: Context, widget: Int, shown: CardShown, card: PluginCard, size: DpSize, picture: CardPicture, colors: Colors): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.widget_picture)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         views.setIcon(R.id.picture, "setImageIcon", Icon.createWithBitmap(picture.day.bitmap), Icon.createWithBitmap(picture.night.bitmap))
     } else {
-        val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-        views.setImageViewBitmap(R.id.picture, if (night) picture.night.bitmap else picture.day.bitmap)
+        views.setImageViewBitmap(R.id.picture, if (night(context)) picture.night.bitmap else picture.day.bitmap)
     }
     views.setContentDescription(R.id.picture, listOfNotNull(card.title, card.value, card.text).joinToString(context.getString(R.string.card_comma)))
     // Put on the views the widget has, those of the drawing before would stay under these.
     views.removeAllViews(R.id.buttons)
     if (shown.acts) {
-        val size = LocalSize.current
-        val px = { dp: Float -> (dp * context.resources.displayMetrics.density).roundToInt() }
         for (b in picture.day.buttons) {
             val button = RemoteViews(context.packageName, R.layout.widget_card_button)
-            button.setViewPadding(R.id.button_room, px(b.left), px(b.top), px(size.width.value - b.right), px(size.height.value - b.bottom))
+            val (left, top) = b.left / size.width.value to b.top / size.height.value
+            button.setFloat(R.id.from_left, "setWeightSum", 1 / (1 - left))
+            button.setFloat(R.id.from_top, "setWeightSum", 1 / (1 - top))
+            button.setFloat(R.id.to_right, "setWeightSum", (1 - left) / (b.right / size.width.value - left))
+            button.setFloat(R.id.to_bottom, "setWeightSum", (1 - top) / (b.bottom / size.height.value - top))
             button.setContentDescription(R.id.button, b.label)
             if (b.round) button.setInt(R.id.button, "setBackgroundResource", R.drawable.widget_card_button_round)
             button.setOnClickPendingIntent(R.id.button, CardCalls.intent(context, widget, card.plugin, card.name, b.action))
+            if (b.action == shown.busy) button.setBusy(context, colors)
             views.addView(R.id.buttons, button)
         }
     }
-    Box(GlanceModifier.defaultWeight().fillMaxWidth().clickable(onClick)) {
-        AndroidRemoteViews(views, GlanceModifier.fillMaxSize())
-        picture.day.buttons.find { shown.busy != null && it.action == shown.busy }?.let { Busy(it) }
+    return views
+}
+
+/** Has the wheel on a button turn, its tap under way. */
+private fun RemoteViews.setBusy(context: Context, colors: Colors) {
+    val (ground, wheel) = colors.grounds to colors.primaries
+    setViewVisibility(R.id.busy, View.VISIBLE)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        setColorInt(R.id.busy_ground, "setColorFilter", ground.first, ground.second)
+        setColorStateList(R.id.busy_wheel, "setIndeterminateTintList", ColorStateList.valueOf(wheel.first), ColorStateList.valueOf(wheel.second))
+    } else {
+        setInt(R.id.busy_ground, "setColorFilter", if (night(context)) ground.second else ground.first)
     }
 }
 
-private val BUSY = 28.dp
-
-/** Turns on button `b` while its tap is under way, on a ground of its own, as the button may be of any colour. */
-@Composable
-private fun Busy(b: CardButton) {
-    val colors = LocalColors.current
-    val from = { a: Float, b: Float -> (((a + b) / 2).dp - BUSY / 2).coerceAtLeast(0.dp) }
-    Box(GlanceModifier.fillMaxSize().absolutePadding(left = from(b.left, b.right), top = from(b.top, b.bottom))) {
-        Box(GlanceModifier.size(BUSY), Alignment.Center) {
-            Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(BUSY), colorFilter = ColorFilter.tint(colors.background))
-            CircularProgressIndicator(GlanceModifier.size(16.dp), colors.primary)
-        }
-    }
-}
+private fun night(context: Context) = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
 /** Picks the card widget `id` shows (`CardWidgetConfigure`). The address only tells the widgets' taps apart, which would
  * otherwise be one `PendingIntent`, the last widget's. */

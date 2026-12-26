@@ -76,6 +76,11 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.
 
 
+#### Widgets and quick windows
+
+- Fixed plugin card widgets looking squashed, with buttons out of place, on some phones' home screens.
+- Fixed plugin card widgets briefly flashing black when a button on them is tapped, on some phones' home screens.
+
 #### Appearance
 
 - Fixed pages with a search box, and dialogs such as the new folder one, reaching past the right edge of the screen and scrolling sideways on phones with another font.

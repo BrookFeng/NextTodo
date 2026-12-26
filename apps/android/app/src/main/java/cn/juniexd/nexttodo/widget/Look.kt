@@ -9,6 +9,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -192,6 +193,10 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
 
     /** One's own text colour, `alpha` of it, or else the palette's `c`. */
     private fun faint(alpha: Float, c: Palette.() -> Color) = own?.let { fixed(it.copy(alpha = alpha)) } ?: of(c)
+
+    /** `background` and `primary` by day and by night, for the views Glance doesn't make. */
+    val grounds = ground.first.toArgb() to ground.second.toArgb()
+    val primaries = tones.first.primary.toArgb() to tones.second.primary.toArgb()
 
     /** The background, by day and by night, and how opaque it is. */
     val background = ColorProvider(day = ground.first, night = ground.second)

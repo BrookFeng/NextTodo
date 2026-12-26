@@ -7,6 +7,7 @@ import android.os.Build
 import cn.juniexd.nexttodo.reminders.ReminderReceiver
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.Widget
+import cn.juniexd.nexttodo.widget.folds
 import java.io.File
 
 /** Runs first whenever the app's process starts, for its page, the widget, a reminder or a refresh. */
@@ -18,6 +19,7 @@ class NextTodoApp : Application() {
         Zone.apply(this)
         Server.migrate(this)
         RunLog.open(this)
+        folds = packageManager.hasSystemFeature("android.hardware.sensor.hinge_angle")
         Channels.create(this)
         // The system tells only receivers registered at run time of the phone being unlocked.
         registerReceiver(ReminderReceiver(), IntentFilter(Intent.ACTION_USER_PRESENT))

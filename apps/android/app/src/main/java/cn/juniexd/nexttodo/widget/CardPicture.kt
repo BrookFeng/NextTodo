@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as Paint
 import android.graphics.Path
-import android.os.Build
 import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
@@ -61,7 +60,7 @@ internal object CardPictures {
      * WebView not come to it, the card being drawn without its HTML then. */
     suspend fun of(context: Context, id: Int, html: String, dress: CardDress, look: Look, dark: Pair<Boolean, Boolean>): Map<DpSize, CardPicture>? = drawing.withLock {
         val metrics = context.resources.displayMetrics
-        val sizes = sizes(context, id)
+        val sizes = if (folds) named(context, id) else sizesHeld(context, id)?.toList().orEmpty().distinct()
         // Both pictures of each size go to the launcher at once, which takes one and a half screens of pixels.
         val pixels = sizes.sumOf { (it.width.value * it.height.value * metrics.density * metrics.density).toDouble() } * if (dark.first == dark.second) 1 else 2
         val density = metrics.density * sqrt((metrics.widthPixels * metrics.heightPixels * 1.2 / pixels).coerceAtMost(1.0)).toFloat()
@@ -81,18 +80,11 @@ internal object CardPictures {
         pages.mapValues { (_, by) -> CardPicture(now.getValue(by.first), now.getValue(by.second)) }
     }
 
-    /** The sizes the launcher has for the widget `id`, held upright and on its side, as Glance draws one for each. */
-    private fun sizes(context: Context, id: Int): List<DpSize> {
+    /** The sizes the launcher of a phone that folds names for the widget `id`, as Glance draws one for each. */
+    private fun named(context: Context, id: Int): List<DpSize> {
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.takeIf { it.isNotEmpty() }?.let { return it.map { s -> DpSize(s.width.dp, s.height.dp) }.distinct() }
-        }
-        val given = { key: String -> options.getInt(key).takeIf { it > 0 } }
-        val pair = { wide: String, high: String -> given(wide)?.let { w -> given(high)?.let { h -> DpSize(w.dp, h.dp) } } }
-        return listOfNotNull(
-            pair(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
-            pair(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
-        ).distinct()
+        val named = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.takeIf { it.isNotEmpty() }
+        return named?.map { DpSize(it.width.dp, it.height.dp) }?.distinct() ?: sizesHeld(context, id)?.toList().orEmpty().distinct()
     }
 
     /** The page of `html`: as the app draws a card (`views/plugin-cards.tsx`), but as high as the widget; the text in one's own
@@ -156,7 +148,7 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
                     web.draw(canvas)
                 }
                 Drawn(bitmap, buttons)
-            }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture drawn in ${SystemClock.elapsedRealtime() - start} ms") }
+            }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture of ${(page.wide / density).roundToInt()} by ${(page.high / density).roundToInt()} dp drawn in ${SystemClock.elapsedRealtime() - start} ms") }
         } finally {
             web.destroy()
         }
