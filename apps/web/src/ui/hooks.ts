@@ -32,12 +32,12 @@ export const useInSight = () =>
 export const useWideWindow = () => useSyncExternalStore(onWidth, isWideWindow);
 const wideWindow = () => across(phoneScreen() ? 1000 : 640);
 const isWideWindow = () => held ?? matchMedia(wideWindow()).matches;
+/** By the window's size, not the query, which is another on the other screen of a phone that folds. */
 function onWidth(onChange: () => void) {
-  const m = matchMedia(wideWindow());
-  m.addEventListener("change", onChange);
+  addEventListener("resize", onChange);
   released.add(onChange);
   return () => {
-    m.removeEventListener("change", onChange);
+    removeEventListener("resize", onChange);
     released.delete(onChange);
   };
 }

@@ -123,6 +123,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the back button lying over the large title on phones on scrolling a page a little.
 - Fixed the marks of days off covering the date, and rows being cramped, in the date dialog with the largest system text.
 - Fixed an open dialog closing, with what wasn't saved, as the window is resized or a folding phone unfolded.
+- Fixed the phone layout sometimes staying after a folding phone is unfolded.
 
 #### AI and agents
 
