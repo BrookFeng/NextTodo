@@ -1,9 +1,10 @@
 // Which of the calendar's views shows, and the day picked in it (docs/ui/calendar.md); what it draws (calendar.tsx) is
 // fetched later.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useSearchParams } from "wouter";
 import { inPanel, widgetLabel, widgetTitlesKey } from "../desktop";
-import { isoDate } from "../domain/dates";
+import { day, isoDate } from "../domain/dates";
 import type { Slot } from "../domain/timegrid";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
@@ -15,7 +16,7 @@ import { useWide } from "../ui/hooks";
 import { later } from "../ui/later";
 import { CALENDAR_VIEW } from "./nav";
 
-export const CalendarBody = later(() => import("./calendar").then((m) => m.CalendarBody));
+const Body = later(() => import("./calendar").then((m) => m.CalendarBody));
 export const AgendaBody = later(() => import("./calendar").then((m) => m.AgendaBody));
 
 export const VIEWS = ["month", "week", "year", "time"] as const;
@@ -78,3 +79,39 @@ export function useCalendarPick(now: Date, view: CalendarView) {
 }
 
 export type CalendarPick = ReturnType<typeof useCalendarPick>;
+
+export interface CalendarProps {
+  now: Date;
+  view: CalendarView;
+  onView(v: CalendarView): void;
+  pick: CalendarPick;
+  compact?: boolean;
+  head?: HTMLElement | null;
+  hero?: boolean;
+}
+
+/** The calendar, on the view and the day in it that a link asks for, as the “时间轴” widget and the panel do
+ * (`?view=time&on=2026-11-26`): taken once, the link then put away; and at once, for the add box is there before the calendar is
+ * fetched, and adds to that day. */
+export function CalendarBody(p: CalendarProps) {
+  const [params] = useSearchParams();
+  const [location, navigate] = useLocation();
+  const timeGrid = useTimeGridOn();
+  const asked = params.get("view");
+  const linked = VIEWS.find((v) => v === asked);
+  const on = params.get("on");
+  // In the time grid, a half hour of it.
+  const slot = params.get("at");
+  useEffect(() => {
+    if (asked === null) return;
+    if (linked) {
+      // With the time grid turned off, the week it would show.
+      p.onView(linked === "time" && !timeGrid ? "week" : linked);
+      // A day there is, from a link typed in too.
+      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) p.pick.pick(on, slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) ? { time: slot } : undefined);
+    }
+    // `add` stays for the add box, which takes it once it shows.
+    navigate(params.has("add") ? `${location}?add` : location, { replace: true });
+  });
+  return <Body {...p} />;
+}

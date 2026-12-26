@@ -4,7 +4,6 @@
 import { CalendarRange, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/data";
 import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearAround, yearTitle } from "../domain/dates";
@@ -17,7 +16,6 @@ import { useKeptOn } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
-import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
 import { Batches } from "../ui/batches";
 import { Select } from "../ui/controls";
@@ -31,7 +29,7 @@ import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { BatchButton, GroupChoice, useBatch, useChoice, useListed } from "./batch";
 import { movable, useCalendarDrag, useStretchDrag } from "./calendar-drag";
-import { type CalendarPick, type CalendarView, VIEWS, useMonthTitles, useViews } from "./calendar-view";
+import { type CalendarProps, type CalendarView, useMonthTitles, useViews } from "./calendar-view";
 import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
@@ -59,34 +57,8 @@ function turned(date: string, view: CalendarView, by: number, days = 7): string 
 /** The calendar in `view`, which the year turns into the month of a day picked in it. Its month and the
  * buttons beside it are the page's title row, in the page's `head` once there: on a phone (`hero`) with the views in a
  * menu and the days of the week under it, over what scrolls; on a computer the month written with titles filling the height. */
-export function CalendarBody({
-  now,
-  view,
-  onView,
-  pick: { picked, at, pick, write },
-  compact = false,
-  head,
-  hero = false,
-}: {
-  now: Date;
-  view: CalendarView;
-  onView(v: CalendarView): void;
-  pick: CalendarPick;
-  compact?: boolean;
-  head?: HTMLElement | null;
-  hero?: boolean;
-}) {
+export function CalendarBody({ now, view, onView, pick: { picked, at, pick, write }, compact = false, head, hero = false }: CalendarProps) {
   const { board } = useView();
-  // A view and a day in it, as the “时间轴” widget and the panel link to them (`?view=time&on=2026-11-26`):
-  // taken once, the link then put away.
-  const [params] = useSearchParams();
-  const [location, navigate] = useLocation();
-  const asked = params.get("view");
-  const linked = VIEWS.find((v) => v === asked);
-  const on = params.get("on");
-  // In the time grid, a half hour of it.
-  const slot = params.get("at");
-  const timeGrid = useTimeGridOn();
   const views = useViews();
   const noted = useDayShown();
   const color = useTaskColor();
@@ -95,17 +67,6 @@ export function CalendarBody({
   // The panel's and the desktop widgets' month with titles fills the window, as Android's month widget, with no list
   // under it: a title opens its task, and a day is picked to add to.
   const fills = titles && compact;
-  useEffect(() => {
-    if (asked === null) return;
-    if (linked) {
-      // With the time grid turned off, the week it would show.
-      onView(linked === "time" && !timeGrid ? "week" : linked);
-      // A day there is, from a link typed in too.
-      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on, slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) ? { time: slot } : undefined);
-    }
-    // `add` stays for the add box, which takes it once it shows.
-    navigate(params.has("add") ? `${location}?add` : location, { replace: true });
-  });
   const { selected, close } = useSelection();
   const wide = useWide();
   const today = isoDate(now);
