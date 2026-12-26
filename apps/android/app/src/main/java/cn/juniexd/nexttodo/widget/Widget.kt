@@ -829,11 +829,21 @@ object Widget {
     private const val START = "widget-start"
 }
 
-/** A widget's: what the launcher has it draw, just put there or the phone started, it is owed too (`Owed`). */
+/** A widget's: what the launcher has it draw, just put there, resized or the phone started, it is owed too (`Owed`). */
 abstract class OwedReceiver : GlanceAppWidgetReceiver() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         Owed.add(context, appWidgetIds.toList())
         super.onUpdate(context, appWidgetManager, appWidgetIds)
+    }
+
+    /** Resized, one drawn once is drawn again through Glance's update: its own handling of this does nothing for it. */
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val resized = intent.action == AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED && id != AppWidgetManager.INVALID_APPWIDGET_ID
+        if (!resized || glanceAppWidget.sizeMode != SizeMode.Single) return super.onReceive(context, intent)
+        resizings.update { it + 1 }
+        Owed.add(context, listOf(id))
+        super.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
     }
 }
 
@@ -847,14 +857,6 @@ abstract class WidgetReceiver : OwedReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         Widget.removed(context, appWidgetIds)
-    }
-
-    /** Resized, it is drawn again through Glance's update: its own handling of this does nothing for one of one size. */
-    override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (intent.action != AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED || id == AppWidgetManager.INVALID_APPWIDGET_ID) return super.onReceive(context, intent)
-        resizings.update { it + 1 }
-        super.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
     }
 }
 

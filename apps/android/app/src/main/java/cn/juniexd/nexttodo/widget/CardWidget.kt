@@ -432,7 +432,7 @@ private fun Progress(progress: Float, width: Dp) {
 class CardWidgetReceiver : OwedReceiver() {
     override val glanceAppWidget = CardWidget()
 
-    /** Resized, a card its plugin draws is drawn anew: Glance only lays out again what there is. */
+    /** Resized on a phone that folds, a card its plugin draws is drawn anew: Glance only lays out again what there is. */
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
         Owed.add(context, listOf(appWidgetId))
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)

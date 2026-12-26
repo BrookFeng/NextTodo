@@ -4,7 +4,9 @@ import { App } from "../capacitor";
 import { day as parseDay, isoDate } from "../domain/dates";
 import { NextTodo } from "../native";
 import { signedIn } from "../plugins/auth";
+import { tooOld } from "../server-update";
 import { back } from "../ui/back";
+import { session } from "./session";
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
  * does, `nexttodo://plugin/<id>`,
@@ -43,9 +45,10 @@ export async function listen() {
 }
 
 /** Answers the app asking whether this page runs (docs/android.md#停住的页面): in a task of its own, which waits while the page
- * is stopped, though what the app calls in it runs then too. */
+ * is stopped, though what the app calls in it runs then too. Not with no session to do what it is asked for in, nor with the server
+ * too old for the app, all that this page shows then. */
 function answerPings() {
   const { port1, port2 } = new MessageChannel();
-  port1.onmessage = () => void NextTodo.pong();
+  port1.onmessage = () => session() && !tooOld() && void NextTodo.pong();
   void NextTodo.addListener("ping", () => port2.postMessage(null));
 }
