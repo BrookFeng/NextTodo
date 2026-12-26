@@ -89,6 +89,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed the date picker staying open, doing nothing when tapped, on going through overdue tasks when the task is dealt with on another device.
 
+#### Calendar
+
+- Fixed repeating tasks that go over midnight being listed more than once in later months of the calendar.
+
 #### Folders and tags
 
 - Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.

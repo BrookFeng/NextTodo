@@ -469,8 +469,8 @@ export function AgendaBody({ now }: { now: Date }) {
           <section key={date}>
             <h2 className="group-title day">{heading}</h2>
             <div className="group tasks">
-              {due.map(({ task, later }) =>
-                later ? <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
+              {due.map(({ task, later, due: on }) =>
+                later ? <Occurrence path key={`later ${task.id} ${on}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
               )}
             </div>
           </section>
@@ -612,8 +612,8 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
           <div className="group tasks" data-on={date}>
             <Batches name="due">
               {[
-                ...due.map(({ task: t, later }) =>
-                  later ? <Occurrence path key={`later ${t.id}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t),
+                ...due.map(({ task: t, later, due: on }) =>
+                  later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t),
                 ),
                 ...ended.map(row),
               ]}
