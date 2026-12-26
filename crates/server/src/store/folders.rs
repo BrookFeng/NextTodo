@@ -73,6 +73,19 @@ pub fn plugin_area(c: &Connection, id: FolderId) -> rusqlite::Result<Option<Plug
     c.query_row(&sql, [id], row).optional()
 }
 
+/// When the nearest folder around `id` was archived, if one is (docs/design.md#归档).
+pub fn archived_around(c: &Connection, id: FolderId) -> rusqlite::Result<Option<i64>> {
+    c.query_row(
+        "WITH RECURSIVE up(id, far) AS (
+             SELECT parent_id, 1 FROM folders WHERE id = ?1
+             UNION ALL SELECT f.parent_id, far + 1 FROM folders f JOIN up ON f.id = up.id)
+         SELECT archived_at FROM up JOIN folders f ON f.id = up.id WHERE archived_at IS NOT NULL ORDER BY far LIMIT 1",
+        [id],
+        |r| r.get(0),
+    )
+    .optional()
+}
+
 /// Whether folder `id` is archived, or is in one that is (docs/design.md#归档).
 pub fn archived(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
     c.query_row(

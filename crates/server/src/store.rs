@@ -75,9 +75,14 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
     let columns = Folder::names().into_iter().map(|n| if n == "parent_id" { top } else { n }).collect::<Vec<_>>().join(", ");
     let mut folders: Vec<Folder> =
         all(c, &format!("{SHARED} SELECT {columns} FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"), [user], row)?;
-    // Shared from within a plugin's fenced folder, it is as that one (docs/api.md#共享).
-    for f in folders.iter_mut().filter(|f| f.plugin.is_none() && shares.iter().any(|s| s.folder_id == f.id && s.owner != user)) {
-        f.plugin = plugin_area(c, f.id)?;
+    // Shared from within a plugin's fenced folder or an archived one, it is as that one (docs/api.md#共享).
+    for f in folders.iter_mut().filter(|f| shares.iter().any(|s| s.folder_id == f.id && s.owner != user)) {
+        if f.plugin.is_none() {
+            f.plugin = plugin_area(c, f.id)?;
+        }
+        if f.archived_at.is_none() {
+            f.archived_at = archived_around(c, f.id)?;
+        }
     }
     Ok(Snapshot {
         folders,

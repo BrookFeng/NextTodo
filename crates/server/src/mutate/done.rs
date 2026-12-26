@@ -28,9 +28,17 @@ pub(super) struct Seen {
 #[derive(Clone, Default)]
 pub(super) struct Side {
     pub(super) users: Vec<String>,
-    /// When this is a shared folder, its owner, the only one who sees where it is, and the plugin's
-    /// fenced folder it is in: to the others it is at the top, as that folder is (docs/api.md#共享).
-    pub(super) root_of: Option<(String, Option<PluginFolder>)>,
+    /// When this is a shared folder, where it is, which its owner alone sees.
+    pub(super) root_of: Option<Around>,
+}
+
+/// Where the folder shared by `owner` is: in a plugin's fenced folder, or one `archived`. To the others it is at the
+/// top, as that folder is (docs/api.md#共享).
+#[derive(Clone)]
+pub(super) struct Around {
+    pub(super) owner: String,
+    pub(super) area: Option<PluginFolder>,
+    pub(super) archived: Option<i64>,
 }
 
 impl Side {
@@ -50,9 +58,12 @@ impl Side {
     /// The folder as `user` sees it.
     fn folder(&self, f: &Folder, user: &str) -> Folder {
         match &self.root_of {
-            Some((owner, area)) if owner != user => {
-                Folder { parent_id: None, plugin: f.plugin.clone().or_else(|| area.clone()), ..f.clone() }
-            }
+            Some(around) if around.owner != user => Folder {
+                parent_id: None,
+                plugin: f.plugin.clone().or_else(|| around.area.clone()),
+                archived_at: f.archived_at.or(around.archived),
+                ..f.clone()
+            },
             _ => f.clone(),
         }
     }
@@ -100,7 +111,8 @@ impl Done {
                 let (b, a) = (s.before.has(user), s.after.has(user));
                 match &s.effect {
                     Effect::Folder(change) => {
-                        let seen = sided(change, b, a, s.kept)?;
+                        // One kept as it is may be archived with what it is in.
+                        let seen = sided(change, b, a, false)?;
                         let masked = match seen {
                             Change::Created(f) => Change::Created(s.after.folder(&f, user)),
                             Change::Deleted(f) => Change::Deleted(s.before.folder(&f, user)),

@@ -13,7 +13,7 @@ use crate::store;
 use crate::tools::write::copy_name;
 
 use super::Cx;
-use super::done::Side;
+use super::done::{Around, Side};
 use super::places::Space;
 
 impl Cx<'_> {
@@ -115,7 +115,11 @@ impl Cx<'_> {
 
     /// Who sees a folder, it being in `space`, and how.
     fn folder_side(&self, f: &Folder, space: &Space) -> Result<Side, ApiError> {
-        let root_of = if space.root == Some(f.id) { Some((space.owner.clone(), self.area(f.id)?)) } else { None };
+        let root_of = if space.root == Some(f.id) {
+            Some(Around { owner: space.owner.clone(), area: self.area(f.id)?, archived: store::archived_around(self.c, f.id)? })
+        } else {
+            None
+        };
         Ok(Side { users: space.people(), root_of })
     }
 
@@ -203,6 +207,12 @@ impl Cx<'_> {
             return Err(ApiError::conflict(tr!("已共享过名为“{{name}}”的文件夹", name = after.name.as_str())));
         }
         let before_side = self.folder_side(&before, &from)?;
+        // Those shared from within it are, to their members, archived as it is (Side::folder).
+        let shares = if shared || (after.parent_id, after.archived_at.is_some()) == (before.parent_id, before.archived_at.is_some()) {
+            Vec::new()
+        } else {
+            self.sides_within(before.id)?
+        };
         // A folder shared from within this one is, to its members, as the plugin's folder it is in
         // (Side::folder): that changing, they are told anew.
         let area = (after.plugin != before.plugin).then(|| self.area(before.id)).transpose()?;
@@ -228,8 +238,26 @@ impl Cx<'_> {
             }
         }
         let after_side = self.folder_side(&after, &to)?;
+        let id = after.id;
         self.push(Effect::Folder(Change::Updated { before, after }), before_side, after_side, false);
+        if !shares.is_empty() {
+            for ((f, was), (_, is)) in shares.into_iter().zip(self.sides_within(id)?) {
+                self.push(Effect::Folder(Change::Updated { before: f.clone(), after: f }), was, is, true);
+            }
+        }
         Ok(())
+    }
+
+    /// The folders shared from within folder `id`, with who sees them and how.
+    fn sides_within(&self, id: FolderId) -> Result<Vec<(Folder, Side)>, ApiError> {
+        store::shared_within(self.c, id)?
+            .into_iter()
+            .map(|id| {
+                let (f, owner) = self.folder(id)?;
+                let side = self.folder_side(&f, &self.space(&owner, Some(id))?)?;
+                Ok((f, side))
+            })
+            .collect()
     }
 
     /// Cuts the dependencies between the tasks in the subtree rooted at `id` and those outside it.
