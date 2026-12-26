@@ -118,6 +118,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the date dialog scrolling sideways in English on narrow phones.
 - Fixed notices covering the buttons of an open dialog on phones.
 - Fixed the back button lying over the large title on phones on scrolling a page a little.
+- Fixed the marks of days off covering the date, and rows being cramped, in the date dialog with the largest system text.
 
 #### AI and agents
 
