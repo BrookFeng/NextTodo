@@ -7,6 +7,7 @@ import type { Effect } from "../../api/types/Effect";
 import type { Folder } from "../../api/types/Folder";
 import type { FolderId } from "../../api/types/FolderId";
 import type { MutationId } from "../../api/types/MutationId";
+import type { Prefs } from "../../api/types/Prefs";
 import type { Repeat } from "../../api/types/Repeat";
 import type { Role } from "../../api/types/Role";
 import type { Share } from "../../api/types/Share";
@@ -233,19 +234,19 @@ function undoEffects(cx: Cx, id: MutationId) {
       for (const u of s.before.members.filter((u) => s.after.members.includes(u) && isIn(u))) {
         if (back(s, false, (x) => x.viewers.includes(u)) !== s.cur.viewers.includes(u)) setRole(cx, folder_id, u, role(u));
       }
-      // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置), but for what renaming
-      // or deleting a tag changed in the tag styles and kept filters, and dragging the root's tasks in its
-      // sort, each as long as it is as it left it.
-      // Put back beside those set since, the styles may be too many; the filters are never taken away.
+      // Settings set as such are not undone (docs/ui/settings.md#跟着账号的设置), but for what renaming or deleting a tag
+      // changed in the tag styles and kept filters; those set along with other things are. Each as long as it is as the
+      // change left it, each tag's style and each filter by itself; put back beside those set since, the styles may be too
+      // many.
     } else if (e.kind === "prefs") {
       const cur = cx.d.prefs;
       if (!cur || !e.before || !e.after) continue;
       const s = step("prefs", cur, e.before, e.after);
+      const alone = effects.every((e) => e.kind === "prefs");
       const prefs = {
-        ...cur,
+        ...(alone ? cur : restore(s, [...Object.keys(e.before), ...Object.keys(e.after)] as (keyof Prefs)[])),
         tag_styles: putBack(part(s, (p) => p.tag_styles), (style) => style.name),
         filters: putBack(part(s, (p) => p.filters), (f) => f.name),
-        root_sort_by: back(s, false, (p) => p.root_sort_by),
       };
       checkStyles(prefs, "conflict");
       if (!same(cur, prefs)) push(cx, { kind: "prefs", before: cur, after: prefs });

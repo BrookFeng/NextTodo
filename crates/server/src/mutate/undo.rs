@@ -175,23 +175,50 @@ fn put_back<T: Clone + PartialEq, K: PartialEq>(step: Step<[T]>, key: impl Fn(&T
     back
 }
 
-/// The user's settings with the step undone: what renaming or deleting a tag changed in the tag styles and kept filters,
-/// and the root's sort, which dragging its tasks made manual (docs/design.md#排序), each while it is still as the change
-/// left it. Put back beside those set since, the styles may be too many; the filters are never taken away.
+/// The user's settings with the step undone, each while it is still as the change left it, each tag's style and each kept
+/// filter by itself. Put back beside those set since, the styles or the filters may be too many.
 fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
-    let mut prefs = step.cur.clone();
-    let styles = step.part(|p| p.tag_styles.as_ref().map_or(&[][..], TagStyles::get));
-    let back = put_back(styles, |s| s.name.clone());
-    if prefs.tag_styles.as_ref().map_or(&[][..], TagStyles::get) != back {
-        prefs.tag_styles = Some(back.try_into()?);
-    }
-    let filters = step.part(|p| p.filters.as_ref().map_or(&[][..], Filters::get));
-    let back = put_back(filters, |f| f.name.clone());
-    if prefs.filters.as_ref().map_or(&[][..], Filters::get) != back {
-        prefs.filters = Some(back.try_into()?);
-    }
-    prefs.root_sort_by = step.back(false, |p| p.root_sort_by);
-    Ok(prefs)
+    let cur = step.cur;
+    let styles = put_back(step.part(|p| p.tag_styles.as_ref().map_or(&[][..], TagStyles::get)), |s| s.name.clone());
+    let filters = put_back(step.part(|p| p.filters.as_ref().map_or(&[][..], Filters::get)), |f| f.name.clone());
+    Ok(Prefs {
+        language: step.back(false, |p| p.language),
+        reminders: step.back(false, |p| p.reminders.clone()),
+        accent: step.back(false, |p| p.accent),
+        theme: step.back(false, |p| p.theme),
+        plugin_theme: step.back(false, |p| p.plugin_theme.clone()),
+        week_start: step.back(false, |p| p.week_start),
+        time_grid: step.back(false, |p| p.time_grid),
+        holiday_region: step.back(false, |p| p.holiday_region),
+        task_colors: step.back(false, |p| p.task_colors),
+        countdown_all: step.back(false, |p| p.countdown_all),
+        keep_done: step.back(false, |p| p.keep_done),
+        keep_chains: step.back(false, |p| p.keep_chains),
+        add_to: step.back(false, |p| p.add_to.clone()),
+        new_tasks: step.back(false, |p| p.new_tasks),
+        root_sort_by: step.back(false, |p| p.root_sort_by),
+        root_name: step.back(false, |p| p.root_name.clone()),
+        root_color: step.back(false, |p| p.root_color),
+        root_icon: step.back(false, |p| p.root_icon),
+        hidden_from_next: step.back(false, |p| p.hidden_from_next.clone()),
+        calendar_only_mine: step.back(false, |p| p.calendar_only_mine.clone()),
+        tidy_prompts: step.back(false, |p| p.tidy_prompts.clone()),
+        recap_prompts: step.back(false, |p| p.recap_prompts.clone()),
+        ai_pictures: step.back(false, |p| p.ai_pictures),
+        tag_styles: if styles == cur.tag_styles.as_ref().map_or(&[][..], TagStyles::get) {
+            cur.tag_styles.clone()
+        } else {
+            Some(styles.try_into()?)
+        },
+        filters: if filters == cur.filters.as_ref().map_or(&[][..], Filters::get) {
+            cur.filters.clone()
+        } else {
+            Some(filters.try_into()?)
+        },
+        fixed_time_zone: step.back(false, |p| p.fixed_time_zone.clone()),
+        time_zone: step.back(false, |p| p.time_zone.clone()),
+        system_language: step.back(false, |p| p.system_language),
+    })
 }
 
 /// A change as undoing reads it: its number, all it did, what the user was given of that when only some of
@@ -231,8 +258,9 @@ impl Cx<'_> {
         // (docs/design/plugins/folders.md).
         let unbarred = std::mem::replace(&mut self.unbarred, plugin.is_none() && self.plugin.is_none());
         // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
-        // deleting a tag changed in them is, and so is that undone again.
-        let settings_only = serde_json::from_str::<Vec<serde_json::Value>>(&ops)?.iter().all(|o| o["op"] == "prefs.set");
+        // deleting a tag changed in them is, and so is that undone again, and what an import, of no operations, did.
+        let ops: Vec<serde_json::Value> = serde_json::from_str(&ops)?;
+        let settings_only = !ops.is_empty() && ops.iter().all(|o| o["op"] == "prefs.set");
         let seen: Vec<Effect> = serde_json::from_str(own.as_ref().unwrap_or(&all))?;
         // Undone by others than the plugin that made it, what went on in hidden folders stays, as they see none
         // of it (docs/design/plugins/folders.md); so it does when a plugin undoes the user's change.

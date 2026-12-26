@@ -1,12 +1,17 @@
 //! A backup's data added to a user's own (docs/local/backup.md#导入).
 
+use std::collections::HashMap;
+
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, Attachment, CARDS_MAX, Completion, Dependency, Effect, Enabled, Folder, FolderId, Link, MARKS_MAX, MutationId, Name, NextOrder,
-    NoteText, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginMark, Task,
+    AiJob, Attachment, BuiltIn, CARDS_MAX, Completion, Dependency, Effect, Enabled, Folder, FolderId, Link, MARKS_MAX, MutationId, Name,
+    NextOrder, NoteText, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginMark, Prefs, Task,
 };
 use nexttodo_core::tr;
 use rusqlite::Connection;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 
 use crate::error::ApiError;
 use crate::store;
@@ -35,6 +40,12 @@ pub struct Import {
     pub plugin_cards: Vec<PluginCard>,
     /// Where the user put the tasks in 接下来.
     pub next_order: Vec<NextOrder>,
+    /// The settings that go with the account, by the folders as they are here.
+    pub prefs: Prefs,
+    /// The folders as the backup has them, each with its id here.
+    pub folder_ids: HashMap<FolderId, FolderId>,
+    /// Where the built-in plugins were turned on or off.
+    pub switches: Vec<(BuiltIn, Enabled)>,
 }
 
 /// Adds `import` to the actor's data as change `id`, made and undone as one: the tasks numbered after
@@ -149,6 +160,20 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));
     }
+    // What goes by a folder deleted here goes by the backup's, the same one.
+    let mut back = HashMap::new();
+    for (old, new) in import.folder_ids {
+        if cx.visible_folder(old)?.is_none() {
+            back.insert(old.to_string(), new.to_string());
+        }
+    }
+    let before = store::prefs(&tx, user)?;
+    cx.set_prefs(before.clone(), with_ids(before, &back).joined(import.prefs))?;
+    for (b, on) in import.switches {
+        if store::load_plugin(&tx, user, &b.into())?.is_none() {
+            cx.set_plugin(b, on)?;
+        }
+    }
     let had = store::ai_notes(&tx, user)?;
     for (folder, text) in import.notes.into_iter().filter(|(folder, _)| folder.is_some() || !had.contains_key(&None)) {
         store::set_ai_note(&tx, user, folder, &text, now)?;
@@ -157,4 +182,18 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     let recorded = record(&tx, actor, id, &[], &done, now)?;
     tx.commit()?;
     Ok((Applied { seq: recorded.seq, effects: done.view(user) }, recorded.to))
+}
+
+/// `x` with each string and object key in it that is one of `ids` made the new one.
+pub fn with_ids<T: Serialize + DeserializeOwned>(x: T, ids: &HashMap<String, String>) -> T {
+    fn renewed(v: Value, ids: &HashMap<String, String>) -> Value {
+        let id = |s: String| ids.get(&s).cloned().unwrap_or(s);
+        match v {
+            Value::String(s) => Value::String(id(s)),
+            Value::Array(a) => Value::Array(a.into_iter().map(|v| renewed(v, ids)).collect()),
+            Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (id(k), renewed(v, ids))).collect()),
+            v => v,
+        }
+    }
+    serde_json::from_value(renewed(serde_json::to_value(x).expect("plain data"), ids)).expect("an id is as good as another")
 }

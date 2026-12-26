@@ -14,13 +14,12 @@ use http_body_util::BodyExt;
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, DataKey, Date, Dependency, Description, Effect, FileId, Folder, FolderId,
-    Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Picks, Plugin, PluginBadge, PluginData, PluginId, RecapOf, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, Enabled, FileId, Folder, FolderId,
+    Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginId, Prefs, Task, TaskId,
 };
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use ts_rs::TS;
@@ -30,7 +29,7 @@ use crate::attachments::encode;
 use crate::auth::Auth;
 use crate::backup;
 use crate::error::{ApiError, Json};
-use crate::mutate::{self, Actor, Applied, Import};
+use crate::mutate::{self, Actor, Applied, Import, with_ids};
 use crate::{AppState, db, store};
 
 #[derive(Deserialize)]
@@ -163,12 +162,11 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
         return Ok(Json(made));
     }
     let size = upload.ok_or_else(|| ApiError::invalid(tr!("备份的数据库未上传"), Some("database".into())))?.size;
-    let stored = st.files.clone();
+    let (stored, me) = (st.files.clone(), auth.user_id.clone());
     let import = crate::spawn_blocking(move || {
         // Read on a copy: a file stays as it was uploaded.
         let copy = stored.copy(database, size)?;
-        let (data, notes) = read(copy.path())?;
-        remap(data, notes, &files)
+        remap(read(copy.path())?, &me, &files)
     })
     .await
     .expect("reading the backup panicked")?;
@@ -194,7 +192,7 @@ fn imported(applied: &Applied, backed: &[Plugin]) -> Imported {
         .effects
         .iter()
         .filter_map(|e| match e {
-            Effect::Plugin(Change::Created(p)) => Some(p),
+            Effect::Plugin(Change::Created(p)) if p.package.is_some() => Some(p),
             _ => None,
         })
         .collect();
@@ -208,8 +206,15 @@ fn imported(applied: &Applied, backed: &[Plugin]) -> Imported {
     }
 }
 
+/// What a backup's database has: its one user, their data and their notes for the AI.
+struct Backup {
+    user: String,
+    data: Snapshot,
+    notes: HashMap<Option<FolderId>, NoteText>,
+}
+
 /// The data in the backup's database at `path`, checked as a restore checks it, then migrated.
-fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), ApiError> {
+fn read(path: &Path) -> Result<Backup, ApiError> {
     let mut c = Connection::open(path)?;
     match db::ours(&c) {
         Ok(true) => {}
@@ -218,26 +223,25 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
         Err(e) => return Err(failed(e)),
     }
     let users: Vec<String> = c.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-    let [user] = users.as_slice() else {
-        return Err(ApiError::invalid(if users.is_empty() { tr!("备份中无数据") } else { tr!("备份中有多个用户，无法导入") }, None));
-    };
+    let [user] = <[String; 1]>::try_from(users)
+        .map_err(|users| ApiError::invalid(if users.is_empty() { tr!("备份中无数据") } else { tr!("备份中有多个用户，无法导入") }, None))?;
     c.pragma_update(None, "foreign_keys", true)?;
     db::migrate(&mut c).map_err(failed)?;
     // Not taken along; without them nothing reads down the folders before they are checked for circles.
     c.execute("DELETE FROM members", [])?;
     // Through JSON, as the API takes it: what it checks of each value is checked here too.
-    let data = serde_json::from_value(serde_json::to_value(store::snapshot(&c, user)?)?).map_err(|_| not_ours())?;
-    let notes = store::ai_notes(&c, user)?
+    let data = serde_json::from_value(serde_json::to_value(store::snapshot(&c, &user)?)?).map_err(|_| not_ours())?;
+    let notes = store::ai_notes(&c, &user)?
         .into_iter()
         .map(|(folder, text)| Ok((folder, NoteText::try_from(String::from(text)).map_err(|_| not_ours())?)))
         .collect::<Result<_, ApiError>>()?;
-    Ok((data, notes))
+    Ok(Backup { user, data, notes })
 }
 
-/// A backup's data as the account gets it: everything with a new id, made in the order of the old
+/// A backup's data as the account, `me`'s, gets it: everything with a new id, made in the order of the old
 /// ones so that what came first still does, and each attachment with the file its file was uploaded
 /// as, as `files` has it.
-fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &HashMap<FileId, FileId>) -> Result<Import, ApiError> {
+fn remap(Backup { user, data, notes }: Backup, me: &str, files: &HashMap<FileId, FileId>) -> Result<Import, ApiError> {
     let Snapshot {
         folders,
         mut tasks,
@@ -251,13 +255,14 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         plugin_marks,
         plugin_cards,
         next_order,
+        prefs,
         ..
     } = data;
     let folder_ids = renew(folders.iter().map(|f| f.id), FolderId);
     let task_ids = renew(tasks.iter().map(|t| t.id), TaskId);
     let job_ids = renew(ai_jobs.iter().map(|j| j.id), AiJobId);
     let attachment_ids = renew(attachments.iter().map(|a| a.id), AttachmentId);
-    let plugins: Vec<Plugin> = plugins.into_iter().filter(|p| p.package.is_some()).collect();
+    let (plugins, switches): (Vec<Plugin>, Vec<Plugin>) = plugins.into_iter().partition(|p| p.package.is_some());
     // As installing it would: its id a repository's, or the one its package gives; built-in ones having none.
     if plugins.iter().flat_map(|p| p.package.as_ref().map(|k| (&p.id, k))).any(|(id, k)| !id.github() && *id != k.manifest.file_plugin()) {
         return Err(not_ours());
@@ -281,23 +286,15 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         return Err(not_ours());
     }
     // A plugin keeps them as they are (docs/design/plugins/data.md): its data's keys, its objects' keys
-    // and its strings that are one of them are the new one.
-    let renewed: HashMap<String, String> = (folder_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
+    // and its strings that are one of them are the new one. A filter may go by the user, too.
+    let renewed: HashMap<String, String> = std::iter::once((user, me.to_owned()))
+        .chain(folder_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
         .chain(task_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
         .chain(job_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
         .chain(attachment_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
         .collect();
     let imported = |id: &PluginId| plugins.iter().any(|p| p.id == *id);
-    let plugin_data = plugin_data
-        .into_iter()
-        .filter(|d| imported(&d.plugin))
-        .map(|d| PluginData {
-            key: DataKey::try_from(renamed(Value::String(d.key.into()), &renewed).as_str().expect("a string").to_owned())
-                .expect("an id is a key"),
-            value: renamed(d.value, &renewed),
-            ..d
-        })
-        .collect();
+    let plugin_data = plugin_data.into_iter().filter(|d| imported(&d.plugin)).map(|d| with_ids(d, &renewed)).collect();
     let plugin_marks = plugin_marks.into_iter().filter(|m| imported(&m.plugin)).collect();
     let plugin_cards = plugin_cards.into_iter().filter(|k| imported(&k.plugin)).collect();
     let plugin_badges = plugin_badges
@@ -308,6 +305,17 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
     let next_order = next_order.into_iter().filter_map(|p| Some(NextOrder { task: *task_ids.get(&p.task)?, ..p })).collect();
     let links: Vec<(String, String)> =
         attachments.iter().map(|a| (format!("attachment:{}", a.id), format!("attachment:{}", attachment_ids[&a.id]))).collect();
+    // Of a folder that didn't come along, someone else's shared, nothing is set. A filter keeps it, gone or here too.
+    let brought = |f: &FolderId| folder_ids.values().any(|new| new == f);
+    let lists =
+        |folders: Option<Vec<FolderId>>| folders.map(|f| f.into_iter().filter(brought).collect::<Vec<_>>()).filter(|f| !f.is_empty());
+    let prefs = with_ids(prefs, &renewed);
+    let prefs = Prefs {
+        add_to: prefs.add_to.filter(|to| to.folder.as_ref().is_none_or(brought)),
+        hidden_from_next: lists(prefs.hidden_from_next),
+        calendar_only_mine: lists(prefs.calendar_only_mine),
+        ..prefs
+    };
     // Numbered in the order they were.
     tasks.sort_by_key(|t| t.number);
     Ok(Import {
@@ -343,19 +351,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         jobs: ai_jobs
             .into_iter()
             .map(|j| {
-                let recap = j.recap.map(|r| RecapOf {
-                    filter: Picks {
-                        folders: r
-                            .filter
-                            .folders
-                            .into_iter()
-                            .filter_map(|f| f.map_or(Some(None), |f| folder_ids.get(&f).map(|n| Some(*n))))
-                            .collect(),
-                        except_folders: r.filter.except_folders.into_iter().filter_map(|f| folder_ids.get(&f).copied()).collect(),
-                        ..r.filter
-                    },
-                    ..r
-                });
+                let recap = j.recap.map(|r| with_ids(r, &renewed));
                 let id = job_ids[&j.id];
                 if j.state == JobState::Ready && j.kind == JobKind::Recap {
                     return AiJob { id, recap, ..j };
@@ -410,18 +406,15 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         plugin_marks,
         plugin_cards,
         next_order,
+        prefs,
+        folder_ids,
+        // Of those on some devices alone, none is this account's.
+        switches: switches
+            .into_iter()
+            .filter(|p| matches!(p.on, Enabled::Kind(_)))
+            .filter_map(|p| Some((p.id.built_in()?, p.on)))
+            .collect(),
     })
-}
-
-/// `v` with each string and object key that is one of `ids` made the new one.
-fn renamed(v: Value, ids: &HashMap<String, String>) -> Value {
-    let id = |s: String| ids.get(&s).cloned().unwrap_or(s);
-    match v {
-        Value::String(s) => Value::String(id(s)),
-        Value::Array(a) => Value::Array(a.into_iter().map(|v| renamed(v, ids)).collect()),
-        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (id(k), renamed(v, ids))).collect()),
-        v => v,
-    }
 }
 
 /// A new id for each of `old`, made in their order.

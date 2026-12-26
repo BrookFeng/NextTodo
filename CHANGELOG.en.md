@@ -130,6 +130,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the AI recap going by all tasks when the folders picked for it are deleted before it is written.
 - Fixed tools turning down agents that write null for arguments they leave out.
 
+#### Accounts and sync
+
+- Fixed importing a backup leaving out settings such as tag styles and saved filters; those the account hasn't set are now filled in from it.
+
 ## 1.5.1342 · 2026-12-25
 
 ### New features

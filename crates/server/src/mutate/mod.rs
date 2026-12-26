@@ -48,7 +48,7 @@ use done::{Seen, Side};
 
 pub(crate) use check::{at_times, both_due, check_completion_date};
 pub use done::Done;
-pub use import::{Import, import};
+pub use import::{Import, import, with_ids};
 pub use jobs::{job_change, report_written, set_job_state};
 
 /// Who is making the change.

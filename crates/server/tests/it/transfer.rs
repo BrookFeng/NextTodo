@@ -296,6 +296,82 @@ async fn an_import_adds_the_backup_anew_and_is_undone_whole() {
 }
 
 #[tokio::test]
+async fn an_import_brings_the_settings_the_account_has_none_of() {
+    let s = source().await;
+    let old = s.t.snapshot(&s.alice).await;
+    let folder = |snap: &Value, name: &str| find(snap, "folders", "name", name)["id"].clone();
+    let (work, theirs, page) = (folder(&old, "工作"), folder(&old, "Bob 的"), id());
+    let set = json!([
+        { "op": "prefs.set", "keep_done": 5, "week_start": "sunday", "theme": "paper", "root_name": "我的一切",
+          "add_to": { "folder": work }, "hidden_from_next": [work, theirs],
+          "tag_styles": [{ "name": "报销", "color": "red", "mark": true }, { "name": "日常", "color": "blue" }, { "name": "生日", "group": "日子" }],
+          "filters": [{ "name": "报销待办", "page": page, "folders": [work], "tags": ["报销"], "assignee": s.t.me(&s.alice).await },
+                      { "name": "Bob 那边", "folders": [theirs] }, { "name": "重名", "starred": true }] },
+        { "op": "plugin.enable", "plugin": "countdown", "on": "phones" }, { "op": "plugin.enable", "plugin": "recap", "on": "none" },
+    ]);
+    let r = s.t.mutate(&s.alice, set).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let tar = export(&s.t, &s.alice).await;
+
+    let t = TestApp::new();
+    let me = t.admin().await;
+    let own = json!({ "op": "prefs.set", "keep_done": 3, "theme": "plain",
+                      "tag_styles": [{ "name": "日常", "color": "pink" }, { "name": "报销" }], "filters": [{ "name": "重名" }] });
+    let r = t.mutate(&me, json!([own, { "op": "plugin.enable", "plugin": "recap", "on": "all" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let before = t.snapshot(&me).await["prefs"].clone();
+    let made = import(&t, &me, &id(), &upload(&t, &me, &tar).await).await;
+    assert_eq!(made.status, StatusCode::OK, "{}", made.body);
+    assert_eq!((&made.body["plugins"], &made.body["skipped_plugins"]), (&json!([]), &json!([])), "those installed alone");
+    let snap = t.snapshot(&me).await;
+    let copy = folder(&snap, "工作");
+    let mut wanted = json!({
+        "keep_done": 3, "week_start": "sunday", "theme": "plain", "root_name": "我的一切", "add_to": { "folder": copy },
+        "hidden_from_next": [copy],
+        "tag_styles": [{ "name": "日常", "color": "pink" }, { "name": "报销", "color": "red", "mark": true }, { "name": "生日", "group": "日子" }],
+        "filters": [{ "name": "重名" }, { "name": "报销待办", "page": page, "folders": [copy], "tags": ["报销"], "assignee": t.me(&me).await },
+                    { "name": "Bob 那边", "folders": [theirs] }]
+    });
+    assert_eq!(snap["prefs"], wanted, "what it had set stays, and what is by a folder goes by the one made of it");
+    let on = |id: &str| find(&snap, "plugins", "id", id)["on"].clone();
+    assert_eq!((on("countdown"), on("recap")), (json!("phones"), json!("all")));
+    assert_eq!(t.ok(&me, "log", json!({ "limit": 1 })).await["data"][0]["head"]["title"], "新建 3 个文件夹", "headed by what it is for");
+
+    // Undone with it, but for what was set again since.
+    let r = t.mutate(&me, json!([{ "op": "prefs.set", "week_start": "monday" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.ok(&me, "undo", json!({ "batch": made.body["batch"] })).await;
+    wanted = before;
+    wanted["week_start"] = "monday".into();
+    assert_eq!(t.snapshot(&me).await["prefs"], wanted);
+}
+
+#[tokio::test]
+async fn settings_by_a_folder_deleted_go_by_the_one_an_import_brings_back() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let (work, home) = (id(), id());
+    let filters = json!([{ "name": "工作的", "folders": [work, home] }]);
+    let r = t
+        .mutate(
+            &alice,
+            json!([{ "op": "folder.create", "id": work, "name": "工作" }, { "op": "folder.create", "id": home, "name": "家" },
+                   { "op": "prefs.set", "add_to": { "folder": work }, "filters": filters }]),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let tar = export(&t, &alice).await;
+    let r = t.mutate(&alice, json!([{ "op": "folder.delete", "id": work }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = import(&t, &alice, &id(), &upload(&t, &alice, &tar).await).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&alice).await;
+    let back = &find(&snap, "folders", "name", "工作")["id"];
+    assert_eq!(snap["prefs"]["add_to"], json!({ "folder": back }));
+    assert_eq!(snap["prefs"]["filters"], json!([{ "name": "工作的", "folders": [back, home] }]), "one still there is not the copy");
+}
+
+#[tokio::test]
 async fn plugins_go_with_an_export_and_come_back_off() {
     use crate::plugins::{check, install, package};
     let t = TestApp::new();
@@ -649,15 +725,18 @@ async fn an_import_that_wont_do_adds_nothing() {
 async fn an_imported_report_stays_written_and_a_recap_asked_for_keeps_to_its_folders() {
     let t = TestApp::new();
     let alice = t.admin().await;
-    let (work, written, asked) = (id(), id(), id());
-    let recap = |job: &str, from: &str| {
+    let (work, gone, written, asked, of_gone) = (id(), id(), id(), id(), id());
+    let recap = |job: &str, from: &str, folder: &str| {
         json!({ "op": "ai_job.create", "id": job, "kind": "recap", "text": "", "local_time": "2026-11-04 16:30 星期三",
-                "recap": { "from": from, "to": "2026-11-08", "filter": { "folders": [work] } } })
+                "recap": { "from": from, "to": "2026-11-08", "filter": { "folders": [folder] } } })
     };
     let r = t
         .mutate(
             &alice,
-            json!([{ "op": "folder.create", "id": work, "name": "工作" }, recap(&written, "2026-11-02"), recap(&asked, "2026-11-01")]),
+            json!([
+                { "op": "folder.create", "id": work, "name": "工作" }, recap(&written, "2026-11-02", &work),
+                recap(&asked, "2026-11-01", &work), recap(&of_gone, "2026-11-03", &gone),
+            ]),
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
@@ -678,4 +757,5 @@ async fn an_imported_report_stays_written_and_a_recap_asked_for_keeps_to_its_fol
     assert_eq!((&of("2026-11-02")["state"], &of("2026-11-02")["report"]), (&json!("ready"), &json!("做完了")));
     let copy = find(&snap, "folders", "name", "工作");
     assert_eq!((&of("2026-11-01")["state"], &of("2026-11-01")["recap"]["filter"]), (&json!("failed"), &json!({ "folders": [copy["id"]] })));
+    assert_eq!(of("2026-11-03")["recap"]["filter"], json!({ "folders": [gone] }), "not of everything instead");
 }

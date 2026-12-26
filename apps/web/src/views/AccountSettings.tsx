@@ -225,7 +225,7 @@ function Backups() {
     const current = goingAsNow();
     try {
       const backup = await readBackup(file);
-      const body = tr("备份中的文件夹和事项将加入该账号的“{{root}}”，原有数据不变，导入后可撤销。", { root: board.folderName(null) });
+      const body = tr("备份中的文件夹和事项将加入该账号的“{{root}}”，标签、筛选等设置仅补充未设置过的；原有数据不变，导入后可撤销。", { root: board.folderName(null) });
       if (!(await confirm({ title: tr("导入备份？"), body, ok: tr("导入") }))) return;
       setImporting(tr("正在上传"));
       uploaded = await uploadBackup(backup, (done, all) => setImporting(tr("已上传 {{done}}/{{all}}", { done, all })), current);
