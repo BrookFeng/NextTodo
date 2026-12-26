@@ -104,6 +104,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed pages with a search box, and dialogs such as the new folder one, reaching past the right edge of the screen and scrolling sideways on phones with another font.
 - Fixed titles such as Next, and choices in the filter, breaking over two lines, and the recap scrolling sideways, with larger system text on phones.
+- Fixed the recap's dates breaking over two lines on phones.
 - Fixed the date dialog scrolling sideways in English on narrow phones.
 - Fixed notices covering the buttons of an open dialog on phones.
 - Fixed the back button lying over the large title on phones on scrolling a page a little.

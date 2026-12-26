@@ -616,6 +616,8 @@ label.row { cursor: pointer; }
 /* Six of them, in English, have room for less. */
 .recap > .seg button { white-space: nowrap; font-size: calc(14px * min(1, 1.1 / var(--text-scale))); }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
+/* As long as they are, for the buttons to go below rather than they to break. */
+.recap .cal-bar > :first-child { flex-basis: auto; }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 /* A task's description under it, 4 lines of it till unfolded, in line with its title. */
