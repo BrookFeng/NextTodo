@@ -30,6 +30,7 @@ describe("a due written in a title", () => {
     ["1个月后换滤芯", "1个月后", "2027-01-08", undefined, "换滤芯"],
     ["一周后续费", "一周后", "2026-12-15", undefined, "续费"],
     ["一周后续计划下午3点聊", "下午3点", "2026-12-08", "15:00", "一周后续计划聊"],
+    ["两周后期末考试", "两周后", "2026-12-22", undefined, "期末考试"],
     ["复习3周 后天考试", "后天", "2026-12-10", undefined, "复习3周考试"],
     ["Checkup in 2 weeks at 3pm", "in 2 weeks at 3pm", "2026-12-22", "15:00", "Checkup"],
     ["从明天开始跑步", "从明天开始", "2026-12-09", undefined, "跑步"],
@@ -414,6 +415,9 @@ describe("a due written in a title", () => {
     "三个月后的1号下午3点还款",
     "Checkup in 2 weeks on Friday 3pm",
     "三个月后勤保障方案",
+    "三个月后期制作预算",
+    "Pay rent in 3 months on the 1st at 9am",
+    "Review in 3 months on the last Friday at 3pm",
     // Several.
     "周六周日加班",
     "Gym mon, wed and fri 7pm",
@@ -427,6 +431,11 @@ describe("a due written in a title", () => {
     "mon-fri every day 9am standup",
     "Run every day from Jan 1 to Jan 5 at 7am",
     "从下个月开始每天9点打卡",
+    "每天从下个月开始早上8点吃药",
+    "每天从明年开始晚上9点写日记",
+    "每天从周一到周五开始早上8点打卡",
+    "Check sensors every day starting Monday through Friday at 9am",
+    "Review files every week from Jan 1 until Jan 31 at 3pm",
     "从元旦起每天早上8点吃药",
   ])("no day nor time to go by in %s", (text) => {
     expect(findDue(text, now, "monday")).toBeNull();
