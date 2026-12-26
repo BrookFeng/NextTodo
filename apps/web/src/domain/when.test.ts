@@ -28,6 +28,9 @@ describe("a due written in a title", () => {
     ["Dentist Dec 28, Monday 9am", "Dec 28, Monday 9am", "2026-12-28", "09:00", "Dentist"],
     ["两周后下午3点复查", "两周后下午3点", "2026-12-22", "15:00", "复查"],
     ["1个月后换滤芯", "1个月后", "2027-01-08", undefined, "换滤芯"],
+    ["一周后续费", "一周后", "2026-12-15", undefined, "续费"],
+    ["一周后续计划下午3点聊", "下午3点", "2026-12-08", "15:00", "一周后续计划聊"],
+    ["复习3周 后天考试", "后天", "2026-12-10", undefined, "复习3周考试"],
     ["Checkup in 2 weeks at 3pm", "in 2 weeks at 3pm", "2026-12-22", "15:00", "Checkup"],
     ["从明天开始跑步", "从明天开始", "2026-12-09", undefined, "跑步"],
     ["今早八点开会", "今早八点", "2026-12-08", "08:00", "开会"],
@@ -362,9 +365,14 @@ describe("a due written in a title", () => {
   });
 
   // Read over and over, a table's empty cells would hold up the page for seconds.
-  test.each(["12月25日", "25日", "明天", "上周五", "周五到", "周五、", "12月", "2026年", "Jan 19", "next week", "25-"])("long blanks after %s are read past at once", (day) => {
+  test.each(["12月25日", "25日", "明天", "上周五", "周五到", "周五、", "12月", "2026年", "Jan 19", "next week", "25-", "周一", "第1周", "下周", "两周", "每月1", "每两周", "从明天", "mon"])("long blanks after %s are read past at once", (day) => {
     const text = `${day}${" ".repeat(100_000)}交报告`;
     expect(findDue(text, now, "monday")?.date).toBe(findDue(`${day} 交报告`, now, "monday")?.date);
+  });
+
+  // As many as a pasted page can have.
+  test.each(["mon wed ", "周一、", "1天后、"])("%s over and over is several days", (days) => {
+    expect(findDue(days.repeat(20_000), now, "monday")).toBeNull();
   });
 
   test("the night's small hours are today's once it is past midnight", () => {
@@ -403,15 +411,23 @@ describe("a due written in a title", () => {
     "过两天下午3点取快递",
     "两三天后下午3点取快递",
     "两周后周五下午3点复查",
+    "三个月后的1号下午3点还款",
+    "Checkup in 2 weeks on Friday 3pm",
+    "三个月后勤保障方案",
     // Several.
     "周六周日加班",
     "Gym mon, wed and fri 7pm",
     "Gym mon wed fri 7pm",
     "1天后、3天后、7天后复习",
+    "一到两周后下午3点复查",
+    "3-5天后下午3点取快递",
     "12月30日到31日每天9点查岗",
     "下周每天早上7点跑步",
     "下周一到周五每天早上7点跑步",
     "mon-fri every day 9am standup",
+    "Run every day from Jan 1 to Jan 5 at 7am",
+    "从下个月开始每天9点打卡",
+    "从元旦起每天早上8点吃药",
   ])("no day nor time to go by in %s", (text) => {
     expect(findDue(text, now, "monday")).toBeNull();
   });
