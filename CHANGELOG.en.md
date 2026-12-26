@@ -91,6 +91,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed plugin card widgets looking squashed, with buttons out of place, on some phones' home screens.
 - Fixed plugin card widgets briefly flashing black when a button on them is tapped, on some phones' home screens.
 - Fixed buttons on plugin card widgets doing nothing once the app had been in the background for a minute.
+- Fixed the dialog for choosing plugin cards in the computer's quick window closing on the first one picked, after all had been hidden.
 
 #### Appearance
 

@@ -99,27 +99,31 @@ export function PluginCardsBody() {
     return shown.length ? [{ plugin, cards: shown }] : [];
   });
   if (!all.length) return <p className="empty">{NO_CARDS}</p>;
-  if (!groups.length)
-    return (
-      <div className="empty">
-        {tr("未选择卡片")}
-        <br />
-        <button className="text-btn" onClick={() => setPicking(true)}>
-          {tr("选择要显示的卡片")}
-        </button>
-        {picking && <CardPicks onClose={() => setPicking(false)} />}
-      </div>
-    );
-  return groups.map(({ plugin, cards }) => (
-    <section key={plugin.id}>
-      <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>
-      <div className="plugin-cards">
-        {cards.map((c) => (
-          <CardView key={c.name} card={c} onOpen={() => void openMain(pluginStart(board, plugin.id))} />
-        ))}
-      </div>
-    </section>
-  ));
+  return (
+    <>
+      {groups.length === 0 && (
+        <div className="empty">
+          {tr("未选择卡片")}
+          <br />
+          <button className="text-btn" onClick={() => setPicking(true)}>
+            {tr("选择要显示的卡片")}
+          </button>
+        </div>
+      )}
+      {groups.map(({ plugin, cards }) => (
+        <section key={plugin.id}>
+          <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>
+          <div className="plugin-cards">
+            {cards.map((c) => (
+              <CardView key={c.name} card={c} onOpen={() => void openMain(pluginStart(board, plugin.id))} />
+            ))}
+          </div>
+        </section>
+      ))}
+      {/* Still there as the first one picked shows. */}
+      {picking && <CardPicks onClose={() => setPicking(false)} />}
+    </>
+  );
 }
 
 let buttons: CSSStyleSheet | undefined;
