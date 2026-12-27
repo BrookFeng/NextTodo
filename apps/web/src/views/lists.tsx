@@ -22,7 +22,7 @@ import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, doneKey, endedByDay, withoutJust } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { useCommit, usePrefs, useView } from "../session";
-import { widgetLabel } from "../desktop";
+import { widgetGroupingKey, widgetLabel } from "../desktop";
 import { useKept, useKeptOn } from "../kept";
 import { NO_FILTER, type NextFilter, type PagedFilter, doneIn, endedIn, foldersGone, narrows, narrowsWithin, readyIn, setFilter, useListedBy, waitingIn } from "../next-filter";
 import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
@@ -73,26 +73,18 @@ const GROUPS: [DueGroup, string, string][] = [
 /** Where a switch of “接下来”'s is kept, or of the page of a filter apart, as its page's id is no user's alone. */
 const keptOf = (key: string, page?: FilterPageId) => (page ? `${key}:${page}` : key);
 
-/** Whether “接下来” is grouped by folder rather than by when due, as picked on this device; not in a desktop widget, which
- * has no such choice. */
-function useByFolder(): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKeptOn(BY_FOLDER);
-  return [on && widgetLabel === null, keep];
-}
-
-/** How a filter's page is grouped; kept on this device, `folder` as `on`, for “接下来” has no other but by when due. */
+/** What “接下来” or the page of a filter is grouped by, as picked on this device, in each desktop widget apart for “接下来”:
+ * kept with `folder` as `on` and `due` as `off`, as when there was a switch for by folder alone. */
 type Grouping = "due" | "folder" | "tag" | "none";
-const BY_FOLDER = "nexttodo.nextByFolder";
 
 function useGrouping(page?: FilterPageId): [Grouping, (by: Grouping) => void] {
-  const [kept, keep] = useKept(keptOf(BY_FOLDER, page));
-  const by: Grouping = kept === "on" ? "folder" : page && (kept === "tag" || kept === "none") ? kept : "due";
-  return [widgetLabel === null || page ? by : "due", (to) => keep(to === "folder" ? "on" : to === "due" ? "off" : to)];
+  const [kept, keep] = useKept(widgetLabel && !page ? widgetGroupingKey(widgetLabel) : keptOf("nexttodo.nextByFolder", page));
+  return [kept === "on" ? "folder" : kept === "tag" || kept === "none" ? kept : "due", (to) => keep(to === "folder" ? "on" : to === "due" ? "off" : to)];
 }
 
-/** The button in the title row of filter `of`'s page: what it is grouped by. */
-export function GroupingButton({ of }: { of: PagedFilter }) {
-  const [by, set] = useGrouping(of.page);
+/** The button in the title row of “接下来” or of filter `of`'s page: what it is grouped by. */
+export function GroupingButton({ of }: { of?: PagedFilter }) {
+  const [by, set] = useGrouping(of?.page);
   const items: [Grouping, LucideIcon, string][] = [
     ["due", Clock, tr("按截止")],
     ["folder", FolderIcon, tr("按文件夹")],
@@ -103,18 +95,6 @@ export function GroupingButton({ of }: { of: PagedFilter }) {
     <MenuButton label={tr("分组")} className={`icon-btn${by === "due" ? "" : " on"}`} items={items.map(([to, icon, label]) => ({ icon, label, checked: by === to, onSelect: () => set(to) }))}>
       <Icon of={Folders} />
     </MenuButton>
-  );
-}
-
-/** The button in the title row of “接下来” grouping it by folder, pressed while it does. */
-export function ByFolderButton() {
-  const [on, set] = useByFolder();
-  return (
-    <Tip label={tr("按文件夹分组")}>
-      <button type="button" className="icon-btn" aria-pressed={on} onClick={() => set(!on)}>
-        <Icon of={Folders} />
-      </button>
-    </Tip>
   );
 }
 
@@ -157,7 +137,7 @@ const drawers = new Set<(id: TaskId) => void>();
  * is scrolled to. */
 export const drawDownTo = (id: TaskId) => drawers.forEach((draw) => draw(id));
 
-/** Tasks that can be done now, grouped by when they are due, or by folder, or on a page by tag or not at all. On filter `of`'s page
+/** Tasks that can be done now, grouped by when they are due, by folder, by tag or not at all. On filter `of`'s page
  * (docs/ui/pages.md#筛选页面), those it picks, each day after today apart where it picks by those, and after them
  * those that can't be done yet. */
 export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {

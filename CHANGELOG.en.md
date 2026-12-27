@@ -12,6 +12,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Two tasks right after one another are joined by a line where the second waits for the first: in Next, filter pages, the calendar and the agenda.
 - Follow-ups shown in Next, and prerequisites and follow-ups in a task's details, say under the title both when they are due and what they wait for, no longer only one of the two.
 
+#### Next
+
+- Next can be grouped by tag or not at all too, as filter pages can.
+
 #### Calendar
 
 - In the list of the day picked, everything done or dropped is under "Done", and "Agenda" has only what is left to do; before, tasks due that day stayed under "Agenda" once done.
@@ -20,6 +24,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - "Add a filter page" has "Starred" under "Common": one tap makes a page of the tasks with a star.
 
+
+#### Widgets and quick windows
+
+- Each Next widget on a computer's desktop has its own grouping.
 ### Fixes
 
 #### Tasks

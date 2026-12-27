@@ -22,7 +22,7 @@ import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar-view";
 import { DoneViewSeg, RecapBody, useDoneView } from "./done-view";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton } from "./filter";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
@@ -190,7 +190,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           ) : (
             <div className="head-actions">
               <FilterButton page="next" />
-              <ByFolderButton />
+              <GroupingButton />
               <NextBatchButton />
             </div>
           )

@@ -26,7 +26,7 @@ import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick } from "./
 import { useTimeGridOn } from "../prefs";
 import { useSyncNow } from "./DriveSync";
 import { FolderGlyph } from "./folder-look";
-import { FolderBody, NextBody } from "./lists";
+import { FolderBody, GroupingButton, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
@@ -202,6 +202,7 @@ export function Panel() {
               <span className="hero-actions">
                 <span ref={setSlot} className="add-slot" />
                 {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
+                {next && <GroupingButton />}
                 {cards && <CardPicksButton />}
                 {inLocalMode() && <SyncNow />}
                 {!inWidget && <PinButton />}

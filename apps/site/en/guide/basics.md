@@ -21,7 +21,7 @@ Next groups tasks by due time; tap a group's title to fold it, and again to unfo
 
 Tasks due at the same time (like several due today without an hour) can be put in the order you'll do them by dragging them in Next: long-press to pick one up on phones, press and drag on computers; they move only among the tasks due at the same time.
 
-To see how far each project has got, press the "Group by folder" button (a folder icon) right of Next's title: each folder with tasks ready gets a group, in the sidebar's order, its tasks still by due time. Each device remembers its own choice.
+To see how far each project has got, press the "Group" button (a folder icon) right of Next's title and pick "By folder": each folder with tasks ready gets a group, in the sidebar's order, its tasks still by due time. "By tag" and "Not grouped" are there too. Each device remembers its own choice, and each Next widget on a computer's desktop has a button of its own for it.
 
 ## Today, Inbox and other pages {#pages}
 
