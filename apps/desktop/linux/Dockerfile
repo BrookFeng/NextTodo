@@ -16,12 +16,17 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-to
 RUN node=$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64) \
     && curl -fsSL "https://nodejs.org/dist/v24.11.1/node-v24.11.1-linux-$node.tar.xz" | tar -xJ -C /usr/local --strip-components=1 \
     && npm install -g "@tauri-apps/cli@$TAURI_CLI"
-# Tauri downloads the AppImage tools to this cache, unless there already. They are AppImages themselves,
-# marked as such in bytes 8 to 10 of their ELF header, which keeps the x86_64 emulation on an Apple
-# chip from taking them for x86_64 programs: Tauri zeroes them in linuxdeploy, and here in the plugin
-# that makes the AppImage. Nor can they mount themselves without FUSE: they extract instead.
+# What makes the AppImage, so that a build doesn't fail when GitHub breaks off: the tools Tauri downloads to this
+# cache unless they are there already, by the names Tauri CLI 2.12.4 gives them, and the runtime put in front of
+# the image. The linuxdeploy ones are AppImages themselves, marked as such in bytes 8 to 10 of their ELF header,
+# which keeps the x86_64 emulation on an Apple chip from taking them for x86_64 programs: zeroed here, as Tauri
+# does with the one it downloads. Nor can they mount themselves without FUSE: they extract instead.
 RUN arch=$([ "$TARGETARCH" = arm64 ] && echo aarch64 || echo x86_64) \
-    && plugin=/root/.cache/tauri/linuxdeploy-plugin-appimage.AppImage && mkdir -p /root/.cache/tauri \
-    && curl -fsSL -o "$plugin" "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-$arch.AppImage" \
-    && chmod +x "$plugin" && dd if=/dev/zero of="$plugin" bs=1 seek=8 count=3 conv=notrunc
-ENV PATH=/root/.cargo/bin:$PATH APPIMAGE_EXTRACT_AND_RUN=1
+    && cache=/root/.cache/tauri tauri=https://github.com/tauri-apps/binary-releases/releases/download && mkdir -p "$cache" \
+    && curl -fsSL -o "$cache/AppRun-$arch" "$tauri/apprun-old/AppRun-$arch" \
+    && curl -fsSL -o "$cache/linuxdeploy-07333c6-$arch.AppImage" "$tauri/linuxdeploy-07333c6/linuxdeploy-$arch.AppImage" \
+    && curl -fsSL -o "$cache/linuxdeploy-plugin-appimage.AppImage" "https://github.com/linuxdeploy/linuxdeploy-plugin-appimage/releases/download/continuous/linuxdeploy-plugin-appimage-$arch.AppImage" \
+    && curl -fsSL -o /usr/local/lib/appimage-runtime "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-$arch" \
+    && chmod +x "$cache"/* \
+    && for tool in "$cache"/linuxdeploy-*.AppImage; do dd if=/dev/zero of="$tool" bs=1 seek=8 count=3 conv=notrunc; done
+ENV PATH=/root/.cargo/bin:$PATH APPIMAGE_EXTRACT_AND_RUN=1 LDAI_RUNTIME_FILE=/usr/local/lib/appimage-runtime
