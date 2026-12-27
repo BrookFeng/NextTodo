@@ -246,6 +246,17 @@
           "items": {
             "$ref": "#/$defs/Action"
           }
+        },
+        "keywords": {
+          "description": "What the user says who means this plugin, besides its name, for the app's AI to think of it. Since 1.9.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keywords"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -589,6 +600,25 @@
         "outlined",
         "underlined"
       ]
+    },
+    "Keywords": {
+      "description": "Up to 20 words in each language, of up to 20 characters (docs/design/plugins/agent.md#关键词).",
+      "type": "object",
+      "properties": {
+        "en": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "zh": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
     },
     "Leading": {
       "type": "string",

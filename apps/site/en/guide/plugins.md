@@ -67,8 +67,8 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `themes` | Themes, see [Themes](#themes) |
 | `badges` | Its badges: `{filter, sort, css}`; with `filter: true` the filters of Next, the calendar and the recap get a group listing its badges; `sort` names an item in a folder's sort menu (`{"zh": "按象限", "en": "By quadrant"}`) that lists the folder on this device by the badges' `rank` (from API 1.2); `css` is a style sheet in the package, up to 8 KB, for the badges' HTML, see [Content on tasks](#content-on-tasks) (since 1.5) |
 | `cards` | Its cards: `{css}`, `css` being a style sheet in the package, up to 8 KB, for the cards' HTML, which may be the badges' own file, see [Cards](#cards) (since 1.5) |
-| `agent` | What it tells agents and the actions it offers them, see [For agents](#for-agents) |
 | `sounds` | Its sounds: `[{id, title, file, loudness}]`, played by `nt.ui.sound(id)`, see [Sounds](#sounds) (since 1.9) |
+| `agent` | What it tells agents and NextTodo's AI, its keywords and the actions it offers them, see [For agents](#for-agents) |
 
 A plugin installed from GitHub has the ID `owner/repository`; one installed from a file, `file/` and its English name made into lowercase letters, digits and hyphens (`file/api-test` for `API test`). In the plugin, use `nt.context.plugin` rather than putting it together yourself.
 
@@ -645,18 +645,21 @@ export async function addHabit(title: string) {
 
 Agents (Claude Code, Codex and the like, through NextTodo's API, command line or MCP) don't change a plugin's data or `hidden` folders themselves: they run actions the plugin offers, as a person uses the plugin's interface. Whatever agents should be able to do, offer as actions. Since API 1.1; needs a background.
 
+NextTodo's own AI uses these actions too: when the user writes "I'm on page 80 of Dune" in AI add or AI organize, it puts forward running `read_to`, which happens once the user confirms and can be undone as a whole. Actions are all it takes; there is nothing else to write for it.
+
 ```json
 "permissions": ["read"],
 "background": "background.html",
 "agent": {
   "about": { "zh": "记录每本书读到第几页。书是带“读书”标签的事项。", "en": "Keeps the page each book is read up to. Books are the tasks tagged Reading." },
+  "keywords": { "zh": ["书", "读到"], "en": ["book", "page"] },
   "actions": [
     {
       "id": "read_to",
       "description": { "zh": "记下一本书读到了第几页", "en": "Logs the page a book is read up to" },
       "params": {
         "type": "object",
-        "properties": { "book": { "type": "string", "description": "The book's task ID" }, "page": { "type": "integer", "minimum": 1 } },
+        "properties": { "book": { "type": "string", "description": "The book's title, or its task ID" }, "page": { "type": "integer", "minimum": 1 } },
         "required": ["book", "page"]
       }
     },
@@ -672,9 +675,10 @@ const books = async () => (await nt.data()).tasks.filter((t) => t.tags?.includes
 
 nt.actions.handle("read_to", async (args) => {
   const { book, page } = args as { book: string; page: number }; // args were checked against params
-  if (!(await books()).some((t) => t.id === book)) throw new Error(`No book has the ID ${book}: look it up with books`);
-  await nt.storage.set(book, page);
-  return { book, page };
+  const found = (await books()).find((t) => t.id === book || t.title === book);
+  if (!found) throw new Error(`There is no book called "${book}"`);
+  await nt.storage.set(found.id, page);
+  return { book: found.title, page };
 });
 
 nt.actions.handle("books", async () =>
@@ -689,6 +693,15 @@ nt.actions.handle("books", async () =>
 - What it returns, JSON up to 100 KB, goes to the agent; so does the `message` of what it throws: say what is wrong and how to put it right.
 - Make the changes before returning: from the start of a run until it returns, what the background changes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`) belongs to the run; what it changes after returning doesn't. NextTodo answers the agent once the server has taken or turned down those changes, and tells it the action failed if any didn't take effect. History shows the changes of `nt.apply` as Plugin "Reading" (Claude Code).
 - An action and the interface do the same thing with the same code: what the interface doesn't allow, the action doesn't do either.
+- `keywords` are the words users go by for this plugin (since API 1.9, optional): NextTodo's AI thinks of the plugin only when its name or one of them is in the text. Up to 20 in each language, 1 to 20 characters each; the words of the name needn't be repeated. In English they match from the start of a word. Leave out words nearly every sentence has, like "today" or "remind".
+
+To have actions used well:
+
+- Take a name as well as an ID for a parameter that means one of your things: names are what users say.
+- Offer a read-only action with no required parameters that lists what there is, like `books` above. NextTodo's AI looks at it first, to know which book "Dune" is.
+- In `description`, say only what it does and when to use it, not how to run it from a command line or to ask the user first: confirming is NextTodo's part. Nor take request IDs or a confirmation to be typed out: NextTodo runs each action asked for only once.
+- Offer an action for everything your pages can add or change; otherwise telling AI about it does nothing.
+- Write `message` in words the user understands: when an action they confirmed fails, they are shown it as it is.
 
 ## Pitfalls
 

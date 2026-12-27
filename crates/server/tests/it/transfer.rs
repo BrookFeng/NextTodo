@@ -77,7 +77,7 @@ async fn source() -> Source {
     Source { t, alice, attachment }
 }
 
-async fn export(t: &TestApp, secret: &str) -> Vec<u8> {
+pub(crate) async fn export(t: &TestApp, secret: &str) -> Vec<u8> {
     let req = Request::builder().uri("/api/v1/export?today=2026-11-25").header(header::AUTHORIZATION, format!("Bearer {secret}"));
     let (status, headers, bytes) = t.raw(req, Body::empty()).await;
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
@@ -185,7 +185,7 @@ async fn an_export_says_whose_files_are_lost() {
 
 /// Uploads a backup's files as `secret`'s, each under a new id: what `POST /import` is to be given,
 /// but for its id.
-async fn upload(t: &TestApp, secret: &str, tar: &[u8]) -> Value {
+pub(crate) async fn upload(t: &TestApp, secret: &str, tar: &[u8]) -> Value {
     let (mut database, mut files) = (Value::Null, Map::new());
     for (name, bytes) in entries(tar) {
         let new = id();
@@ -206,7 +206,7 @@ async fn upload(t: &TestApp, secret: &str, tar: &[u8]) -> Value {
     json!({ "database": database, "files": files })
 }
 
-async fn import(t: &TestApp, secret: &str, change: &str, uploaded: &Value) -> Reply {
+pub(crate) async fn import(t: &TestApp, secret: &str, change: &str, uploaded: &Value) -> Reply {
     let mut body = uploaded.clone();
     body["id"] = change.into();
     t.call("POST", "/import", Some(secret), Some(body)).await

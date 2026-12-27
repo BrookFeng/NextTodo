@@ -48,6 +48,14 @@ export function pluginAutoUpdate(cx: Cx, op: OpOf<"plugin.auto_update">) {
   setPlugin(cx, was, op.on ? rest : { ...rest, auto_update: false });
 }
 
+export function pluginAi(cx: Cx, op: OpOf<"plugin.ai">) {
+  if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件无需设置 AI 使用"));
+  const was = cx.d.plugins.get(op.plugin);
+  if (!was) throw new Rejected("not_found", tr("未安装该插件"));
+  const { ai: _, ...rest } = was;
+  setPlugin(cx, was, op.use === "confirm" ? rest : { ...rest, ai: op.use });
+}
+
 export function pluginInstall(cx: Cx, op: OpOf<"plugin.install">) {
   // Whether its file is there and is the user's, its id the one its name or where it was downloaded from
   // gives, and the release it is, only the server knows.
@@ -73,7 +81,7 @@ export function pluginInstall(cx: Cx, op: OpOf<"plugin.install">) {
           // Not one the blocklist has, which going back would turn on again.
           ...(had && !had.blocked && { previous: previousOf(cx, op.plugin, had) }),
         };
-  const after = { id: op.plugin, on, package: package_, ...(was?.scope && { scope: was.scope }), ...(was?.auto_update === false && { auto_update: false }) };
+  const after = { id: op.plugin, on, package: package_, ...(was?.scope && { scope: was.scope }), ...(was?.auto_update === false && { auto_update: false }), ...(was?.ai && { ai: was.ai }) };
   if (on !== "none") checkNotBlocked(after);
   setPlugin(cx, was, after);
 }

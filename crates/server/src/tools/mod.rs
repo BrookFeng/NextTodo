@@ -23,13 +23,14 @@ use axum::http::HeaderMap;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now};
-use nexttodo_core::model::{Date, FolderId, MutationId, Person, Prefs, Task, Time};
+use nexttodo_core::model::{Date, FolderId, MutationId, Person, Prefs, RunId, Task, Time};
 use nexttodo_core::tr;
 use rmcp::handler::server::common::schema_for_type;
 use rmcp::model::JsonObject;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::AppState;
 use crate::ai;
@@ -41,7 +42,7 @@ use crate::files::Files;
 use crate::mutate::Actor;
 use crate::plugins::{self, Source};
 use crate::reminders::now_in;
-use crate::runs::{self, Ran};
+use crate::runs::{self, Ran, Terms};
 use crate::store;
 use args::*;
 use write::{Write, WriteCx};
@@ -202,6 +203,7 @@ tools! {
     Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
     Write "enable"(EnableArgs) => write::enable, "设置插件在哪些设备上启用（见 plugins、devices），停用为 none；日历订阅、邮件和推送由服务端运行，只能 all 或 none。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "auto_update"(AutoUpdateArgs) => write::auto_update, "设置从 GitHub 安装的插件是否每天自动更新；关掉后有新版本时由用户在详情页同意后更新，停用名单照常检查。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Write "plugin_ai"(PluginAiArgs) => write::plugin_ai, "设置 App 里的 AI（AI 添加、AI 整理事项）怎么使用一个有动作的插件：用户的话里提到它时，先给用户确认再执行、直接执行，或不使用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "scope"(ScopeArgs) => write::scope, "设置要了 read、write 权限的插件能读写哪些文件夹（连同子文件夹），其余的事项它读不到、改不了；不给 folders 时为所有事项。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Install "install"(InstallArgs) => write::install, "安装插件，或给装上的换上新版本：从插件包 plugin.zip 安装（data，base64，最多 20 MB），或从 GitHub 仓库安装它最新的 Release（repo）。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "rollback"(RollbackArgs) => write::rollback, "把插件退回上一个版本：插件的数据和小标签回到更新前，用新版本以后记下的会丢掉，之后不再自动更新到退掉的版本；只有更新过、留着上一个版本的能退回（见 plugins）。退回前向用户说明，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
@@ -447,7 +449,9 @@ async fn run_action(st: &AppState, auth: &Auth, a: RunArgs) -> Result<Output, Ap
     if action.changes {
         auth.require_write()?;
     }
-    match runs::run(st, &auth.user_id, &plugin, &action, Value::Object(args), auth.via().map(str::to_owned)).await? {
+    let terms = Terms { id: RunId(Uuid::now_v7()), wait: runs::WAIT, queue: true };
+    let ran = runs::run(st, &auth.user_id, &plugin, &action, Value::Object(args), auth.via().map(str::to_owned), terms).await;
+    match ran.map_err(|e| e.error)? {
         Ran::Answered(result) => Ok(Output { text: result.to_string(), data: json!({ "result": result }) }),
         Ran::Queued => Ok(Output {
             text: tr!("现在没有能运行这个插件的设备，已排队：用户在启用着它的设备上打开 NextTodo 后运行，7 天内没有就丢掉；结果看不到。"),

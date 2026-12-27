@@ -155,7 +155,10 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         for k in import.plugin_cards.iter().filter(|k| k.plugin == p.id).take(CARDS_MAX) {
             cx.put_own(None, k.clone())?;
         }
-        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope, auto_update: p.auto_update })?;
+        cx.put_plugin(
+            None,
+            Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope, auto_update: p.auto_update, ai: p.ai },
+        )?;
     }
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));

@@ -119,6 +119,7 @@ const TABLES: &[(&str, Kept)] = &[
         ]),
     ),
     ("ai_configs", Kept::Shared),
+    ("ai_calls", Kept::Own),
     ("ai_usage", Kept::Own),
     ("channels", Kept::Own),
     ("deliveries", Kept::Own),

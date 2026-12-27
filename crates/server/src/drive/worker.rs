@@ -680,6 +680,9 @@ impl Worker {
                         let actor = r.maker.actor();
                         match &mut r.work {
                             Work::Mutation { mutation, answer, .. } => {
+                                if let Some(run) = mutation.run {
+                                    store::call_made(c, run, mutation.id)?;
+                                }
                                 send(answer, Ok(mutate::earlier(c, &actor, mutation.id)?.expect(HERE)))
                             }
                             Work::Tool { id, answer, .. } => send(answer, Ok(write::earlier(c, &actor, *id)?.expect(HERE))),
@@ -931,6 +934,12 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
         Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => unreachable!("made above"),
     };
     mutate::record(&point, &actor, id, &ops, &done, now)?;
+    // For what comes after it in the same commit, the end of the round it was made in; here, as it is answered.
+    if let Work::Mutation { mutation, .. } = &r.work
+        && let Some(run) = mutation.run
+    {
+        store::call_made(&point, run, id)?;
+    }
     point.commit()?;
     let plugin = actor.plugin.cloned();
     Ok(Tried::Made(Item::Mutation(Made {

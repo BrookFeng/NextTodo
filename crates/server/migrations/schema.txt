@@ -1752,3 +1752,41 @@ table folders:
         updated_at INTEGER NOT NULL
     , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL), show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show))), plugins TEXT CHECK (plugins IS NULL OR (access = 'hidden' AND plugins IN ('read', 'write'))), archived_at INTEGER) STRICT
 -- migration 97
+-- migration 98
+index sqlite_autoindex_ai_calls_1: no sql
+table ai_calls:
+    CREATE TABLE ai_calls (
+        run TEXT PRIMARY KEY,
+        round TEXT NOT NULL,
+        call TEXT NOT NULL,
+        ended TEXT NOT NULL CHECK (json_valid(ended))
+    ) STRICT
+table ai_jobs:
+    CREATE TABLE "ai_jobs" (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        folder_id TEXT REFERENCES folders (id) ON DELETE CASCADE CHECK (folder_id IS NULL OR kind <> 'recap'),
+        kind TEXT NOT NULL CHECK (kind IN ('organize', 'tidy', 'recap')),
+        text TEXT NOT NULL,
+        local_time TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'failed', 'ready')),
+        error TEXT CHECK ((error IS NOT NULL) = (state = 'failed')),
+        suggestions TEXT CHECK ((suggestions IS NOT NULL) = (state = 'ready') AND (kind <> 'recap' OR suggestions = '[]')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        run TEXT,
+        reminders TEXT CHECK (reminders IS NULL OR json_valid(reminders)),
+        day TEXT CHECK (day IS NULL OR kind = 'organize'),
+        time TEXT CHECK (time IS NULL OR day IS NOT NULL),
+        apply INTEGER NOT NULL DEFAULT 0 CHECK (apply IN (0, 1) AND (apply = 0 OR kind = 'tidy')),
+        to_tidy INTEGER NOT NULL DEFAULT 0 CHECK (to_tidy IN (0, 1) AND (to_tidy = 0 OR (kind = 'organize' AND state = 'failed'))),
+        recap TEXT CHECK ((recap IS NOT NULL) = (kind = 'recap') AND (recap IS NULL OR json_valid(recap))),
+        report TEXT CHECK ((report IS NOT NULL) = (state = 'ready' AND kind = 'recap'))
+    , from_time TEXT CHECK (from_time IS NULL OR (time IS NOT NULL AND from_time < time)), plugins TEXT CHECK (plugins IS NULL OR (kind <> 'recap' AND state IN ('ready', 'running') AND json_valid(plugins)))) STRICT
+table plugins:
+    CREATE TABLE plugins (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        "on" TEXT NOT NULL CHECK (json_valid("on")), package TEXT CHECK (package IS NULL OR json_valid(package)), scope TEXT CHECK (scope IS NULL OR json_valid(scope)), auto_update INTEGER NOT NULL DEFAULT 1 CHECK (auto_update IN (0, 1)), ai TEXT NOT NULL DEFAULT 'confirm' CHECK (ai IN ('confirm', 'run', 'off')),
+        PRIMARY KEY (owner_id, id)
+    ) STRICT

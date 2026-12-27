@@ -14,9 +14,11 @@ use http_body_util::BodyExt;
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, Enabled, FileId, Folder, FolderId,
-    Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginId, Prefs, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, CallState, Change, Completion, Date, Dependency, Description, Effect, Enabled, FileId,
+    Folder, FolderId, ForPlugins, Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginCall, PluginId,
+    Prefs, RunId, Task, TaskId,
 };
+use nexttodo_core::ops::Op;
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -356,12 +358,21 @@ fn remap(Backup { user, data, notes }: Backup, me: &str, files: &HashMap<FileId,
                 if j.state == JobState::Ready && j.kind == JobKind::Recap {
                     return AiJob { id, recap, ..j };
                 }
+                let folder_id = j.folder_id.map(|f| folder_ids[&f]);
+                // What plugins are to do of one organized, once the user has them: the tasks it made are there.
+                if j.kind == JobKind::Organize
+                    && let Some(plugins) = j.plugins
+                {
+                    let plugins = Some(for_plugins(plugins, &renewed));
+                    return AiJob { id, folder_id, state: JobState::Ready, suggestions: Some(Vec::new()), plugins, recap, ..j };
+                }
                 AiJob {
                     id,
-                    folder_id: j.folder_id.map(|f| folder_ids[&f]),
+                    folder_id,
                     state: JobState::Failed,
                     error: Some(tr!("导入的请求，重试后整理")),
                     suggestions: None,
+                    plugins: None,
                     report: None,
                     to_tidy: false,
                     recap,
@@ -415,6 +426,21 @@ fn remap(Backup { user, data, notes }: Backup, me: &str, files: &HashMap<FileId,
             .filter_map(|p| Some((p.id.built_in()?, p.on)))
             .collect(),
     })
+}
+
+/// What plugins are to do of a job, `p`, in the account it is imported into: with the ids `renewed`, and new ones for the calls and for
+/// the tasks there would be instead. Those done are left out, the changes they made not being in this account; the others are to be
+/// done still.
+fn for_plugins(p: ForPlugins, renewed: &HashMap<String, String>) -> ForPlugins {
+    let done = |c: &PluginCall| matches!(c.state, CallState::Done { .. });
+    let tasks = p.instead.iter().filter_map(|op| if let Op::TaskCreate(t) = op { Some(t.id) } else { None });
+    let mut ids = renewed.clone();
+    ids.extend(renew(tasks, TaskId).into_iter().map(|(o, n)| (o.to_string(), n.to_string())));
+    // With one done, they aren't to be had.
+    let instead = if p.calls.iter().any(done) { Vec::new() } else { with_ids(p.instead, &ids) };
+    let calls = p.calls.into_iter().filter(|c| !done(c));
+    let calls = calls.map(|c| PluginCall { id: RunId(Uuid::now_v7()), state: CallState::Waiting, ..with_ids(c, &ids) }).collect();
+    ForPlugins { calls, instead, cannot: p.cannot }
 }
 
 /// A new id for each of `old`, made in their order.

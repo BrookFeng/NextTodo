@@ -21,7 +21,7 @@ import { deviceAlias, deviceNote, deviceRemove, deviceRequest, deviceSet } from 
 import { folderCreate, folderDelete, folderUpdate } from "./apply/folders";
 import { aiJobCreate, aiJobDelete, aiJobRetry } from "./apply/jobs";
 import { archived, areaIn, subtreeTasks } from "./apply/places";
-import { pluginAutoUpdate, pluginBadge, pluginCard, pluginEnable, pluginInstall, pluginMark, pluginRemove, pluginRollback, pluginScope, pluginSet } from "./apply/plugins";
+import { pluginAi, pluginAutoUpdate, pluginBadge, pluginCard, pluginEnable, pluginInstall, pluginMark, pluginRemove, pluginRollback, pluginScope, pluginSet } from "./apply/plugins";
 import { prefsSet } from "./apply/prefs";
 import { retagAll } from "./apply/tags";
 import { nextOrder, reminderHandle, taskCreate, taskDelete, taskDrop, taskUpdate, updateTask } from "./apply/tasks";
@@ -49,7 +49,7 @@ export function localOf(m: Mutation, at: number): Now {
 
 /** Applies the operations to `d` and returns what changed. On failure `d` is left as it was. */
 export function apply(d: Data, ops: Op[], context: Context): Effect[] {
-  const cx: Cx = { ...context, d, effects: [], unbarred: false, unplaced: new Map(), tops: new Map(), cut: [] };
+  const cx: Cx = { ...context, d, effects: [], unbarred: false, keptToo: false, unplaced: new Map(), tops: new Map(), cut: [] };
   for (const op of ops) {
     // Moved ones too, as mutate/mod.rs counts them.
     if ((op.op === "task.create" || (op.op === "task.update" && op.folder_id !== undefined)) && op.sort_key === undefined) {
@@ -136,6 +136,8 @@ function run(cx: Cx, op: Op) {
       return pluginScope(cx, op);
     case "plugin.auto_update":
       return pluginAutoUpdate(cx, op);
+    case "plugin.ai":
+      return pluginAi(cx, op);
     case "plugin.install":
       return pluginInstall(cx, op);
     case "plugin.rollback":

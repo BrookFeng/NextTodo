@@ -11,7 +11,7 @@ use super::{Write, WriteCx};
 use crate::error::ApiError;
 use crate::plugins::CheckedPackage;
 use crate::store;
-use crate::tools::args::{AutoUpdateArgs, EnableArgs, OnArg, RollbackArgs, ScopeArgs, UninstallArgs};
+use crate::tools::args::{AutoUpdateArgs, EnableArgs, OnArg, PluginAiArgs, RollbackArgs, ScopeArgs, UninstallArgs};
 use crate::tools::find_folder;
 
 /// Turns a plugin on where the user said: on devices of one kind or all, none, or those named.
@@ -22,6 +22,11 @@ pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
 /// Has the daily check put newer versions of a plugin from GitHub in place by itself, or leave each to the user.
 pub fn auto_update(w: &WriteCx, a: AutoUpdateArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::PluginAutoUpdate { plugin: plugin_named(w.c, w.user, &a.plugin)?, on: a.on }].into())
+}
+
+/// How the app's AI has a plugin do things for the user.
+pub fn plugin_ai(w: &WriteCx, a: PluginAiArgs) -> Result<Write, ApiError> {
+    Ok(vec![Op::PluginAi { plugin: plugin_named(w.c, w.user, &a.plugin)?, ai: a.ai }].into())
 }
 
 /// Lets a plugin read and change the folders the user named alone, beyond its own; or all.

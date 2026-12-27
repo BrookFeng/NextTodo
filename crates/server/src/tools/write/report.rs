@@ -157,6 +157,7 @@ pub(super) fn report(
             if !after.auto_update {
                 line += &tr!("；不自动更新");
             }
+            line += &text::ai_use(after);
             lines.push(line);
             // Installed, another version, or one imported turned on: what it may do now.
             if let Some(k) = &after.package

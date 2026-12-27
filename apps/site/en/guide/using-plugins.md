@@ -51,6 +51,10 @@ The desktop app's menu bar mini window has the panels plugins put there and thei
 - With more than one device, tap a plugin to open its page, where Enabled on can be all devices, all phones, all computers or chosen devices; the first three include devices you sign in on later.
 - A plugin's panels can be turned off under Show on its page, on this device only.
 
+## Letting AI use them {#ai}
+
+When you mention a plugin, AI add and AI organize can have it do the work: "Add a habit: 8 glasses of water a day", say. See [Have a plugin do it](./ai#plugins). A plugin that can be used this way has "Use by AI" on its page: with "Ask first", the default, AI writes what it would do and nothing happens until you tap; or choose "Run right away" or "Never".
+
 ## Updates and rolling back
 
 - Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there: the app tells you once when it opens, and the Plugins row in Settings says "1 update to approve"; with a few of them, tap Update all on the Plugins page, which lists what each asks for more: untick any you'd rather not update. To update a plugin only when you say so, turn off Auto-update on its page: new versions then wait for you to confirm them too. When the daily check couldn't get through (say, the server can't reach GitHub), the plugin's page says why under Check for updates.

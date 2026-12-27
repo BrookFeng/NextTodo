@@ -57,6 +57,7 @@
   ],
   "agent": {
     "about": { "zh": "测试动作", "en": "Tries actions" },
+    "keywords": { "zh": ["试一下", "专注"], "en": ["try", "focus"] },
     "actions": [
       {
         "id": "today",

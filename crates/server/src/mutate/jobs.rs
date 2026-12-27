@@ -1,17 +1,20 @@
 //! AI jobs: what the user asks for, and how the server moves them on.
 
-use nexttodo_core::model::{Access, AiJob, AiJobId, Change, DefaultReminders, Effect, FolderId, JobKind, JobState, JobText, MutationId};
-use nexttodo_core::ops::AiJobCreate;
+use nexttodo_core::board::Now;
+use nexttodo_core::model::{
+    Access, AiJob, AiJobId, CallState, Change, Date, DefaultReminders, Effect, FolderId, JobKind, JobState, JobText, MutationId, TaskId,
+    Time,
+};
+use nexttodo_core::ops::{AiJobCreate, Op};
 use nexttodo_core::recap::RECAP_DAYS;
 use nexttodo_core::tr;
 use rusqlite::Connection;
-use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::store;
 
 use super::done::{Done, Side};
-use super::{Actor, Cx, record};
+use super::{Actor, Cx, JobStep, Recorded, record, run_with};
 
 impl Cx<'_> {
     pub(super) fn ai_job_create(&mut self, op: &AiJobCreate) -> Result<(), ApiError> {
@@ -64,6 +67,7 @@ impl Cx<'_> {
             state: JobState::Waiting,
             error: None,
             suggestions: None,
+            plugins: None,
             recap: recap.clone(),
             report: None,
             created_at: self.now,
@@ -83,6 +87,10 @@ impl Cx<'_> {
             // Its days and overdue tasks go by when it was asked for.
             return Err(ApiError::invalid(tr!("回顾总结不能重试，请重新生成"), None));
         }
+        if before.kind == JobKind::Organize && before.plugins.is_some() {
+            // It would add again the tasks it has added.
+            return Err(ApiError::conflict(tr!("该请求中的事项已添加，无法重新整理")));
+        }
         match before.state {
             JobState::Failed | JobState::Ready => {}
             JobState::Running => return Err(ApiError::conflict(tr!("正在整理，请稍后再修改"))),
@@ -92,6 +100,7 @@ impl Cx<'_> {
             state: JobState::Waiting,
             error: None,
             suggestions: None,
+            plugins: None,
             to_tidy: false,
             reminders: reminders.cloned(),
             ..before.clone()
@@ -117,6 +126,14 @@ impl Cx<'_> {
         }
         let user = self.user;
         self.delete_job(j, user)
+    }
+
+    pub(super) fn job_step(&mut self, step: JobStep) -> Result<(), ApiError> {
+        match step {
+            JobStep::Created(j) => self.create_job(*j),
+            JobStep::Changed { before, after } => self.update_job(*before, *after, self.user),
+            JobStep::Deleted(id) => self.delete_job(self.job(id)?, self.user),
+        }
     }
 
     pub(super) fn create_job(&mut self, j: AiJob) -> Result<(), ApiError> {
@@ -172,34 +189,52 @@ impl Cx<'_> {
     }
 }
 
-/// Moves a job from state `from` to `to`, as the server does when it starts organizing one and when
-/// that fails: a change of its own, with no operations, as nobody asked for it. Returns the job as it
-/// is now and the change's sequence number; nothing when the job is gone or no longer `from`.
-pub fn set_job_state(
-    c: &mut Connection,
-    actor: &Actor,
-    id: AiJobId,
-    from: JobState,
-    to: JobState,
-    error: Option<String>,
-    now: i64,
-) -> Result<Option<(AiJob, i64)>, ApiError> {
-    change_job(c, actor, id, from, |j| AiJob { state: to, error, ..j }, now)
+/// The day and time job `j` was asked on its device, as its `local_time` has them first,
+/// `2026-11-04 16:30 星期三`; UTC's when it was made when it doesn't.
+pub fn asked(j: &AiJob) -> Now {
+    let mut parts = j.local_time.as_str().split_whitespace();
+    let today = parts.next().and_then(|d| Date::try_from(d.to_owned()).ok());
+    let time = parts.next().and_then(|t| Time::try_from(t.to_owned()).ok());
+    today.map_or_else(|| Now::utc(j.created_at), |today| Now { today, time })
 }
 
-fn change_job(
+/// Makes `make`, a step of the server's own with a job, change `id`; none when there is nothing to do.
+pub fn step(
     c: &mut Connection,
+    actor: &Actor,
+    id: MutationId,
+    now: i64,
+    make: impl FnOnce(&Connection, &Actor, i64) -> Result<Option<(Vec<Op>, Done)>, ApiError>,
+) -> Result<Option<Recorded>, ApiError> {
+    let tx = c.transaction()?;
+    let Some((ops, done)) = make(&tx, actor, now)? else { return Ok(None) };
+    let recorded = record(&tx, actor, id, &ops, &done, now)?;
+    tx.commit()?;
+    Ok(Some(recorded))
+}
+
+/// Job `id`, waiting, being organized, in the caller's transaction: what that did; nothing when it is gone or doesn't wait.
+pub fn started(c: &Connection, actor: &Actor, id: AiJobId, now: i64) -> Result<Option<(Vec<Op>, Done)>, ApiError> {
+    let running = |j| AiJob { state: JobState::Running, error: None, ..j };
+    Ok(job_change(c, actor, id, JobState::Waiting, running, now)?.map(|(_, done)| (Vec::new(), done)))
+}
+
+/// Job `id`, in state `from`, failed for `why`, in the caller's transaction; or, its calls being done, ended with as many of them as had
+/// been. What that did; nothing when it is gone or no longer `from`.
+pub fn failed(
+    c: &Connection,
     actor: &Actor,
     id: AiJobId,
     from: JobState,
-    change: impl FnOnce(AiJob) -> AiJob,
+    why: &str,
     now: i64,
-) -> Result<Option<(AiJob, i64)>, ApiError> {
-    let tx = c.transaction()?;
-    let Some((after, done)) = job_change(&tx, actor, id, from, change, now)? else { return Ok(None) };
-    let seq = record(&tx, actor, MutationId(Uuid::now_v7()), &[], &done, now)?.seq;
-    tx.commit()?;
-    Ok(Some((after, seq)))
+) -> Result<Option<(Vec<Op>, Done)>, ApiError> {
+    let Some(j) = store::load_job(c, actor.user, id)?.filter(|j| j.state == from) else { return Ok(None) };
+    if j.state == JobState::Running && j.plugins.is_some() {
+        return calls_ended(c, actor, id, true, now, &asked(&j));
+    }
+    let fail = |j| AiJob { state: JobState::Failed, error: Some(why.to_owned()), ..j };
+    Ok(job_change(c, actor, id, from, fail, now)?.map(|(_, done)| (Vec::new(), done)))
 }
 
 /// Moves job `id` on from state `from` in the caller's transaction, as `change` has it: the job after,
@@ -220,6 +255,39 @@ pub fn job_change(
     let after = change(before.clone());
     cx.update_job(before, after.clone(), actor.user)?;
     Ok(Some((after, cx.done)))
+}
+
+/// Job `id`'s calls being done ended as they did here, those not got to being to do still, in the caller's transaction: with `moved`, the
+/// tasks that are in plugins now deleted, and the job with its last call done. What that did; nothing when the job is gone or no longer
+/// at it.
+pub fn calls_ended(
+    c: &Connection,
+    actor: &Actor,
+    id: AiJobId,
+    moved: bool,
+    now: i64,
+    local: &Now,
+) -> Result<Option<(Vec<Op>, Done)>, ApiError> {
+    let Some(before) = store::load_job(c, actor.user, id)?.filter(|j| j.state == JobState::Running) else { return Ok(None) };
+    let Some(mut plugins) = before.plugins.clone() else { return Ok(None) };
+    let mut gone: Vec<TaskId> = Vec::new();
+    for call in plugins.calls.iter_mut().filter(|c| c.state == CallState::Running) {
+        call.state = store::call_here(c, id, call.id)?.unwrap_or(CallState::Waiting);
+        if moved && matches!(call.state, CallState::Done { .. }) {
+            for &task in &call.moved {
+                if !gone.contains(&task) && store::sees_task(c, actor.user, task)? {
+                    gone.push(task);
+                }
+            }
+        }
+    }
+    let ops: Vec<Op> = gone.into_iter().map(|id| Op::TaskDelete { id }).collect();
+    let over = plugins.left().next().is_none();
+    let after = AiJob { state: JobState::Ready, suggestions: Some(Vec::new()), plugins: Some(plugins), ..before.clone() };
+    // Before the tasks go: undone the other way round, they are back by the time what was done to them before the calls is undone.
+    let ended = JobStep::Changed { before: Box::new(before), after: Box::new(after) };
+    let done = run_with(c, actor, vec![ended], &ops, over.then_some(JobStep::Deleted(id)).into_iter().collect(), now, local)?;
+    Ok(Some((ops, done)))
 }
 
 /// Puts `report` on recap job `id` as written, in the caller's transaction, in place of those asked for before on the

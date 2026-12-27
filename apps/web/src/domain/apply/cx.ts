@@ -51,6 +51,8 @@ export interface Cx extends Context {
   readonly effects: Effect[];
   /** Writing what the rules give, which plugins' folders bar to no one (docs/design/plugins/folders.md). */
   unbarred: boolean;
+  /** While undoing a plugin's action, what it keeps is undone too, which stays otherwise (docs/design/history.md). */
+  keptToo: boolean;
   /** How many tasks the change makes in each folder with no place given. */
   readonly unplaced: Map<FolderId | null, number>;
   /** Where those go before the others, the keys left for them once the first is made. */

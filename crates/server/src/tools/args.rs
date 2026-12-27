@@ -3,7 +3,7 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
+    AiPictures, AiUse, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
     FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId, QuickPrompts, RepeatFrom,
     SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
@@ -1053,6 +1053,16 @@ pub struct AutoUpdateArgs {
     pub plugin: String,
     #[schemars(description = "是否每天自动更新；false 时有新版本由用户在详情页同意后更新")]
     pub on: bool,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PluginAiArgs {
+    #[schemars(description = "安装的插件的 ID 或名称，见 plugins")]
+    pub plugin: String,
+    #[schemars(description = "confirm 先给用户确认（默认），run 直接执行，off 不使用")]
+    #[serde(rename = "use")]
+    pub ai: AiUse,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

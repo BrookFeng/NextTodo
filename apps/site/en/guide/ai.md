@@ -86,6 +86,7 @@ What's sent to the provider:
 - The paths of the folders you can add tasks to (up to 200), so AI can put tasks where they belong.
 - In a shared folder, also the display names and usernames of the owner and members, to set assignees as the text says.
 - With attachments, also their names and types, and the images themselves when "Read images" is on.
+- When it mentions a plugin, also what [Have a plugin do it](#plugins) lists.
 
 ### Attachments and images {#images}
 
@@ -118,9 +119,24 @@ For organizing you do often without checking each change, turn on "Apply when do
 
 When you don't say what you want, AI only rewrites titles and descriptions and adds missing dependencies; changes like deleting, completing or moving are suggested only when you ask for them.
 
-What's sent to the provider: the titles, descriptions, start and due times, reminders, repeats and dependencies of the open tasks in this folder and its subfolders (up to 200), the titles of the 20 most recently done, the subfolders' paths, and these folders' colors and icons.
+What's sent to the provider: the titles, descriptions, start and due times, reminders, repeats and dependencies of the open tasks in this folder and its subfolders (up to 200), the titles of the 20 most recently done, the subfolders' paths, and these folders' colors and icons. When you mention a plugin, also what [Have a plugin do it](#plugins) lists.
 
-## 5. AI notes {#notes}
+## 5. Have a plugin do it {#plugins}
+
+When you mention a plugin, AI can have it do the work, with no need to open the plugin yourself. With Habits installed, say:
+
+- In AI add, write "Add a habit: 8 glasses of water a day. And hand in the weekly report tomorrow". The report becomes a task as ever, and a row at the top of the list says "Add habit: Drink water, 8 times a day": tap "Run" and it's there. If you don't want it, open the row and choose "Add as tasks" or "Delete".
+- In AI organize, write "Turn the morning run into a habit". The suggestions have a group for the plugin, to check and apply along with the others. Once the habit is there, the old task is deleted.
+
+The bar afterwards has "Undo", which takes back what the plugin did too.
+
+- **What to say**: the plugin's name, or a word its author has given it, like "habit" or "check in". Tap a plugin in "Settings → Plugins": the words it goes by are listed under "Use by AI".
+- **Confirming first**: for a plugin you trust, choose "Run right away" under "Use by AI", and there is nothing to tap from then on; choose "Never" to keep AI from using it.
+- **Where it runs**: on one of your devices with NextTodo open and the plugin on. If you are told there is none, open one, then tap "Run".
+- **When it can't**: if the plugin has no such feature, you are told why, and what you wrote becomes a task as ever. AI can't use a plugin whose author has written no actions for it: let the author know.
+- **What else is sent to the provider**: when you mention a plugin, the model is asked once more, with your text, the tasks just made, the plugin's description and what is in the plugin already (which habits you have, say).
+
+## 6. AI notes {#notes}
 
 Some requests are the same every time, like "start titles with the module name" or "a due date without a time means 18:00". Write them as AI notes, and AI follows them every time it works in this folder, without your writing them into the text or the request.
 

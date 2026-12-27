@@ -3,6 +3,7 @@ import type { AiJobId } from "./AiJobId.js";
 import type { Date } from "./Date.js";
 import type { DefaultReminders } from "./DefaultReminders.js";
 import type { FolderId } from "./FolderId.js";
+import type { ForPlugins } from "./ForPlugins.js";
 import type { JobKind } from "./JobKind.js";
 import type { JobState } from "./JobState.js";
 import type { JobText } from "./JobText.js";
@@ -12,7 +13,8 @@ import type { Suggestion } from "./Suggestion.js";
 import type { Time } from "./Time.js";
 
 /**
- * Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come;
+ * Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come, or stays for what
+ * plugins are to do of it;
  * or to tidy the folder's open tasks, which stays with its suggestions until they are taken; or a
  * request for a report on some days, which stays with the report.
  */
@@ -33,7 +35,11 @@ error: string | null,
 /**
  * Only when ready; none for a recap, as an empty list.
  */
-suggestions: Array<Suggestion> | null, created_at: number, updated_at: number, day?: Date, time?: Time, 
+suggestions: Array<Suggestion> | null, 
+/**
+ * Only while ready, or running: its calls being done then.
+ */
+plugins?: ForPlugins, created_at: number, updated_at: number, day?: Date, time?: Time, 
 /**
  * Of a stretch of the day dragged out in the calendar, which `time` ends: its start.
  */

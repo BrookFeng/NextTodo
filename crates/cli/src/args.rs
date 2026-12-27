@@ -66,6 +66,8 @@ pub enum Command {
     Scope(ScopeArgs),
     #[command(name = "auto-update", about = tr!("设置从 GitHub 安装的插件是否每天自动更新"))]
     AutoUpdate(AutoUpdateArgs),
+    #[command(name = "plugin-ai", about = tr!("设置 App 里的 AI 怎么使用有动作的插件：先确认、直接执行或不使用"))]
+    PluginAi(PluginAiArgs),
     #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或更新已安装的插件"))]
     Install(InstallArgs),
     #[command(about = tr!("将插件退回上一个版本，数据恢复到更新前"))]
@@ -857,6 +859,14 @@ pub struct AutoUpdateArgs {
     pub plugin: String,
     #[arg(value_parser = ["on", "off"], help = tr!("on 每天自动更新，off 有新版本时在详情页同意后更新"))]
     pub state: String,
+}
+
+#[derive(Args)]
+pub struct PluginAiArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
+    #[arg(value_name = "use", value_parser = ["confirm", "run", "off"], help = tr!("confirm 先确认，run 直接执行，off 不使用"))]
+    pub ai: String,
 }
 
 #[derive(Args)]

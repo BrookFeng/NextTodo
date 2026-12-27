@@ -21,7 +21,7 @@ pub use folders::{describe, mkdir, rename, share, sort, style, unshare};
 pub(crate) use plan::{PlannedTask, plan_into};
 pub use plan::{add, apply};
 pub(crate) use plugins::plugin_named;
-pub use plugins::{auto_update, enable, install, rollback, scope, uninstall};
+pub use plugins::{auto_update, enable, install, plugin_ai, rollback, scope, uninstall};
 pub use tasks::{delete, dep_add, dep_remove, done, drop_tasks, move_to, pause, reopen, reschedule, resume, skip, snooze, undo};
 
 use nexttodo_core::board::{Board, Now};

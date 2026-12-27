@@ -1,9 +1,11 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import type { AiJob } from "./api/types/AiJob";
 import type { Effect } from "./api/types/Effect";
+import type { ForPlugins } from "./api/types/ForPlugins";
 import type { LogEntry } from "./api/types/LogEntry";
+import type { PluginCall } from "./api/types/PluginCall";
 import type { Task } from "./api/types/Task";
-import { aiNotices, aiTap, noteAsked, tellEnded } from "./ai-notices";
+import { aiNotices, aiTap, noteAsked, noteRun, tellEnded, undoes } from "./ai-notices";
 
 // A phone, whose notifications have buttons.
 vi.mock(import("./plugins/can"), async (original) => {
@@ -76,6 +78,43 @@ test("failing, it says why and opens 接下来 to retry, without 撤销", () => 
   const [n] = aiNotices(ME, false);
   expect([n.title, n.body, n.open.startsWith("nexttodo://page/?ai=j1&"), n.actions]).toEqual(["AI 整理失败", "余额不足", true, undefined]);
   expect(aiNotices(ME, true).map((h) => [h.title, h.body])).toEqual([["AI 整理失败", ""]]);
+});
+
+test("what plugins are to do of it is told with what was added, or by itself, and how that went", () => {
+  const call = (state: PluginCall["state"]): PluginCall => ({ id: "c1", plugin: "habits", action: "add_habit", args: {}, summary: "添加习惯“喝水”", state });
+  const left = (id: string, plugins: ForPlugins): AiJob => ({ ...job(id, "ready"), suggestions: [], plugins });
+  const organized = (id: string, plugins: ForPlugins, ...titles: string[]) => {
+    ask(id);
+    const tasks = titles.map((t, i): Effect => ({ kind: "task", before: null, after: task(`${id}-${i}`, t) }));
+    tellEnded(ME, [entry(`m-${id}`, [...tasks, { kind: "ai_job", before: job(id, "running"), after: left(id, plugins) }])], true);
+    return aiNotices(ME, false).at(-1)!;
+  };
+  const both = organized("j1", { calls: [call("waiting")] }, "交周报");
+  expect([both.title, both.body]).toEqual(["AI 整理完成，已添加 1 项，另有插件动作待确认", "交周报"]);
+  const alone = organized("j2", { calls: [call("waiting")] });
+  expect([alone.title, alone.body]).toEqual(["AI 整理完成，有插件动作待确认", "添加习惯“喝水”"]);
+  const cannot = organized("j3", { calls: [], cannot: ["没有删除习惯的动作"] });
+  expect([cannot.title, cannot.body]).toEqual(["插件无法处理", "没有删除习惯的动作"]);
+  // Done without asking, it is told of as that ends.
+  ask("j4");
+  const running: AiJob = { ...left("j4", { calls: [call("running")] }), state: "running", suggestions: null };
+  tellEnded(ME, [entry("m-j4", [{ kind: "ai_job", before: job("j4", "running"), after: running }])], true);
+  expect(aiNotices(ME, false)).toHaveLength(3);
+  const done = left("j4", { calls: [call({ done: { made: ["m1"] } })] });
+  const ends = entry("m-j4-done", [{ kind: "ai_job", before: running, after: done }, { kind: "ai_job", before: done, after: null }]);
+  tellEnded(ME, [ends], true);
+  const ran = aiNotices(ME, false).at(-1)!;
+  expect([ran.title, ran.body, ran.actions?.map((a) => a.title)]).toEqual(["插件动作已完成", "添加习惯“喝水”", ["撤销"]]);
+  expect(undoes(aiTap(ME, new URL(ran.actions![0].open).searchParams)!.notice)).toBe("m-j4-done");
+
+  // Had done here, it waits no more; and how that goes is told out of sight too, with nothing to undo where nothing was changed.
+  noteRun(ME, "j2");
+  expect(aiNotices(ME, false).map((n) => n.title)).toEqual([both.title, cannot.title]);
+  const going: AiJob = { ...left("j2", { calls: [call("running")] }), state: "running", suggestions: null };
+  tellEnded(ME, [entry("m-j2-run", [{ kind: "ai_job", before: left("j2", { calls: [call("waiting")] }), after: going }], null)], true);
+  tellEnded(ME, [entry("m-j2-end", [{ kind: "ai_job", before: going, after: left("j2", { calls: [call({ failed: { why: "名字不能用", unsure: false } })] }) }])], true);
+  const failed = aiNotices(ME, false).at(-1)!;
+  expect([failed.title, failed.body, failed.actions]).toEqual(["插件动作执行失败", "名字不能用", undefined]);
 });
 
 test("nothing is told in sight, by the snackbar then, nor of a job asked for elsewhere, nor of one the user deleted", () => {

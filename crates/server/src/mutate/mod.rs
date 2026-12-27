@@ -31,8 +31,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
-    Access, AiJob, Change, Dependency, Effect, Folder, FolderId, Holder, Link, MutationId, Person, Plugin, PluginFolder, PluginId, SortKey,
-    Task, TaskId,
+    Access, AiJob, AiJobId, Change, Dependency, Effect, Folder, FolderId, Holder, Link, MutationId, Person, Plugin, PluginFolder, PluginId,
+    SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op, TaskCreate, TaskUpdate};
 use nexttodo_core::tr;
@@ -49,7 +49,7 @@ use done::{Seen, Side};
 pub(crate) use check::{at_times, both_due, check_completion_date};
 pub use done::Done;
 pub use import::{Import, import, with_ids};
-pub use jobs::{job_change, report_written, set_job_state};
+pub use jobs::{asked, calls_ended, failed, job_change, report_written, started, step};
 
 /// Who is making the change.
 pub struct Actor<'a> {
@@ -108,6 +108,9 @@ pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Re
     let actor = &maker(&tx, actor, m, agent.as_deref())?;
     let done = run(&tx, actor, &m.ops, now, &local(m, now))?;
     let recorded = record(&tx, actor, m.id, &m.ops, &done, now)?;
+    if let Some(run) = m.run {
+        store::call_made(&tx, run, m.id)?;
+    }
     tx.commit()?;
     Ok((Applied { seq: recorded.seq, effects: done.view(actor.user) }, recorded.to))
 }
@@ -159,23 +162,31 @@ pub fn local(m: &Mutation, now: i64) -> Now {
 /// what changed. At most `MAX_OPS` at once, however they were made: one change is one transaction on
 /// the one connection.
 pub fn run(c: &Connection, actor: &Actor, ops: &[Op], now: i64, local: &Now) -> Result<Done, ApiError> {
-    run_with(c, actor, ops, None, now, local)
+    run_with(c, actor, Vec::new(), ops, Vec::new(), now, local)
 }
 
-/// Runs `ops`, then has the job `before` changed to `after`, in one change: the tasks organizing made,
-/// and the job left with what it didn't do.
-pub fn run_then(
+/// What becomes of an AI job along with other changes.
+pub enum JobStep {
+    Created(Box<AiJob>),
+    Changed { before: Box<AiJob>, after: Box<AiJob> },
+    Deleted(AiJobId),
+}
+
+/// Runs `ops`, then takes `jobs`, in one change: the tasks organizing made, and what is left of the job.
+pub fn run_then(c: &Connection, actor: &Actor, ops: &[Op], jobs: Vec<JobStep>, now: i64, local: &Now) -> Result<Done, ApiError> {
+    run_with(c, actor, Vec::new(), ops, jobs, now, local)
+}
+
+/// Takes `first`, runs `ops`, then takes `jobs`, in one change.
+fn run_with(
     c: &Connection,
     actor: &Actor,
+    first: Vec<JobStep>,
     ops: &[Op],
-    (before, after): (AiJob, AiJob),
+    jobs: Vec<JobStep>,
     now: i64,
     local: &Now,
 ) -> Result<Done, ApiError> {
-    run_with(c, actor, ops, Some((before, after)), now, local)
-}
-
-fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob)>, now: i64, local: &Now) -> Result<Done, ApiError> {
     if ops.len() > MAX_OPS {
         return Err(ApiError::invalid(tr!("每次最多 {{max}} 个操作，本次有 {{count}} 个", count = ops.len(), max = MAX_OPS), None));
     }
@@ -188,11 +199,14 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
             *cx.unplaced.entry(*folder_id).or_default() += 1;
         }
     }
+    for step in first {
+        cx.job_step(step)?;
+    }
     for op in ops {
         cx.op(op, local)?;
     }
-    if let Some((before, after)) = job {
-        cx.update_job(before, after, actor.user)?;
+    for step in jobs {
+        cx.job_step(step)?;
     }
     cx.relink()?;
     cx.settle(local)?;
@@ -286,6 +300,11 @@ pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<V
 pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
     let ops = done.ops(ops);
     let effects = done.effects();
+    for effect in &effects {
+        if let Effect::AiJob(Change::Updated { before, after }) = effect {
+            store::set_round(c, id, before, after)?;
+        }
+    }
     let plugin = actor.plugin;
     let hidden = hidden(c, actor.user, &effects)?;
     let hidden = (!hidden.is_empty()).then(|| serde_json::to_string(&hidden)).transpose()?;
@@ -356,6 +375,8 @@ struct Cx<'a> {
     /// While undoing a change, the numbers its tasks had before it: those carried back along with a
     /// folder to someone else's get theirs again, when still free there.
     numbers: HashMap<TaskId, i64>,
+    /// While undoing a plugin's action, what it keeps is undone too, which stays otherwise (docs/design/history.md).
+    kept_too: bool,
     /// How many tasks this change makes in each folder with no place given.
     unplaced: HashMap<Option<FolderId>, usize>,
     /// Where those go before the others, the keys left for them once the first is made, the next one
@@ -379,6 +400,7 @@ impl<'a> Cx<'a> {
             roots: RefCell::default(),
             areas: RefCell::default(),
             numbers: HashMap::new(),
+            kept_too: false,
             unplaced: HashMap::new(),
             tops: HashMap::new(),
             cut: Vec::new(),
@@ -425,6 +447,7 @@ impl<'a> Cx<'a> {
             Op::PluginEnable { plugin, on } => self.plugin_enable(plugin, on),
             Op::PluginScope { plugin, folders } => self.plugin_scope(plugin, folders.as_ref()),
             Op::PluginAutoUpdate { plugin, on } => self.plugin_auto_update(plugin, *on),
+            Op::PluginAi { plugin, ai } => self.plugin_ai(plugin, *ai),
             Op::PluginInstall { plugin, manifest, file, size, on } => self.plugin_install(plugin, manifest, *file, *size, on.as_ref()),
             Op::PluginRollback { plugin, generation } => self.plugin_rollback(plugin, *generation),
             Op::PluginRemove { plugin, keep_data } => self.plugin_remove(plugin, *keep_data),

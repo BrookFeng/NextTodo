@@ -290,6 +290,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("scope", json!({ "plugin": plugin, "folders": folders }), j)
         }
         Command::AutoUpdate(AutoUpdateArgs { plugin, state }) => write("auto_update", json!({ "plugin": plugin, "on": state == "on" }), j),
+        Command::PluginAi(PluginAiArgs { plugin, ai }) => write("plugin_ai", json!({ "plugin": plugin, "use": ai }), j),
         Command::Install(InstallArgs { from, on }) => install(&from, on, j),
         Command::Rollback(args) => write("rollback", given(args), j),
         Command::Uninstall(args) => write("uninstall", given(args), j),

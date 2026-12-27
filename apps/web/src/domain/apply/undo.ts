@@ -1,6 +1,7 @@
 // Undoing a change: setting back what it changed, part by part, each still as it left it, and leaving what changed since
 // (docs/design/history.md). As mutate/undo.rs.
 
+import type { AiJobId } from "../../api/types/AiJobId";
 import type { Dependency } from "../../api/types/Dependency";
 import type { Due } from "../../api/types/Due";
 import type { Effect } from "../../api/types/Effect";
@@ -13,13 +14,14 @@ import type { Role } from "../../api/types/Role";
 import type { Share } from "../../api/types/Share";
 import type { Task } from "../../api/types/Task";
 import { tr } from "../../i18n";
-import { completionKey, depKey, same } from "../data";
+import { madeBy } from "../calls";
+import { completionKey, depKey, inPlaceOf, same } from "../data";
 import { createAttachment, deleteAttachment, updateAttachment, visibleAttachment } from "./attachments";
 import { checkTimes, fitStart, listed } from "./check";
 import { type Cx, type OpOf, push, Rejected } from "./cx";
 import { createDependency, deleteDependency, isCut, stayCut, together } from "./dependencies";
 import { createFolder, deleteFolder, unclaimed, updateFolder } from "./folders";
-import { deleteJob, jobBack, updateJob, was } from "./jobs";
+import { deleteJob, jobBack, undoCalls, updateJob, was } from "./jobs";
 import { getJob, getTask, subtreeOf, visibleFolder, visibleTask } from "./places";
 import { checkStyles } from "./prefs";
 import { completionReplacement, completionsSince, deleteCompletion, recordCompletion, sameRecord, stillLast } from "./records";
@@ -80,6 +82,8 @@ function undoEffects(cx: Cx, id: MutationId) {
     return { cur, before, after, found, left };
   };
   let skip: number | undefined;
+  // What plugins keep, changed by a job's calls or as those were undone.
+  const keptToo = cx.keptToo || effects.some((e) => e.kind === "ai_job" && (e.before ?? e.after)!.plugins);
   // As `Cx::undo`: undone by others than the plugin that made it, what went on in its hidden folders stays.
   const by = cx.pluginOf(id);
   const unseen = new Set(by && by.plugin !== cx.plugin ? by.hidden : []);
@@ -206,11 +210,20 @@ function undoEffects(cx: Cx, id: MutationId) {
         if (cx.d.ai_jobs.has(e.after!.id)) deleteJob(cx, getJob(cx, e.after!.id));
       } else if (!e.after) {
         if (!cx.d.ai_jobs.has(e.before.id)) jobBack(cx, e.before);
-      } else if (e.after.state === "failed" && (e.before.to_tidy || e.after.to_tidy) && e.before.folder_id === e.after.folder_id) {
+      } else if (e.before.plugins) {
+        // The calls it had done, undone with what they made (docs/ai.md#确认和执行).
+        checkCallsRest(cx, e.after.id);
+        const stood = new Map(e.before.plugins.calls.map((c) => [c.id, c.state]));
+        for (const c of [...(e.after.plugins?.calls ?? [])].reverse()) {
+          if (stood.has(c.id) && !same(stood.get(c.id), c.state)) for (const m of [...madeBy(c.state)].reverse()) undoWhole(cx, m);
+        }
+        undoCalls(cx, e.before, e.after);
+      } else if ((e.after.plugins || (e.after.state === "failed" && (e.before.to_tidy || e.after.to_tidy))) && e.before.folder_id === e.after.folder_id) {
         // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
-        // retry): as it was, while as it was left, if brought back since; back if gone, deleted or
-        // handed to tidying (docs/ai.md#添加).
+        // retry), or with what plugins are to do: as it was, while as it was left, if brought back since; back if gone,
+        // deleted or handed to tidying (docs/ai.md#添加).
         const cur = cx.d.ai_jobs.get(e.after.id);
+        if (cur?.plugins) checkCallsRest(cx, cur.id);
         if (!cur) jobBack(cx, e.before);
         else if (same({ ...cur, updated_at: e.after.updated_at }, e.after)) updateJob(cx, cur, was(e.before, now));
       }
@@ -250,6 +263,8 @@ function undoEffects(cx: Cx, id: MutationId) {
       };
       checkStyles(prefs, "conflict");
       if (!same(cur, prefs)) push(cx, { kind: "prefs", before: cur, after: prefs });
+    } else if (keptToo && ofPlugin(e)) {
+      undoKept(cx, e);
     } else if (keptByUndo(e)) {
       continue;
     } else if (e.kind === "next_order") {
@@ -291,6 +306,33 @@ function undoEffects(cx: Cx, id: MutationId) {
     if (!cx.d.dependencies.has(depKey(dep.before, dep.after)) && !isCut(cx, dep) && together(cx, before, after)) createDependency(cx, dep);
   }
   for (const id of made) if (cx.d.folders.has(id) && onlyFoldersOf(id, ours)) deleteFolder(cx, id);
+}
+
+/** Throws while calls of job `id` are being done: what came of it isn't undone then. */
+function checkCallsRest(cx: Cx, id: AiJobId) {
+  if (cx.d.ai_jobs.get(id)?.state === "running") throw new Rejected("conflict", tr("插件动作正在执行，请稍后再撤销"));
+}
+
+/** As `Cx::undo_whole`: undoes change `id`, made by a plugin's action or taken before it, whoever made it, with what the plugin keeps. */
+function undoWhole(cx: Cx, id: MutationId) {
+  const { plugin, keptToo } = cx;
+  Object.assign(cx, { plugin: cx.pluginOf(id)?.plugin, keptToo: true });
+  undo(cx, id);
+  Object.assign(cx, { plugin, keptToo });
+}
+
+type Kept = Extract<Effect, { kind: "plugin_data" | "plugin_badge" | "plugin_mark" | "plugin_card" }>;
+
+const ofPlugin = (e: Effect): e is Kept => e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "plugin_mark" || e.kind === "plugin_card";
+
+/** As `Cx::undo_kept`: puts back what `e` changed of what a plugin keeps, still as it left it, while the plugin is there and the
+ * task it is on. */
+function undoKept(cx: Cx, e: Kept) {
+  const of = (e.after ?? e.before)!;
+  if (!cx.d.plugins.get(of.plugin)?.package) return;
+  if ("task" in of && !visibleTask(cx, of.task)) return;
+  const cur = inPlaceOf(cx.d, e);
+  if (same(cur, e.after)) push(cx, { ...e, before: cur, after: e.before } as Kept);
 }
 
 /** What a change made of a thing, undone a step at a time going backwards: the thing as it is now, before the step and

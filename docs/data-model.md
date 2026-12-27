@@ -292,12 +292,13 @@
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
 | to_tidy | INTEGER | 整理请求的原文里有要修改已有事项的部分，[留给整理文件夹](ai.md#添加)：这时 `text` 换成摘出的那几句，`state` 是 `failed`，`error` 说明原因；只用于 `organize`，重试后为 0 |
 | reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |
-| state | TEXT | `waiting`（等待）、`running`（整理中）、`failed`（失败）或 `ready`（整理文件夹的建议待确认） |
+| state | TEXT | `waiting`（等待）、`running`（整理中，有 `plugins` 的是在执行插件动作）、`failed`（失败）或 `ready`（整理文件夹的建议、插件动作待确认） |
 | error | TEXT，可空 | 失败的原因，只在 `failed` 时有 |
 | suggestions | TEXT，可空 | 建议，JSON 数组，每条按独有的字段区分：修改 `{task, title?, description?, due?, done?, folder?, after, unlink?, reason, was}`（`due` 为 `null` 是清除）、删除 `{delete, reason, was}`、新建 `{create, title, description?, due?, after, before, reason}`（`create` 是新事项的 ID）、调整顺序 `{order, reason}`、改文件夹的颜色和图标 `{style, color?, icon?, reason, was}`（`style` 是文件夹 ID，`null` 是改回默认）；修改和删除的 `was` 是整理时事项的 `{title, description, due}`，改颜色和图标的是文件夹的 `{color, icon}`。只在 `ready` 时有；`recap` 的是空数组：还没升级的 App 读每个 `ready` 的请求的建议，没有就出错 |
+| plugins | TEXT，可空 | [要插件做的](ai.md#用插件的功能)，JSON `{calls, instead?, cannot?}`，只在 `ready`、`running` 时有，不用于 `recap`。`calls` 每个是 `{id, plugin, action, args, summary, moved?, state}`：`id` 由服务端生成，`moved` 是做完就删的原事项的 ID，`state` 是 `waiting`、`running`、`{done: {made}}`（`made` 是撤销时一并撤销的改动的 ID）或 `{failed: {why, unsure, made?}}`（`unsure` 是可能已经做了，`made` 是它没做成时已经改了的）；做完的留到请求删除。`instead` 是不用插件时要添加的事项，写成[改动](api.md#改动)的操作；`cannot` 是插件做不到的，一条一句 |
 | recap | TEXT，可空 | 回顾总结的范围，JSON `{from, to, filter?}`，只用于 `recap`，见[接口](ai.md#接口) |
 | report | TEXT，可空 | 回顾总结的报告（Markdown），只在 `recap` 的 `ready` 时有 |
-| run | TEXT，可空 | 借网盘同步时正在整理的这一轮：开始那次改动的 ID，只在 `running` 时有，见[运行](local/drive.md#运行) |
+| run | TEXT，可空 | 正在整理或执行插件动作的这一轮：开始那次改动的 ID，只在 `running` 时有。早先一轮晚到的结果按它分辨，不算数，见[运行](local/drive.md#运行) |
 | created_at / updated_at | INTEGER | |
 
 ### ai_configs
@@ -378,6 +379,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | on | TEXT（JSON） | `"all"`、`"phones"`、`"computers"`、`"none"`，或[设备](#devices) ID 的列表（排好序、不重复、至少一台）。迁移 059 把原来设置里关掉的农历、节假日记为 `"none"`，原来所有事项或某个标签开着倒数日的，倒数日记为 `"all"` |
 | package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, generation, release?, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`release` 是从 GitHub 装的这个版本的 Release `{published_at?, notes}`，取自包的 `files.release`；`generation` 是插件的数据的[代](design/plugins/data.md)，装上时是包的文件 ID，换版本不变；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。另有几项，没有时不写：`previous` 是[退回](design/plugins/install.md)用的上一个版本 `{manifest, file, size, release?, data, badges, marks}`，`data` 是更新前插件的数据 `{键: 值}`，`badges` 是更新前的小标签 `{事项 ID: {text, color, place?}}`，同 [`plugin_badges`](#plugin_badges)，`marks` 是更新前日历上的标记 `{日子: {text, color}}`，同 [`plugin_marks`](#plugin_marks)，较早记下的没有这一项；`pending` 是等用户同意的新版本（要了更多权限的，或关掉了自动更新时的） `{manifest, file, size, release}`；`declined` 是退掉的版本，不再自动更新到它；`blocked` 是在[停用名单](design/plugins/install.md)上的原因，写法同 `name`。`previous`、`pending` 的包同 `file` 算有插件用着。内置插件为空 |
 | auto_update | INTEGER | 从 GitHub 装的插件是否每天自动换上新版本（[安装和更新](design/plugins/install.md)），1 是，默认 1；关掉的新版本都等用户同意 |
+| ai | TEXT | App 里的 AI 怎么用它的动作（[用插件的功能](ai.md#用插件的功能)）：`confirm`（先确认，默认）、`run`（直接执行）或 `off`（不使用） |
 | scope | TEXT（JSON），可空 | 装上的插件能读写的文件夹（[范围](design/plugins/permissions.md)）：文件夹 ID 的列表，连同子文件夹；为空是所有事项。内置插件为空 |
 
 ### plugin_data
@@ -433,9 +435,20 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | progress | REAL，可空 | 进度，0 到 1 |
 | html | TEXT，可空 | 插件自己画的样子，最多 16384 字节，存的是给的原样，画的时候净化 |
 
+### ai_calls
+
+这台服务端上正在执行的[插件动作](ai.md#确认和执行)：开始一个记一行，插件每改一次随即记上，做完或没做成时写上结果；这一轮结束后删掉。中途断了的，结束请求时照它分清做完的、正在做的和没开始的，已经改了的也能撤销。不借网盘同步。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| run | TEXT PK | 这个动作的运行 ID，同 `plugin_runs.id`，插件在运行中做的改动也带着它 |
+| round | TEXT | 属于哪一轮，同 `ai_jobs.run` |
+| call | TEXT | 动作的 ID，在请求的 `plugins.calls` 里 |
+| ended | TEXT（JSON） | 怎么结束的，同动作的 `state`；还在做时是“现在就中断”的样子：可能已执行，`made` 是到目前为止的改动 |
+
 ### plugin_runs
 
-agent 让插件运行的[动作](design/plugins/agent.md)：排着等设备的，和交给了设备、还没回答的。设备回答了就删掉；排着的，和交给设备后一直没回答的（设备断开了），超过 7 天的在下一次发起或交出运行时删掉；删除插件时删掉它的。本机模式里是这台电脑自己的，不借网盘同步。
+agent 和 App 里的 AI 让插件运行的[动作](design/plugins/agent.md)：排着等设备的，和交给了设备、还没回答的。设备回答了就删掉；排着的，和交给设备后一直没回答的（设备断开了），超过 7 天的在下一次发起或交出运行时删掉；删除插件时删掉它的。本机模式里是这台电脑自己的，不借网盘同步。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -444,7 +457,7 @@ agent 让插件运行的[动作](design/plugins/agent.md)：排着等设备的�
 | plugin_id | TEXT | 插件 ID |
 | action | TEXT | 动作 ID |
 | args | TEXT（JSON） | 参数 |
-| agent | TEXT | 让它运行的令牌名 |
+| agent | TEXT | 让它运行的令牌名，App 里的 AI 是“AI 整理” |
 | created_at | INTEGER | |
 | sent_at | INTEGER，可空 | 交给设备的时间；排着的为空 |
 

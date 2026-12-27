@@ -7,14 +7,15 @@ use std::time::Duration;
 use crate::common::{TestApp, id};
 use crate::plugins::{check, install, zipped};
 use axum::http::StatusCode;
-use nexttodo_core::model::{AiJobId, JobState};
+use nexttodo_core::model::{AiJobId, MutationId};
 use nexttodo_server::ai::llm::{Api, Calling, Config, Failure, Prompt, Reply, Spent, Usage};
 use nexttodo_server::ai::organize::{DESCRIPTIONS, JUDGE_PICTURES, KEPT_PICTURES};
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
-use nexttodo_server::mutate::{Actor, set_job_state};
+use nexttodo_server::mutate::{Actor, started, step};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 /// What each answer of the stand-in says it took.
@@ -23,7 +24,7 @@ const USAGE: Usage = Usage { input: 1200, output: 300, cached: Some(1000), reaso
 /// Answers with what the test queued, in turn, and keeps what it was asked. The first chat waits
 /// for the test when it holds one back.
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     answers: Mutex<VecDeque<Result<String, String>>>,
     asked: Mutex<Vec<(String, String)>>,
     /// The instructions of each chat.
@@ -34,7 +35,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn answer(&self, a: Result<&str, &str>) {
+    pub(crate) fn answer(&self, a: Result<&str, &str>) {
         self.answers.lock().unwrap().push_back(a.map(str::to_owned).map_err(str::to_owned));
     }
 
@@ -46,7 +47,7 @@ impl Fake {
     }
 
     /// The keys and prompts it was asked with.
-    fn asked(&self) -> Vec<(String, String)> {
+    pub(crate) fn asked(&self) -> Vec<(String, String)> {
         self.asked.lock().unwrap().clone()
     }
 
@@ -54,7 +55,7 @@ impl Fake {
         self.pictures.lock().unwrap().clone()
     }
 
-    fn systems(&self) -> Vec<String> {
+    pub(crate) fn systems(&self) -> Vec<String> {
         self.systems.lock().unwrap().clone()
     }
 }
@@ -83,7 +84,7 @@ impl Api for Fake {
     }
 }
 
-fn config() -> Value {
+pub(crate) fn config() -> Value {
     json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-a", "thinking": "off", "api_key": "sk-test-1234" })
 }
 
@@ -98,19 +99,19 @@ fn one(mut c: Value) -> Value {
 }
 
 /// The user's configs: `c` alone, in use.
-fn settings(c: Value) -> Value {
+pub(crate) fn settings(c: Value) -> Value {
     json!({ "configs": [one(c)], "active": CONFIG })
 }
 
 /// A server keeping keys with its own, and organizing jobs.
-fn server() -> (TestApp, Arc<Fake>) {
+pub(crate) fn server() -> (TestApp, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
     let t = TestApp::with_ai(Ai::new(Some(SecretKey::from_base64(KEY).unwrap()), fake.clone()));
     nexttodo_server::spawn(run_queue(t.state.clone()));
     (t, fake)
 }
 
-fn create(job: &str, text: &str, folder: Option<&str>) -> Value {
+pub(crate) fn create(job: &str, text: &str, folder: Option<&str>) -> Value {
     let mut op = json!({ "op": "ai_job.create", "id": job, "text": text, "local_time": "2026-11-04 16:30 星期三" });
     if let Some(f) = folder {
         op["folder_id"] = f.into();
@@ -119,7 +120,7 @@ fn create(job: &str, text: &str, folder: Option<&str>) -> Value {
 }
 
 /// The snapshot once `done` holds of it.
-async fn until(t: &TestApp, s: &str, done: impl Fn(&Value) -> bool) -> Value {
+pub(crate) async fn until(t: &TestApp, s: &str, done: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..300 {
         let snap = t.snapshot(s).await;
         if done(&snap) {
@@ -130,12 +131,12 @@ async fn until(t: &TestApp, s: &str, done: impl Fn(&Value) -> bool) -> Value {
     panic!("timed out: {}", t.snapshot(s).await);
 }
 
-fn job_state(snap: &Value, job: &str) -> Option<(String, Value)> {
+pub(crate) fn job_state(snap: &Value, job: &str) -> Option<(String, Value)> {
     let j = snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["id"] == job)?;
     Some((j["state"].as_str().unwrap().to_owned(), j["error"].clone()))
 }
 
-fn titles(snap: &Value) -> Vec<&str> {
+pub(crate) fn titles(snap: &Value) -> Vec<&str> {
     let mut t: Vec<&str> = snap["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
     t.sort();
     t
@@ -935,15 +936,9 @@ async fn undoing_the_deletion_of_a_job_being_organized_brings_it_back_failed() {
     t.state
         .db
         .call(move |c| {
-            set_job_state(
-                c,
-                &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None },
-                job_id,
-                JobState::Waiting,
-                JobState::Running,
-                None,
-                now,
-            )
+            step(c, &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None }, MutationId(Uuid::now_v7()), now, |c, a, now| {
+                started(c, a, job_id, now)
+            })
         })
         .await
         .unwrap()
@@ -970,14 +965,12 @@ async fn a_restart_fails_the_jobs_it_cut_short_in_their_owners_language() {
         t.state
             .db
             .call(move |c| {
-                set_job_state(
+                step(
                     c,
                     &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None },
-                    job_id,
-                    JobState::Waiting,
-                    JobState::Running,
-                    None,
+                    MutationId(Uuid::now_v7()),
                     now,
+                    |c, a, now| started(c, a, job_id, now),
                 )
             })
             .await

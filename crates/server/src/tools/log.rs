@@ -6,8 +6,8 @@ use std::hash::Hash;
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Prefs, Show, Tag,
-    Task, TaskId, Updated,
+    AiJob, Attachment, AttachmentId, CallState, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person,
+    Prefs, Show, Tag, Task, TaskId, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -245,6 +245,9 @@ enum Kind {
     JobReady,
     JobRetried,
     JobDeleted,
+    CallConfirmed,
+    CallDone,
+    CallFailed,
     MemberAdded,
     MemberRemoved,
     MemberRole,
@@ -301,6 +304,9 @@ impl Kind {
             Kind::JobReady => tr!("AI 整理建议就绪", context = "log"),
             Kind::JobRetried => tr!("重试 AI 整理", context = "log"),
             Kind::JobDeleted => tr!("移除 AI 整理请求", context = "log"),
+            Kind::CallConfirmed => tr!("确认插件动作", context = "log"),
+            Kind::CallDone => tr!("执行插件动作", context = "log"),
+            Kind::CallFailed => tr!("插件动作执行失败", context = "log"),
             Kind::MemberAdded => tr!("添加成员", context = "log"),
             Kind::MemberRemoved => tr!("移除成员", context = "log"),
             Kind::MemberRole => tr!("改成员的权限", context = "log"),
@@ -352,6 +358,9 @@ impl Kind {
             Kind::JobReady => tr!("AI 整理建议就绪 {{count}} 条", count = count),
             Kind::JobRetried => tr!("重试 AI 整理 {{count}} 条", count = count),
             Kind::JobDeleted => tr!("移除 AI 整理请求 {{count}} 条", count = count),
+            Kind::CallConfirmed => tr!("确认 {{count}} 个插件动作", count = count),
+            Kind::CallDone => tr!("执行 {{count}} 个插件动作", count = count),
+            Kind::CallFailed => tr!("{{count}} 个插件动作执行失败", count = count),
             Kind::MemberAdded => tr!("添加成员 {{count}} 人", count = count),
             Kind::MemberRemoved => tr!("移除成员 {{count}} 人", count = count),
             Kind::MemberRole => tr!("改权限 {{count}} 人", count = count),
@@ -405,6 +414,9 @@ impl Kind {
             | Kind::JobFailed
             | Kind::JobReady
             | Kind::JobRetried
+            | Kind::CallConfirmed
+            | Kind::CallDone
+            | Kind::CallFailed
             | Kind::MemberRole
             | Kind::PersonRenamed => LogChange::Updated,
         }
@@ -454,6 +466,9 @@ impl Kind {
             Kind::JobReady => "job_ready",
             Kind::JobRetried => "job_retried",
             Kind::JobDeleted => "job_deleted",
+            Kind::CallConfirmed => "plugin_call_confirmed",
+            Kind::CallDone => "plugin_call_done",
+            Kind::CallFailed => "plugin_call_failed",
             Kind::MemberAdded => "member_added",
             Kind::MemberRemoved => "member_removed",
             Kind::MemberRole => "member_role",
@@ -735,6 +750,9 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         | Effect::ReminderHandle(_)
         | Effect::NextOrder(_) => Vec::new(),
         Effect::AiJob(Change::Created(j)) => vec![(Kind::JobCreated, job_item(j), json!({ "job": j.id }))],
+        Effect::AiJob(Change::Updated { before, after }) if before.plugins.is_some() && after.plugins.is_some() => {
+            calls_turned(before, after)
+        }
         Effect::AiJob(Change::Updated { after: j, .. }) => vec![match j.state {
             JobState::Running => (Kind::JobStarted, job_item(j), json!({ "job": j.id })),
             JobState::Failed => {
@@ -744,8 +762,36 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             JobState::Waiting => (Kind::JobRetried, job_item(j), json!({ "job": j.id })),
             JobState::Ready => (Kind::JobReady, job_item(j), json!({ "job": j.id })),
         }],
+        // Over with its last call done, which says so.
+        Effect::AiJob(Change::Deleted(j)) if j.plugins.as_ref().is_some_and(|p| !p.calls.is_empty() && p.left().next().is_none()) => {
+            Vec::new()
+        }
         Effect::AiJob(Change::Deleted(j)) => vec![(Kind::JobDeleted, job_item(j), json!({ "job": j.id }))],
     }
+}
+
+/// What became of a job's calls: those the user confirmed, and as they ended those done and the one that wasn't.
+fn calls_turned(before: &AiJob, after: &AiJob) -> Vec<(Kind, String, Value)> {
+    let was = |id| before.plugins.iter().flat_map(|p| &p.calls).find(|c| c.id == id).map(|c| &c.state);
+    after
+        .plugins
+        .iter()
+        .flat_map(|p| &p.calls)
+        .filter(|c| was(c.id).is_some_and(|was| *was != c.state))
+        .filter_map(|c| {
+            let mut data = json!({ "job": after.id, "plugin": c.plugin, "action": c.action, "args": c.args });
+            let kind = match &c.state {
+                CallState::Waiting => return None,
+                CallState::Running => Kind::CallConfirmed,
+                CallState::Done { .. } => Kind::CallDone,
+                CallState::Failed { why, .. } => {
+                    data["error"] = why.as_str().into();
+                    return Some((Kind::CallFailed, tr!("{{v1}}（{{v2}}）", v1 = c.summary, v2 = why), data));
+                }
+            };
+            Some((kind, c.summary.clone(), data))
+        })
+        .collect()
 }
 
 /// The tags there are no more of those the user set up, and those there are now, one in another's place being renamed; and the

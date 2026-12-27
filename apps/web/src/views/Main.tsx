@@ -3,7 +3,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocalRunner } from "../ai";
-import { aiTap, tellEnded } from "../ai-notices";
+import { aiTap, tellEnded, undoes } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { app, beside, inCard, webLocal } from "../api/http";
 import { windowless } from "../capacitor";
@@ -18,7 +18,10 @@ import { keptByUndo } from "../domain/apply/undo";
 import type { Board } from "../domain/board";
 import { same } from "../domain/data";
 import { startLabel } from "../domain/dates";
+import { toldHere } from "../calls";
+import { callsLeft, ended, endedSaid, handedOver, restSaid } from "../domain/calls";
 import { AI_ACTOR } from "../domain/jobs";
+import { useRunCalls } from "./calls";
 import { inPanel } from "../desktop";
 import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
@@ -152,6 +155,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     if (by) snack(tr("已在 {{device}} 上解锁", { device: by }));
   }, [snack]);
   const undo = useUndo();
+  const run = useRunCalls();
   const marking = useMarking();
   // As the page is when a snackbar's 查看 is clicked, which may be another than when it showed.
   const { select: selectNow } = useSelection();
@@ -165,14 +169,14 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const [params] = useSearchParams();
   const search = params.toString();
   const going = useGoingHome(location);
-  // AI organizing's notification tapped: the page shows what it added, with the snackbar to undo that; its 撤销
+  // AI organizing's notification tapped: the page shows what it added, or plugins did, with the snackbar to undo that; its 撤销
   // undoes it.
   const tappedAi = useEffectEvent(() => {
     const t = aiTap(session.user.id, new URLSearchParams(search));
     if (!t) return;
-    const added = t.notice.added;
-    if (added && t.action === "undo") undo(added.change);
-    else if (added) snack({ text: t.notice.title, action: tr("撤销"), onAction: () => undo(added.change), news: true });
+    const change = undoes(t.notice);
+    if (change && t.action === "undo") undo(change);
+    else if (change) snack({ text: t.notice.added ? t.notice.title : tr("{{title}}：{{body}}", { title: t.notice.title, body: t.notice.body }), action: tr("撤销"), onAction: () => undo(change), news: true });
     navigate(location, { replace: true });
   });
   useEffect(() => {
@@ -227,6 +231,24 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             const plugin = plugins[i] && (plugins.find((p) => p?.first) ?? plugins[i]);
             if (plugin?.nextTodo) return snack({ text: plugin.text, action: tr("更新 NextTodo"), onAction: updateNextTodo, news: true, first: true });
             if (plugin) return snack({ text: plugin.text, action: tr("查看"), onAction: () => navigate(pluginUrl(plugin.id)), news: true });
+            // What a plugin did for AI, told of as that ends; by the page that had it done, if it was this one.
+            if (e.plugin && e.actor === AI_ACTOR) continue;
+            const calls = ended(e);
+            if (calls) {
+              if (toldHere(calls.job.id) || (!calls.done.length && !calls.failed)) continue;
+              return snack({ text: endedSaid(calls), ...(calls.undoes && { action: tr("撤销"), onAction: () => undo(e.id) }), news: true });
+            }
+            // What plugins are to do of a text, and nothing added: to be had done from here, one alone.
+            const asks = handedOver(e);
+            if (asks && !asks.added) {
+              // Being done already, that is told of as it ends.
+              if (asks.job.state !== "ready") continue;
+              const calls = callsLeft(asks.job);
+              const [one] = calls;
+              if (!one) return snack({ text: tr("插件无法处理：{{what}}", { what: asks.job.plugins!.cannot![0] }), news: true });
+              if (calls.length > 1) return snack({ text: tr("AI 整理完成，{{count}} 个插件动作待确认", { count: calls.length }), action: tr("查看"), onAction: () => navigate("/"), news: true });
+              return snack({ text: tr("AI 整理完成，待确认：{{what}}", { what: one.summary }), action: tr("执行"), onAction: () => void run(asks.job, [one]), news: true });
+            }
             const via = through(e, board);
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the page listing them.
@@ -441,8 +463,10 @@ function describe(entry: LogEntry, through: string, board: Board): string {
     // One with a start to come stays out of 接下来 and looks never added: say when it shows.
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
-    if (created.length === 1 && t) return tr("AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}", { where, title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
-    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到可做时间", { count: later.length }) : "" });
+    const asks = handedOver(entry);
+    const rest = asks ? restSaid(asks.job) : "";
+    if (created.length === 1 && t) return tr("AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}", { where, title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) }) + rest;
+    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到可做时间", { count: later.length }) : "" }) + rest;
   }
   if (created.length && created.length === tasks.length) return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor, where: addedIn(board, folders), count: created.length });
   const ended = tasks.filter((e) => e.before && e.after && e.before.done_at === null && e.after.done_at !== null);

@@ -192,6 +192,28 @@ impl Enabled {
     }
 }
 
+/// How the app's AI has a plugin do things for the user (docs/ai.md#用插件的功能).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum AiUse {
+    /// Each shown first, for the user to have it done.
+    #[default]
+    Confirm,
+    /// At once.
+    Run,
+    /// Never.
+    Off,
+}
+
+sql_text_enum!(AiUse { Confirm = "confirm", Run = "run", Off = "off" });
+
+impl AiUse {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A plugin on the account: where it is turned on; one of the community's, its package. A built-in one not here
 /// is where `default_on` says.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -212,6 +234,9 @@ pub struct Plugin {
     #[serde(default = "super::manifest::yes", skip_serializing_if = "super::manifest::is_yes")]
     #[ts(optional, as = "Option<bool>")]
     pub auto_update: bool,
+    #[serde(default, skip_serializing_if = "AiUse::is_default")]
+    #[ts(optional, as = "Option<AiUse>")]
+    pub ai: AiUse,
 }
 
 impl Plugin {

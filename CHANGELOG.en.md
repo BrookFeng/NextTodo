@@ -4,6 +4,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+#### AI and agents
+
+- AI add and AI organize can have your plugins do the work: write "Add a habit: 8 glasses of water a day", AI says what it would do, and once you tap "Run" the Habits plugin does it, which can be undone as a whole. "Use by AI" on a plugin's page lets it run right away without asking, or keeps AI from using it.
+
 ### Improvements
 
 #### Tasks

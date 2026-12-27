@@ -3,9 +3,9 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState, FolderId,
-    Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site,
-    SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, AiUse, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState,
+    FolderId, Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat,
+    RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::reminders::Zone;
 use nexttodo_core::{i18n, lunar, tr};
@@ -812,6 +812,15 @@ pub fn size(bytes: u32) -> String {
 /// `#12 出设计稿`, the title shortened.
 pub fn item(b: &Board, t: &Task) -> String {
     format!("{} {}", b.label(t), excerpt(t.title.as_str(), SHORT))
+}
+
+/// How the app's AI uses a plugin, after what else is said of it: nothing where it asks first, as ever.
+pub fn ai_use(p: &Plugin) -> String {
+    match p.ai {
+        AiUse::Confirm => String::new(),
+        AiUse::Run => tr!("；AI 直接执行它的动作"),
+        AiUse::Off => tr!("；AI 不使用它"),
+    }
 }
 
 /// An AI job by the start of its text.

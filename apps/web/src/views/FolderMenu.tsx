@@ -19,6 +19,7 @@ import { useKeptOn } from "../kept";
 import { localTime } from "../domain/dates";
 import { rekey, sortOp } from "../domain/reorder";
 import { type Checked, checkFolderName, checkJobText } from "../domain/text";
+import { acting } from "../domain/calls";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -38,7 +39,7 @@ import { PromptChips, PromptList } from "./quick-prompts";
 import { tr } from "../i18n";
 import { inPanel } from "../desktop";
 import { usePluginMenu } from "./plugin-menus";
-import { said } from "./plugin-switches";
+import { installedName, said } from "./plugin-switches";
 import { PluginIcon } from "./PluginPages";
 import { useOpenFolders } from "./open-folders";
 
@@ -177,6 +178,7 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
   const [enterSends] = useEnterSends();
   const [error, setError] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
+  const plugins = acting(useView().board.snapshot.plugins).slice(0, 3).map((p) => `“${installedName(p.package!.manifest)}”`).join(tr("、"));
   // At the end of what is there, to add to it.
   useEffect(() => area.current!.setSelectionRange(initial.length, initial.length), [initial]);
   const submit = (e: React.FormEvent) => {
@@ -230,7 +232,10 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
               {error}
             </span>
           ) : (
-            <span className="hint">{tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}</span>
+            <span className="hint">
+              {tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}
+              {plugins && tr("。也可使用插件{{plugins}}", { plugins })}
+            </span>
           )}
         </label>
         <PromptChips kind="tidy_prompts" box={area} onEdit={() => setEditing(true)} />

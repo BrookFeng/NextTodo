@@ -263,6 +263,40 @@ pub struct Agent {
     #[ts(optional)]
     pub about: Option<Localized>,
     pub actions: Vec<Action>,
+    /// What the user says who means this plugin, besides its name, for the app's AI to think of it. Since 1.9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub keywords: Option<Keywords>,
+}
+
+/// Up to 20 words in each language, of up to 20 characters (docs/design/plugins/agent.md#关键词).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "BTreeMap<Language, Vec<String>>", into = "BTreeMap<Language, Vec<String>>")]
+#[ts(export, as = "BTreeMap<Language, Vec<String>>")]
+pub struct Keywords(BTreeMap<Language, Vec<String>>);
+
+impl Keywords {
+    pub fn all(&self) -> impl Iterator<Item = &str> {
+        self.0.values().flatten().map(String::as_str)
+    }
+}
+
+impl TryFrom<BTreeMap<Language, Vec<String>>> for Keywords {
+    type Error = String;
+
+    fn try_from(said: BTreeMap<Language, Vec<String>>) -> Result<Self, String> {
+        let word = |w: &String| !w.trim().is_empty() && w.chars().count() <= 20;
+        if said.values().any(|words| words.is_empty() || words.len() > 20 || !words.iter().all(word)) {
+            return Err(tr!("关键词每种语言 1 到 20 个，每个 1 到 20 个字"));
+        }
+        Ok(Self(said))
+    }
+}
+
+impl From<Keywords> for BTreeMap<Language, Vec<String>> {
+    fn from(k: Keywords) -> Self {
+        k.0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -524,6 +558,9 @@ impl Manifest {
             if self.api.parts() < (1, 1) {
                 return Err(tr!("有给 agent 的说明或动作的插件，接口版本须为 1.1 或更高"));
             }
+            if self.api.parts() < (1, 9) && agent.keywords.is_some() {
+                return Err(tr!("有关键词的插件，接口版本须为 1.9 或更高"));
+            }
             if !agent.actions.is_empty() && self.background.is_none() {
                 return Err(tr!("有给 agent 的动作的插件须有后台"));
             }
@@ -739,6 +776,24 @@ mod tests {
         // Nor a category they don't know.
         assert!(with("1.3", &|m| m["categories"] = json!(["entertainment"])).is_err());
         assert!(with("1.4", &|m| m["categories"] = json!(["other"])).is_ok());
+    }
+
+    #[test]
+    fn takes_keywords_since_1_9_a_few_short_ones_in_each_language() {
+        let with = |api: &str, keywords: Value| {
+            let mut m = pomodoro();
+            m["api"] = json!(api);
+            m["background"] = json!("background.html");
+            m["agent"] = json!({ "actions": [{ "id": "start", "description": { "zh": "开始专注" }, "params": { "type": "object" } }], "keywords": keywords });
+            read(m)
+        };
+        let m = with("1.9", json!({ "zh": ["专注", "番茄"], "en": ["focus"] })).unwrap();
+        assert_eq!(m.agent.unwrap().keywords.unwrap().all().collect::<Vec<_>>(), ["专注", "番茄", "focus"]);
+        assert!(with("1.8", json!({ "zh": ["专注"] })).is_err());
+        assert!(with("1.9", json!({ "zh": [] })).is_err());
+        assert!(with("1.9", json!({ "zh": [" "] })).is_err());
+        assert!(with("1.9", json!({ "zh": ["长".repeat(21)] })).is_err());
+        assert!(with("1.9", json!({ "zh": vec!["专注"; 21] })).is_err());
     }
 
     #[test]

@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, Card, CardName, DataKey, Date, DefaultReminders, Description,
+    Accent, Access, AddTo, AiJobId, AiPictures, AiUse, AttachmentId, Badge, Card, CardName, DataKey, Date, DefaultReminders, Description,
     DeviceApp, DeviceId, DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor,
     FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks,
     Occurrence, Opened, PauseNote, PluginId, PluginThemeId, QuickPrompts, RecapOf, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey,
@@ -75,7 +75,7 @@ impl TryFrom<MutationFields> for Mutation {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(tag = "op", deny_unknown_fields)]
 #[ts(export)]
 pub enum Op {
@@ -249,6 +249,13 @@ pub enum Op {
     /// (docs/design/plugins/install.md).
     #[serde(rename = "plugin.auto_update")]
     PluginAutoUpdate { plugin: PluginId, on: bool },
+    /// How the app's AI has plugin `plugin` do things for the user (docs/ai.md#用插件的功能).
+    #[serde(rename = "plugin.ai")]
+    PluginAi {
+        plugin: PluginId,
+        #[serde(rename = "use")]
+        ai: AiUse,
+    },
     /// Installs a plugin, or puts another version in place of the one installed: `file`, a package as
     /// `POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its
     /// screens say; an update stays where it was (docs/design/plugins/install.md).
@@ -332,7 +339,7 @@ pub enum Op {
     Undo { mutation: MutationId },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderCreate {
     pub id: FolderId,
@@ -369,7 +376,7 @@ pub struct FolderCreate {
     pub plugins: Option<Opened>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderUpdate {
     pub id: FolderId,
@@ -438,7 +445,7 @@ impl FolderUpdate {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TaskCreate {
     pub id: TaskId,
@@ -490,7 +497,7 @@ pub struct TaskCreate {
     pub starred: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TaskUpdate {
     pub id: TaskId,
@@ -614,7 +621,7 @@ impl TaskUpdate {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiJobCreate {
     pub id: AiJobId,
@@ -651,7 +658,7 @@ pub struct AiJobCreate {
     pub recap: Option<RecapOf>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceSet {
     pub id: DeviceId,
@@ -677,7 +684,7 @@ pub struct DeviceSet {
     pub answered: Option<i64>,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, TS, JsonSchema)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PrefsSet {
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]

@@ -5,14 +5,15 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, Change, Dependency, Due, DueAfter, Effect, Filters, Folder, FolderId, Holder, JobState, Link,
-    MutationId, PluginId, Prefs, Repeat, Role, Share, TagStyles, Task, TaskId, Updated,
+    AiJob, Attachment, AttachmentId, CallState, Change, Dependency, Due, DueAfter, Effect, FileId, Filters, Folder, FolderId, Holder,
+    JobState, Link, MutationId, PluginBadge, PluginCall, PluginCard, PluginData, PluginId, PluginMark, Prefs, Repeat, Role, RunId, Share,
+    TagStyles, Task, TaskId, Updated,
 };
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::ApiError;
-use crate::store;
+use crate::store::{self, Own};
 
 use super::Cx;
 use super::records::still_last;
@@ -226,9 +227,18 @@ fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
 type Logged = (i64, String, Option<String>, String, Option<PluginId>, Option<String>);
 
 /// Job `j` as it was before what is undone: what was being organized, failed, as what came of it was
-/// thrown away or is undone now; its suggestions to look at, not to be taken again.
+/// thrown away or is undone now; its suggestions to look at, not to be taken again; plugins' actions being done, to do again.
 fn was(j: AiJob, now: i64) -> AiJob {
-    let j = if j.state == JobState::Running { AiJob { state: JobState::Failed, error: Some(tr!("已撤销")), ..j } } else { j };
+    let j = match (j.state, j.plugins.clone()) {
+        (JobState::Running, Some(mut plugins)) => {
+            for call in plugins.calls.iter_mut().filter(|c| c.state == CallState::Running) {
+                call.state = CallState::Waiting;
+            }
+            AiJob { state: JobState::Ready, suggestions: Some(Vec::new()), plugins: Some(plugins), ..j }
+        }
+        (JobState::Running, None) => AiJob { state: JobState::Failed, error: Some(tr!("已撤销")), ..j },
+        _ => j,
+    };
     AiJob { apply: false, updated_at: now, ..j }
 }
 
@@ -335,6 +345,8 @@ impl Cx<'_> {
                 self.numbers.entry(before.id).or_insert(before.number);
             }
         }
+        // What plugins keep, changed by a job's calls or as those were undone.
+        let kept_too = self.kept_too || seen.iter().any(|e| matches!(e, Effect::AiJob(c) if of_calls(c)));
         // A folder it made goes empty, in turn, freeing its name for one it deleted. Holding what was put
         // in it since, it waits for the end: what it made goes in turn before, what else stays, and the
         // folder with that.
@@ -573,13 +585,16 @@ impl Cx<'_> {
                         self.job_back(*j)?;
                     }
                 }
+                Effect::AiJob(Change::Updated { before, after }) if before.plugins.is_some() => self.undo_calls(*before, *after)?,
                 // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
-                // retry): as it was, while as it was left, if brought back since; back if gone, deleted or
-                // handed to tidying (docs/ai.md#添加).
+                // retry), or with what plugins are to do: as it was, while as it was left, if brought back since; back
+                // if gone, deleted or handed to tidying (docs/ai.md#添加).
                 Effect::AiJob(Change::Updated { before, after })
-                    if after.state == JobState::Failed && (before.to_tidy || after.to_tidy) && before.folder_id == after.folder_id =>
+                    if (after.plugins.is_some() || after.state == JobState::Failed && (before.to_tidy || after.to_tidy))
+                        && before.folder_id == after.folder_id =>
                 {
                     match store::load_job(self.c, self.user, after.id)? {
+                        Some(cur) if cur.plugins.is_some() && cur.state == JobState::Running => return Err(calls_run()),
                         Some(cur) if AiJob { updated_at: after.updated_at, ..cur.clone() } == *after => {
                             let user = self.user;
                             self.update_job(cur, was(*before, self.now), user)?;
@@ -593,6 +608,10 @@ impl Cx<'_> {
                     let back = restore_prefs(prefs.step((), &cur, &*b, &*a)).map_err(ApiError::conflict)?;
                     self.set_prefs(cur, back)?;
                 }
+                Effect::PluginData(change) if kept_too => self.undo_kept(change)?,
+                Effect::PluginBadge(change) if kept_too => self.undo_kept(change)?,
+                Effect::PluginMark(change) if kept_too => self.undo_kept(change)?,
+                Effect::PluginCard(change) if kept_too => self.undo_kept(change)?,
                 // Starting, failing and retrying are the job's own course, not undone; nor are names, the
                 // other settings (docs/ui/settings.md#跟着账号的设置) and devices (docs/design.md#远程锁定和解锁).
                 Effect::AiJob(Change::Updated { .. })
@@ -669,6 +688,88 @@ impl Cx<'_> {
         Ok(())
     }
 
+    /// Undoes what a change made of the plugins' actions of a job: with those it had done, what they made; the ones it had
+    /// done, began or left out, to do again (docs/ai.md#确认和执行).
+    fn undo_calls(&mut self, before: AiJob, after: AiJob) -> Result<(), ApiError> {
+        if store::load_job(self.c, self.user, after.id)?.is_some_and(|j| j.state == JobState::Running) {
+            return Err(calls_run());
+        }
+        let of = |j: &AiJob, id: RunId| j.plugins.iter().flat_map(|p| &p.calls).find(|c| c.id == id).map(|c| c.state.clone());
+        for call in after.plugins.iter().flat_map(|p| &p.calls).rev() {
+            if of(&before, call.id).is_some_and(|was| was != call.state) {
+                for &m in call.state.made().iter().rev() {
+                    self.undo_whole(m)?;
+                }
+            }
+        }
+        let Some(cur) = store::load_job(self.c, self.user, after.id)? else { return self.job_back(before) };
+        // Asked again since, it has others.
+        let Some(mut plugins) = cur.plugins.clone() else { return Ok(()) };
+        let back = was(before, self.now);
+        let calls: Vec<PluginCall> = back
+            .plugins
+            .into_iter()
+            .flat_map(|p| p.calls)
+            .filter_map(|call| match of(&cur, call.id) {
+                Some(now) if Some(&now) != of(&after, call.id).as_ref() => Some(PluginCall { state: now, ..call }),
+                Some(_) => Some(call),
+                None => of(&after, call.id).is_none().then_some(call),
+            })
+            .collect();
+        for call in &mut plugins.calls {
+            if let Some(back) = calls.iter().find(|c| c.id == call.id) {
+                call.clone_from(back);
+            }
+        }
+        // Those the change left out, after the one they came after.
+        for (i, call) in calls.iter().enumerate() {
+            if !plugins.calls.iter().any(|c| c.id == call.id) {
+                let before = i.checked_sub(1).and_then(|i| plugins.calls.iter().position(|c| c.id == calls[i].id));
+                plugins.calls.insert(before.map_or(0, |i| i + 1), call.clone());
+            }
+        }
+        // The suggestions taken as it began went with that.
+        let suggestions = if after.suggestions.is_none() { back.suggestions } else { cur.suggestions.clone() };
+        let user = self.user;
+        self.update_job(cur.clone(), AiJob { state: JobState::Ready, error: None, suggestions, plugins: Some(plugins), ..cur }, user)
+    }
+
+    /// Undoes change `id`, made by a plugin's action or taken before it, whoever made it, with what the plugin keeps: not of data that
+    /// has been put in place of what it changed, the plugin rolled back or installed anew.
+    fn undo_whole(&mut self, id: MutationId) -> Result<(), ApiError> {
+        let made = "SELECT plugin, (SELECT value ->> '$.generation' FROM json_each(ops) WHERE value ->> '$.generation' NOTNULL LIMIT 1)
+                    FROM mutations WHERE id = ?1";
+        let (plugin, data): (Option<PluginId>, Option<FileId>) =
+            self.c.query_row(made, [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.unwrap_or_default();
+        let package = plugin.as_ref().map(|p| store::load_plugin(self.c, self.user, p)).transpose()?.flatten().and_then(|p| p.package);
+        let by = std::mem::replace(&mut self.plugin, plugin);
+        let kept_too = std::mem::replace(&mut self.kept_too, data.is_none() || data == package.map(|k| k.generation));
+        let numbers = std::mem::take(&mut self.numbers);
+        let undone = self.undo(id);
+        (self.plugin, self.kept_too, self.numbers) = (by, kept_too, numbers);
+        undone
+    }
+
+    /// Undoes `change` to something a plugin keeps, still as it left it, while the plugin is there, and the task it is on.
+    fn undo_kept<T: Own + OfPlugin>(&mut self, change: Change<T>) -> Result<(), ApiError> {
+        let (Change::Created(t) | Change::Deleted(t) | Change::Updated { after: t, .. }) = &change;
+        if store::load_plugin(self.c, self.user, t.plugin())?.is_none_or(|p| p.package.is_none()) {
+            return Ok(());
+        }
+        if let Some(task) = t.task()
+            && !store::sees_task(self.c, self.user, task)?
+        {
+            return Ok(());
+        }
+        let cur = store::in_place_of(self.c, self.user, t)?;
+        match change {
+            Change::Created(a) if cur.as_ref() == Some(&a) => self.delete_own(a),
+            Change::Updated { before, after } if cur.as_ref() == Some(&after) => self.put_own(cur, before),
+            Change::Deleted(b) if cur.is_none() => self.put_own(None, b),
+            _ => Ok(()),
+        }
+    }
+
     fn job_back(&mut self, j: AiJob) -> Result<(), ApiError> {
         if let Some(f) = j.folder_id
             && self.visible_folder(f)?.is_none()
@@ -676,6 +777,44 @@ impl Cx<'_> {
             return Err(ApiError::not_found(tr!("AI 整理请求原所在的文件夹已删除")));
         }
         self.create_job(was(j, self.now))
+    }
+}
+
+/// Whether `change` is to a job plugins have something to do of.
+fn of_calls(change: &Change<Box<AiJob>>) -> bool {
+    let (Change::Created(j) | Change::Deleted(j) | Change::Updated { before: j, .. }) = change;
+    j.plugins.is_some()
+}
+
+/// Why what came of a job isn't undone now: its calls are being done.
+fn calls_run() -> ApiError {
+    ApiError::conflict(tr!("插件动作正在执行，请稍后再撤销"))
+}
+
+/// Something a plugin keeps: whose it is, and the task it is on, if one.
+trait OfPlugin {
+    fn plugin(&self) -> &PluginId;
+    fn task(&self) -> Option<TaskId> {
+        None
+    }
+}
+
+macro_rules! of_plugin {
+    ($($type:ident)+) => { $(impl OfPlugin for $type {
+        fn plugin(&self) -> &PluginId {
+            &self.plugin
+        }
+    })+ };
+}
+of_plugin!(PluginData PluginMark PluginCard);
+
+impl OfPlugin for PluginBadge {
+    fn plugin(&self) -> &PluginId {
+        &self.plugin
+    }
+
+    fn task(&self) -> Option<TaskId> {
+        Some(self.task)
     }
 }
 

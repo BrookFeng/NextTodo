@@ -28,9 +28,24 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     for j in jobs {
         let state = match j.state {
             JobState::Waiting => tr!("等待整理"),
+            JobState::Running if j.plugins.is_some() => tr!("正在执行插件动作"),
             JobState::Running => tr!("正在整理"),
             JobState::Failed => tr!("整理失败：{{error}}", error = j.error.as_deref().unwrap_or_default()),
-            JobState::Ready => tr!("{{count}} 条建议待用户确认", count = j.suggestions.as_ref().map_or(0, Vec::len)),
+            JobState::Ready => {
+                let suggested = j.suggestions.as_ref().map_or(0, Vec::len);
+                let calls: Vec<&str> = j.plugins.iter().flat_map(|p| p.left()).map(|c| c.summary.as_str()).collect();
+                let cannot = j.plugins.iter().flat_map(|p| &p.cannot).map(|what| tr!("插件无法处理：{{what}}", what = what));
+                (suggested > 0 || j.plugins.is_none())
+                    .then(|| tr!("{{count}} 条建议待用户确认", count = suggested))
+                    .into_iter()
+                    .chain(
+                        (!calls.is_empty())
+                            .then(|| tr!("{{count}} 个插件动作待用户确认：{{calls}}", count = calls.len(), calls = calls.join(&tr!("、")))),
+                    )
+                    .chain(cannot)
+                    .collect::<Vec<_>>()
+                    .join(&tr!("；"))
+            }
         };
         let folder = b.path(j.folder_id);
         lines.push(format!("{} · {folder} · {state} · {}", job_item(j), ago(cx.now, j.updated_at)));
@@ -38,6 +53,15 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             json!({ "id": j.id, "kind": j.kind, "start": job_item(j), "folder": folder, "state": j.state, "updated_at": j.updated_at });
         if let Some(error) = &j.error {
             job["error"] = error.as_str().into();
+        }
+        let calls: Vec<Value> = j
+            .plugins
+            .iter()
+            .flat_map(|p| p.left())
+            .map(|c| json!({ "plugin": c.plugin, "action": c.action, "args": c.args, "summary": c.summary }))
+            .collect();
+        if !calls.is_empty() {
+            job["plugin_calls"] = calls.into();
         }
         data.push(job);
     }

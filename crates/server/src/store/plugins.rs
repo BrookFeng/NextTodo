@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use nexttodo_core::model::{BuiltIn, Change, DataKey, Enabled, FileId, Plugin, PluginId};
+use nexttodo_core::model::{AiUse, BuiltIn, Change, DataKey, Enabled, FileId, Plugin, PluginId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::columns::{Json, columns, json_text, names, put, row};
@@ -19,7 +19,7 @@ impl Json for Enabled {
     }
 }
 
-columns!(Plugin { id, on as "\"on\"": json, package: json, scope: json, auto_update });
+columns!(Plugin { id, on as "\"on\"": json, package: json, scope: json, auto_update, ai });
 
 /// The user's plugins whose being on is set.
 pub fn plugins(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plugin>> {
@@ -68,7 +68,7 @@ pub fn load_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Resu
 pub fn set_plugin(c: &Connection, owner: &str, b: BuiltIn, on: Enabled) -> rusqlite::Result<Option<Change<Plugin>>> {
     let id = PluginId::from(b);
     let before = load_plugin(c, owner, &id)?;
-    let after = Plugin { id, on, package: None, scope: None, auto_update: true };
+    let after = Plugin { id, on, package: None, scope: None, auto_update: true, ai: AiUse::default() };
     if before.as_ref() == Some(&after) {
         return Ok(None);
     }

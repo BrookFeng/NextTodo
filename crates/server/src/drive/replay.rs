@@ -2,7 +2,7 @@
 //! device that made it, without doing its operations again. That device worked on the same data, so
 //! every device ends up with the same, whatever version of the app each runs.
 
-use nexttodo_core::model::{AiJob, Change, Effect, Enabled, FileId, FileSize, JobState, Link, MediaType, MutationId, Package, Updated};
+use nexttodo_core::model::{Change, Effect, Enabled, FileId, FileSize, Link, MediaType, Package, Updated};
 use nexttodo_core::ops::{DeviceSet, Op};
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
@@ -31,7 +31,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
     let Made { id, at, via, plugin, ops, mut effects, older } = m;
     let actor = &Actor { user, token_id, via: via.as_deref(), plugin: plugin.as_ref() };
     for effect in &effects {
-        write(c, actor.user, id, at, effect)?;
+        write(c, actor.user, at, effect)?;
     }
     for (b, on) in &older {
         let now = store::load_plugin(c, actor.user, &(*b).into())?.map_or_else(|| b.default_on(), |p| p.on);
@@ -57,7 +57,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
     mutate::record(c, actor, id, &ops, &Done::replayed(effects, actor.user), at)
 }
 
-fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -> Result<(), ApiError> {
+fn write(c: &Connection, user: &str, at: i64, effect: &Effect) -> Result<(), ApiError> {
     match effect {
         Effect::Folder(Change::Created(f)) => store::insert_folder(c, user, f)?,
         Effect::Folder(Change::Updated { after, .. }) => store::update_folder(c, user, after)?,
@@ -87,10 +87,7 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         }
         Effect::Attachment(Change::Deleted(a)) => store::delete_attachment(c, a, at)?,
         Effect::AiJob(Change::Created(j)) => store::insert_job(c, user, j)?,
-        Effect::AiJob(Change::Updated { before, after }) => {
-            store::update_job(c, after)?;
-            round(c, id, before, after)?;
-        }
+        Effect::AiJob(Change::Updated { after, .. }) => store::update_job(c, after)?,
         Effect::AiJob(Change::Deleted(j)) => store::delete_job(c, j.id)?,
         // Local mode has one user, whose name never changes.
         Effect::Person(_) => {}
@@ -143,23 +140,9 @@ fn shared_file(c: &Connection, user: &str, file: FileId, media_type: &MediaType,
     Ok(())
 }
 
-/// A job started is in the round mutation `id` began; one no longer running is in none.
-fn round(c: &Connection, id: MutationId, before: &AiJob, after: &AiJob) -> rusqlite::Result<()> {
-    match (before.state, after.state) {
-        (JobState::Running, JobState::Running) => {}
-        (_, JobState::Running) => {
-            c.execute("UPDATE ai_jobs SET run = ?2 WHERE id = ?1", params![after.id, id])?;
-        }
-        _ => {
-            c.execute("UPDATE ai_jobs SET run = NULL WHERE id = ?1", [after.id])?;
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
-    use nexttodo_core::model::{FileSize, JobState, MediaType};
+    use nexttodo_core::model::{FileSize, MediaType};
     use nexttodo_core::ops::Mutation;
     use serde_json::json;
 
@@ -226,7 +209,7 @@ mod tests {
         /// without the drive.
         fn assert_same(&self) {
             for sql in SHARED {
-                let sql = sql.replace("SELECT * FROM ai_jobs", "SELECT id, owner_id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, from_time, apply, to_tidy, recap, report FROM ai_jobs");
+                let sql = sql.replace("SELECT * FROM ai_jobs", "SELECT id, owner_id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, from_time, apply, to_tidy, recap, report, plugins FROM ai_jobs");
                 assert_eq!(dump(&self.a, &sql), dump(&self.b, &sql), "{sql}");
             }
         }
@@ -273,16 +256,10 @@ mod tests {
             "reminders": { "timed": [{ "before": 30 }], "dated": [] },
         }]));
         let started = p.a.hold(|c| {
-            mutate::set_job_state(
-                c,
-                &Actor { user: &p.user, token_id: "", via: Some("AI 整理"), plugin: None },
-                serde_json::from_value(json!(job)).unwrap(),
-                JobState::Waiting,
-                JobState::Running,
-                None,
-                now + 1,
-            )
-            .unwrap()
+            let actor = Actor { user: &p.user, token_id: "", via: Some("AI 整理"), plugin: None };
+            let job = serde_json::from_value(json!(job)).unwrap();
+            mutate::step(c, &actor, serde_json::from_value(json!(id())).unwrap(), now + 1, |c, a, now| mutate::started(c, a, job, now))
+                .unwrap()
         });
         assert!(started.is_some());
 

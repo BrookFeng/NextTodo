@@ -67,8 +67,8 @@
 | `themes` | 主题，见[主题](#主题) |
 | `badges` | 小标签：`{filter, sort, css}`，`filter: true` 时“接下来”、日历和回顾的筛选里多一组，列出它的小标签；`sort` 是文件夹排序菜单里这一项的名字（`{"zh": "按象限", "en": "By quadrant"}`），选了在这台设备上按小标签的 `rank` 排（接口 1.2 起）；`css` 是包里的一份样式表，最多 8 KB，给小标签的 HTML 用，见[事项上的内容](#事项上的内容)（1.5 起） |
 | `cards` | 卡片：`{css}`，`css` 是包里的一份样式表，最多 8 KB，给卡片的 HTML 用，可以和 `badges.css` 是同一个，见[卡片](#卡片)（1.5 起） |
-| `agent` | 写给 agent 的说明和动作，见[给 agent 用](#给-agent-用) |
 | `sounds` | 声音：`[{id, title, file, loudness}]`，用 `nt.ui.sound(id)` 播，见[声音](#sounds)（1.9 起） |
+| `agent` | 写给 agent 和 NextTodo 的 AI 的说明、关键词和动作，见[给 agent 用](#给-agent-用) |
 
 从 GitHub 安装的插件 ID 是 `所有者/仓库名`，从文件安装的是 `file/` 加英文名改写成的小写字母、数字和短横线（英文名 `API test` 是 `file/api-test`）。插件里用 `nt.context.plugin`，不自己拼。
 
@@ -645,18 +645,21 @@ export async function addHabit(title: string) {
 
 agent（Claude Code、Codex 等，经 NextTodo 的 API、命令行或 MCP）不直接改插件的数据和 `hidden` 的文件夹，而是运行插件给的动作，同人在插件的界面里操作。想让 agent 能用的功能，写成动作。从接口 1.1 起，要有后台。
 
+NextTodo 自带的 AI 也用这些动作：用户在 AI 添加或 AI 整理事项里写“《三体》读到第 80 页了”，它就写出要运行 `read_to`，用户确认后执行，能整个撤销。动作写好就能用，不用为它另写什么。
+
 ```json
 "permissions": ["read"],
 "background": "background.html",
 "agent": {
   "about": { "zh": "记录每本书读到第几页。书是带“读书”标签的事项。", "en": "Keeps the page each book is read up to. Books are the tasks tagged Reading." },
+  "keywords": { "zh": ["书", "读到"], "en": ["book", "page"] },
   "actions": [
     {
       "id": "read_to",
       "description": { "zh": "记下一本书读到了第几页", "en": "Logs the page a book is read up to" },
       "params": {
         "type": "object",
-        "properties": { "book": { "type": "string", "description": "书的事项 ID" }, "page": { "type": "integer", "minimum": 1 } },
+        "properties": { "book": { "type": "string", "description": "书名，或书的事项 ID" }, "page": { "type": "integer", "minimum": 1 } },
         "required": ["book", "page"]
       }
     },
@@ -672,9 +675,10 @@ const books = async () => (await nt.data()).tasks.filter((t) => t.tags?.includes
 
 nt.actions.handle("read_to", async (args) => {
   const { book, page } = args as { book: string; page: number }; // args 已按 params 查过
-  if (!(await books()).some((t) => t.id === book)) throw new Error(`没有 ID 为 ${book} 的书，先用 books 查`);
-  await nt.storage.set(book, page);
-  return { book, page };
+  const found = (await books()).find((t) => t.id === book || t.title === book);
+  if (!found) throw new Error(`没有叫“${book}”的书`);
+  await nt.storage.set(found.id, page);
+  return { book: found.title, page };
 });
 
 nt.actions.handle("books", async () =>
@@ -689,6 +693,15 @@ nt.actions.handle("books", async () =>
 - 返回的结果是 JSON，最多 100 KB，交给 agent；抛出的错误，`message` 交给 agent，写清哪里不对、怎么改。
 - 改动在返回之前做完：从开始运行到返回，后台做的改动（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`、`nt.sidebar`）都算在这次运行里，返回以后做的不算。NextTodo 等这些改动在服务端有了结果再回答 agent，有没生效的就告诉 agent 没做成。其中 `nt.apply` 的改动，改动记录写“插件“读书”（Claude Code）”。
 - 动作和界面用同一份代码做同一件事：界面上不让做的，动作也不做。
+- `keywords` 是用户说到这个插件时会用的词（接口 1.9 起，可以不写）：话里有插件的名字或这些词，NextTodo 的 AI 才会想到它。每种语言最多 20 个，每个 1 到 20 个字；名字里的词不用再写。“打个卡”里没有“打卡”，会拆开说的词写短一些。“今天”“提醒”这类几乎每句都有的不要写。
+
+让它们用得准：
+
+- 指一个东西的参数，名字和 ID 都收：用户说的是名字。
+- 给一个没有必填参数的只读动作，列出现在有什么，像上面的 `books`。NextTodo 的 AI 先看它，才知道“三体”是哪一本。
+- `description` 只写做什么、什么时候用。不写怎么用命令行、要先问用户：确认由 NextTodo 管。也不要请求 ID、抄写确认文字这类参数：每次要做的动作，NextTodo 只运行一次。
+- 页面里能添加、能修改的，都给一个动作，不然用户对 AI 说了也用不上。
+- `message` 用用户看得懂的话写，确认执行时出错的，会原样给用户看。
 
 ## 常见的坑
 
