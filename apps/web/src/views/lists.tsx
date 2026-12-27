@@ -15,12 +15,11 @@ import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import { find, findFolders, names, numbers, searching } from "../domain/search";
-import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { grouped } from "../domain/tags";
 import { foldable } from "../domain/folds";
 import { nextMoves } from "../domain/reorder";
-import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
+import { doneByDay, doneInOrder, doneKey, endedByDay, withoutJust } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
@@ -47,7 +46,7 @@ import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { EditFilter } from "./filter";
 import { ArchivedFolders } from "./archived";
 import { FirstPlan } from "./first-plan";
-import { useMarking, useMarks } from "./marks";
+import { useJustDone, useMarking, useMarks } from "./marks";
 import { useTags } from "./tags";
 import { type FolderView, deletedUrl, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
 import { useWalk } from "./overdue";
@@ -347,7 +346,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
               <Batches name="done">
                 {doneToday.done.map((d) =>
                   d.record ? (
-                    <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+                    <TimeDoneRow key={doneKey(d)} task={d.task} record={d.record} actions={actions} />
                   ) : (
                     <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
                   ),
@@ -391,10 +390,10 @@ function PageEmpty({ of }: { of: PagedFilter }) {
  * `off`. */
 function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: ReadonlySet<TaskId>, page?: FilterPageId) {
   const { board } = useView();
-  const { linger } = useMarks();
+  const just = useJustDone();
   const [open, setOpen] = useKeptOn(keptOf("nexttodo.todayDoneOpen", page));
   const today = off ? [] : doneIn(board, filter, doneByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "next")).get(isoDate(now)) ?? []);
-  return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id) && !(staying.has(d.task.id) && !d.record))), open, setOpen };
+  return { done: doneInOrder(board, withoutJust(board, today, just).filter((d) => d.record || !staying.has(d.task.id))), open, setOpen };
 }
 
 /** What a folder holds to list: its pending tasks in dependency order and its sort, or a plugin's here,
@@ -752,7 +751,7 @@ export function DoneBody({ now }: { now: Date }) {
           <IntoGroup tasks={items.map((d) => d.task)}>
             {items.map((d) =>
               d.record ? (
-                <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+                <TimeDoneRow key={doneKey(d)} task={d.task} record={d.record} actions={actions} />
               ) : (
                 <TaskRow key={d.task.id} task={d.task} board={board} now={now} path batchable selected={selected === d.task.id} actions={actions} />
               ),

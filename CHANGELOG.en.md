@@ -10,6 +10,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - For shifts, the row for the days you work is called "Days of the cycle" instead of "Days on".
 
+#### Calendar
+
+- In the list of the day picked, everything done or dropped is under "Done", and "Agenda" has only what is left to do; before, tasks due that day stayed under "Agenda" once done.
+
 #### Folders and tags
 
 - "Add a filter page" has "Starred" under "Common": one tap makes a page of the tasks with a star.
@@ -19,6 +23,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - On phones with an older system WebView, long titles of prerequisites and follow-ups in a task's details no longer cover the date and the remove button.
+- Completing a repeating task a second time in a day no longer makes "N done today" at the end of Next drop for a moment before it goes up.
 
 #### Plugins
 

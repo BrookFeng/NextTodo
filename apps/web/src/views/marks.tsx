@@ -56,6 +56,13 @@ const MarkingContext = createContext<Marking>(null!);
 export const useMarks = () => useContext(MarksContext);
 export const useMarking = () => useContext(MarkingContext);
 
+/** The tasks done a moment ago and still shown where they were, each as it was then: a repeating one with the time done. */
+export function useJustDone(): Task[] {
+  const { board } = useView();
+  const { linger, was } = useMarks();
+  return [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
+}
+
 /** How long a task done stays where it was, ticked, before it goes; the reminder card's too. Long enough to
  * see the tick drawn and the title struck through as the sound plays, and to take it in. */
 export const LINGER_MS = 1200;

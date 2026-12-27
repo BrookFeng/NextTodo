@@ -4,8 +4,7 @@
 import { CalendarRange, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { completionKey } from "../domain/data";
-import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
+import { type DoneOn, type DueOn, agenda, doneByDay, doneInOrder, doneKey, dueBetween, endedBetween, heat, overdue, withoutJust } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearAround, yearTitle } from "../domain/dates";
 import { plus } from "../domain/repeat";
 import type { Board } from "../domain/board";
@@ -33,7 +32,7 @@ import { type CalendarProps, type CalendarView, useMonthTitles, useViews } from 
 import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
-import { useMarks } from "./marks";
+import { useJustDone, useMarks } from "./marks";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./day-time";
@@ -86,8 +85,9 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
         : [];
   const isoDays = days.map(isoDate);
   const shows = useCalendarShows(board);
+  const just = useJustDone().filter(shows.task);
   // The year shows only what was done; the time grid, blocks.
-  const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows);
+  const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows, just);
   const blocks = view === "time" || titles ? weekBlocks(board, isoDays, now, shows) : new Map<string, Block[]>();
   const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows.task);
   const marked = useMarked(isoDays[0] ?? today, isoDays[isoDays.length - 1] ?? today);
@@ -188,11 +188,9 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
     const ended = endedBetween(board, date, date, shows).get(date) ?? [];
     const listed = new Set(ended.map(doneKey));
     return {
-      overdue: date === today ? overdue(board, today, shows.task) : [],
+      overdue: date === today ? overdue(board, today, shows.task, just) : [],
       due: due.get(date) ?? [],
-      ended,
-      // What was done that day and due then is with what is due, as in the grid (docs/design.md#日历).
-      done: shows.ended ? (done.get(date) ?? []).filter((d) => !listed.has(doneKey(d))) : [],
+      done: shows.ended ? doneInOrder(board, withoutJust(board, [...ended, ...(done.get(date) ?? []).filter((d) => !listed.has(doneKey(d)))], just)) : [],
     };
   };
   const lists = (view === "month" && !fills) || view === "week";
@@ -200,7 +198,9 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
   // stay so, in their place by the time they are due (docs/ui/batch.md).
   const overdueShown = !useClosedGroups(board.me).has("calendar-overdue");
   const listedOn = lists ? picked : over;
-  const shownTasks = !choice.on ? [] : [...new Set([...choosable(board, [...blocks.values()].flat()), ...(listedOn === null ? [] : choosableOn(board, onDay(listedOn), overdueShown))])];
+  const choices = !choice.on ? [] : [...choosable(board, [...blocks.values()].flat()), ...(listedOn === null ? [] : choosableOn(board, onDay(listedOn), overdueShown))];
+  // Each once: in the grid as it is now, one done just now is in the list as it was.
+  const shownTasks = [...new Map(choices.map((t) => [t.id, t])).values()];
   // Those still in the calendar: moved out of what it is filtered by elsewhere, say, one is let go of, as from a list.
   const elsewhere = [...(choice.ids ?? [])]
     .flatMap((id) => (shownTasks.some((t) => t.id === id) ? [] : (board.task(id) ?? [])))
@@ -405,9 +405,8 @@ export function AgendaBody({ now }: { now: Date }) {
   const { board } = useView();
   const shows = useCalendarShows(board);
   const actions = useTaskActions();
-  const { linger, was, leaving } = useMarks();
-  const just = [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null && shows.task(t));
-  const { overdue, days } = agenda(board, board.now.today, 7, shows, just);
+  const { leaving } = useMarks();
+  const { overdue, days } = agenda(board, board.now.today, 7, shows, useJustDone().filter(shows.task));
   // One across several days is under each.
   useListed([...new Set([...overdue, ...days.flatMap(([, due]) => dueTasks(due))])].filter((t) => board.editable(t.folder_id)));
   const tomorrow = plus(board.now.today, 1);
@@ -522,16 +521,13 @@ function withByDue(shown: Task[], others: Task[]): Task[] {
   return all;
 }
 
-/** What a day's list has: what is due on the day, what of that has `ended`, done or given up; what else was `done` that
- * day; and for today, what is `overdue`. */
+/** What a day's list has: what is still to do of what is `due` on the day; what was `done`, that day or of what was due
+ * then, or given up of that; and for today, what is `overdue`. */
 interface OnDay {
   overdue: Task[];
   due: DueOn[];
-  ended: DoneOn[];
   done: DoneOn[];
 }
-
-const doneKey = ({ task, record }: DoneOn) => (record ? `record ${completionKey(record)}` : task.id);
 
 /** Of what is done, the tasks as they are now, not the times repeating ones were done. */
 const doneTasks = (done: DoneOn[]) => done.flatMap((d) => (d.record ? [] : [d.task]));
@@ -539,16 +535,17 @@ const dueTasks = (due: DueOn[]) => due.flatMap((d) => (d.later ? [] : [d.task]))
 
 /** The tasks of a day's list that can be chosen with others (docs/ui/batch.md), in its order: those `overdue` where they
  * show. */
-const choosableOn = (board: Board, on: OnDay, overdue: boolean) => [...(overdue ? on.overdue : []), ...dueTasks(on.due), ...doneTasks(on.ended), ...doneTasks(on.done)].filter((t) => board.editable(t.folder_id));
+const choosableOn = (board: Board, on: OnDay, overdue: boolean) => [...(overdue ? on.overdue : []), ...dueTasks(on.due), ...doneTasks(on.done)].filter((t) => board.editable(t.folder_id));
 
 /** What is due and done on `date`, with `action` beside its title. */
-function DayList({ date, now, on: { overdue, due, ended, done }, action }: { date: string; now: Date; on: OnDay; action: ReactNode }) {
+function DayList({ date, now, on: { overdue, due, done }, action }: { date: string; now: Date; on: OnDay; action: ReactNode }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const shown = useDayShown();
   const choice = useChoice();
-  const task = (t: Task) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} selected={selected === t.id} actions={actions} />;
+  const { leaving } = useMarks();
+  const task = (t: Task) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} leaving={t.done_at !== null && leaving.has(t.id)} selected={selected === t.id} actions={actions} />;
   const row = (d: DoneOn) => (d.record ? <TimeDoneRow key={doneKey(d)} task={d.task} record={d.record} actions={actions} /> : task(d.task));
   const title = (label: string, tasks: Task[]) => (choice.on ? <GroupChoice as="h3" label={label} tasks={tasks.filter((t) => board.editable(t.folder_id))} /> : <h3 className="group-title">{label}</h3>);
   const walk = useWalk(overdue, dueTasks(due), now);
@@ -561,30 +558,27 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
         </h2>
         {action}
       </div>
-      {!overdue.length && !due.length && !ended.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
+      {!overdue.length && !due.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
         <Overdue tasks={overdue} act={walk.act} as="h3">
           {overdue.map(task)}
         </Overdue>
       )}
-      {due.length + ended.length > 0 && (
+      {due.length > 0 && (
         <>
-          {title(tr("日程"), [...dueTasks(due), ...doneTasks(ended)])}
+          {title(tr("日程"), dueTasks(due))}
           <div className="group tasks" data-on={date}>
             <Batches name="due">
-              {[
-                ...due.map(({ task: t, later, due: on }) =>
-                  later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t),
-                ),
-                ...ended.map(row),
-              ]}
+              {due.map(({ task: t, later, due: on }) =>
+                later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t),
+              )}
             </Batches>
           </div>
         </>
       )}
       {done.length > 0 && (
         <>
-          {title(tr("完成"), doneTasks(done))}
+          {title(tr("已完成"), doneTasks(done))}
           <div className="group tasks">
             <Batches name="done">{done.map(row)}</Batches>
           </div>
