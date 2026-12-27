@@ -96,10 +96,13 @@ const FOUND_SHOWN = 3;
 /** How far a row is swiped, in px, for letting it go to do what that does. */
 const ACTS = 90;
 
-/** Why there is nothing to do with `t` now, put aside as it is (`Board.aside`): its folder is archived, or it is paused, and
- * what for. */
-export const asideLabel = (board: Board, t: Task) =>
-  board.archived(t.folder_id) ? tr("已归档") : t.pause_note ? tr("已暂停：{{note}}", { note: t.pause_note }) : tr("已暂停");
+/** Why there is nothing to do with `t` now, put aside as it is (`Board.aside`), in the line under its title: its folder is
+ * archived, or it is paused, and what for. */
+export const asideMeta = (board: Board, t: Task) => (
+  <span key="aside" className="m-wait">
+    <span>{board.archived(t.folder_id) ? tr("已归档") : t.pause_note ? tr("已暂停：{{note}}", { note: t.pause_note }) : tr("已暂停")}</span>
+  </span>
+);
 
 /** `overdue` or `today` for a task to do due then, which is when the date is coloured. */
 export function dueClass(board: Board, t: Task, now: Date): string {
@@ -107,6 +110,41 @@ export function dueClass(board: Board, t: Task, now: Date): string {
   const kind = dueKind(t.due, now);
   return kind === "overdue" || kind === "today" ? kind : "";
 }
+
+/** When a task is due, or within how long of its prerequisites, in the line under its title; none for neither. */
+export function dueMeta(board: Board, t: Task, now: Date, countdown: boolean) {
+  if (t.due)
+    return (
+      <span key="due" className={dueClass(board, t, now)}>
+        <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
+        {upperFirst(dueLabel(t.due, now, countdown))}
+      </span>
+    );
+  return (
+    t.due_after && (
+      <span key="due">
+        <Icon of={Clock} size={14} />
+        {dueAfterLabel(t.due_after)}
+      </span>
+    )
+  );
+}
+
+/** What a task waits for, there too. */
+export const waitMeta = (text: string) => (
+  <span key="wait" className="m-wait">
+    <Icon of={Inbound} size={14} />
+    <span>{text}</span>
+  </span>
+);
+
+/** From when a task can be done, there too. */
+export const startMeta = (t: Task, now: Date) => (
+  <span key="start">
+    <Icon of={Hourglass} size={14} />
+    {upperFirst(startLabel(t.start!, t.start_time, now))}
+  </span>
+);
 
 export function TaskRow({
   task: t,
@@ -167,7 +205,7 @@ export function TaskRow({
   if (found?.number) meta.push(<span key="number">{board.label(t)}</span>);
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
   // In an archived folder's own page, its note says so.
-  if (status === "paused" || (status === "archived" && path)) meta.push(<span key="aside" className="m-wait"><span>{asideLabel(board, t)}</span></span>);
+  if (status === "paused" || (status === "archived" && path)) meta.push(asideMeta(board, t));
   // Its time, should it have been, is no time to do it in while it is paused.
   const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
@@ -182,12 +220,7 @@ export function TaskRow({
     );
   }
   if (dated && t.due) {
-    meta.push(
-      <span key="due" className={dueClass(board, t, now)}>
-        <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
-        {upperFirst(dueLabel(t.due, now, countdown))}
-      </span>,
-    );
+    meta.push(dueMeta(board, t, now, countdown));
     if (dueBy)
       meta.push(
         <span key="by" className="m-warn">
@@ -202,30 +235,13 @@ export function TaskRow({
       </span>,
     );
   } else if (dated && t.due_after) {
-    meta.push(
-      <span key="due">
-        <Icon of={Clock} size={14} />
-        {dueAfterLabel(t.due_after)}
-      </span>,
-    );
+    meta.push(dueMeta(board, t, now, countdown));
   }
   if (status === "waiting" && board.waitingOn(t) > 0) {
     const on = board.before(t).filter((p) => board.holdsUp(p));
-    meta.push(
-      <span key="wait" className="m-wait">
-        <Icon of={Inbound} size={14} />
-        <span>{on.length === 1 ? tr("等“{{title}}”", { title: on[0].title }) : tr("等 {{count}} 项", { count: on.length })}</span>
-      </span>,
-    );
+    meta.push(waitMeta(on.length === 1 ? tr("等“{{title}}”", { title: on[0].title }) : tr("等 {{count}} 项", { count: on.length })));
   }
-  if (status === "waiting" && board.notStarted(t)) {
-    meta.push(
-      <span key="start">
-        <Icon of={Hourglass} size={14} />
-        {upperFirst(startLabel(t.start!, t.start_time, now))}
-      </span>,
-    );
-  }
+  if (status === "waiting" && board.notStarted(t)) meta.push(startMeta(t, now));
   const at = step ? board.step(t) : undefined;
   if (unlocks) {
     meta.push(
@@ -887,7 +903,7 @@ function railRow(row: HTMLElement): RailRow {
 }
 
 /** Where a task is, in its row: the folder's path, after its glyph when the folder has a look. */
-function PathMeta({ board, folder }: { board: Board; folder: FolderId }) {
+export function PathMeta({ board, folder }: { board: Board; folder: FolderId | null }) {
   const place = board.place(folder);
   return styled(board, folder) ? (
     <span className="m-folder">

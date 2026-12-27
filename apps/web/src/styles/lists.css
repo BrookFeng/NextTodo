@@ -174,13 +174,14 @@
 .chain .rail circle { fill: var(--group-bg); stroke-width: 2; }
 .chain .rail circle.waiting { stroke: var(--rail); stroke-dasharray: 3 2.5; }
 .chain .rail circle.ready { stroke: var(--primary); }
-.chain-item { display: flex; align-items: center; gap: 8px; width: 100%; height: calc(40px * var(--text-scale)); padding: 0 16px 0 var(--gutter); color: var(--on-surface-variant); background: var(--group-bg); transition: background-color .15s; }
+.chain-item { display: flex; flex-direction: column; justify-content: center; width: 100%; text-align: left; padding: 0 16px 0 var(--gutter); color: var(--on-surface-variant); background: var(--group-bg); transition: background-color .15s; }
 .chain-item:active { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .desk .chain-item:not(.selected):hover, .panel .chain-item:not(.selected):hover { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
 .chain-item.selected { background: var(--secondary-container); }
-.chain-title { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chain-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chain-item.ready .chain-title { color: var(--on-surface); }
-.chain-note { max-width: 60%; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* Smaller than a row's, as the titles are. */
+:is(.chain-item, .d-link) .task-meta { margin-top: 0; font-size: 12px; }
 .chain-more { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 16px 0 var(--gutter); font-size: 13px; font-weight: 600; color: var(--primary); }
 
 .folder-row .row-inner { gap: 12px; }

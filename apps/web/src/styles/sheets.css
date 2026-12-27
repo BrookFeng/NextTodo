@@ -61,8 +61,7 @@
 .d-links.succ > .d-links-head::before { background: var(--line); }
 .d-links.pred > .d-links-head + .d-link { --in: transparent; }
 .d-links.succ > .d-link:last-child { --out: transparent; }
-.d-link .dep-main { align-self: stretch; justify-content: center; }
-.d-link .chain-note { flex: none; max-width: 45%; }
+.d-link .dep-main { align-self: stretch; justify-content: center; padding: 4px 0; }
 /* Where the task is, above its title (docs/ui.md#详情): the path, which moves it, and the button showing it
    there; its number and closing at the other end. */
 .d-crumb { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 16px; font-size: 13px; color: var(--on-surface-variant); }
