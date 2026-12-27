@@ -23,7 +23,7 @@ features:
   - title: The order at a glance
     details: Tasks in a folder are listed in order, with a track on the left showing the dependencies; in the graph, draw a line to set what comes first.
   - title: AI
-    details: Enter a passage of text, or attach screenshots and photos, and AI turns it into tasks with their times and order, added once you confirm. It needs a model you set up.
+    details: Enter a passage of text, or attach screenshots and photos, and AI turns it into tasks with their times and order, added once you confirm. Mention a plugin such as Habits and the plugin does the work, adding a habit for instance. It needs a model you set up.
   - title: Agents
     details: Claude Code, Codex and other agents can manage all your tasks, breaking down plans, updating progress and more. Every change is recorded and can be undone.
   - title: Every platform, offline too

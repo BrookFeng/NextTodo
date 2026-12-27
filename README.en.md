@@ -37,7 +37,7 @@ Tasks in a folder are listed in order, with a track on the left showing the depe
 
 ### AI
 
-Enter a passage of text, or attach screenshots and photos, and AI turns it into tasks with their times and order, added once you confirm. It needs a model you set up: DeepSeek, Qwen, OpenAI and others, or one that runs locally.
+Enter a passage of text, or attach screenshots and photos, and AI turns it into tasks with their times and order, added once you confirm. Mention a plugin such as Habits and the plugin does the work, adding a habit for instance. It needs a model you set up: DeepSeek, Qwen, OpenAI and others, or one that runs locally.
 
 ### Agents
 
