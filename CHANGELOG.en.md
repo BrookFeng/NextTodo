@@ -4,6 +4,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### Improvements
+
+#### Folders and tags
+
+- "Add a filter page" has "Starred" under "Common": one tap makes a page of the tasks with a star.
+
 ### Fixes
 
 #### Tasks

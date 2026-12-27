@@ -156,6 +156,7 @@ const COMMON: [Filter, string][] = [
   [{ name: tr("今天"), due: "today" }, tr("已逾期和今天截止的")],
   [{ name: tr("明天"), due: "tomorrow" }, tr("明天截止的")],
   [{ name: tr("7 天内"), due: "week" }, tr("7 天内截止的，按天分组")],
+  [{ name: tr("标星", { context: "filter" }), starred: true }, tr("标了星的")],
   [{ name: tr("收集箱"), direct: true }, tr("直接放在根目录、还没归类的")],
   [{ name: tr("等待中"), state: "waiting" }, tr("等前置完成、没到可做时间，或已暂停的")],
   [{ name: tr("很久没动"), idle: 30 }, tr("30 天没有改动过的")],

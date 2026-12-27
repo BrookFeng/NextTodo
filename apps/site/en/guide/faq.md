@@ -248,7 +248,7 @@ Tap "Archive" under "More" in the folder's "…" menu (on computers you can also
 
 ### Can I have pages like Today, Next 7 days or Inbox? {#upcoming}
 
-Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days", "Inbox" and more, one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
+Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days", "Starred", "Inbox" and more, one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
 
 To look at a week or a month, use the [calendar](./basics#calendar): tasks sit on the days they're due.
 

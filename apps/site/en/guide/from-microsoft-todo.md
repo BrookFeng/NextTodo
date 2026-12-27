@@ -36,7 +36,7 @@ To Do empties My Day every night, and you pick what to do each day. In NextTodo 
 If you still like to pick, there are two ways:
 
 - **See what is due today**: open "Settings → Pages", tap "Add a filter page" and choose "Today" under "Common". It becomes a page in the sidebar; see [Today, Inbox and other pages](./basics#pages). To put a task on today, [reschedule](./basics#edit-tasks) it to today.
-- **Pick without setting a due date**: star the tasks. Turn on "Starred only" in the filter of "Next" and only those are left. What you don't finish is still there tomorrow.
+- **Pick without setting a due date**: star the tasks. Choose "Starred" under "Common" there too, and they get a page of their own in the sidebar, like "Important" in To Do. What you don't finish is still there tomorrow.
 
 To be reminded to look at a set time each day, turn on the built-in "Daily digest" in "Settings → Plugins", then pick the time in "Settings → Reminders": it notifies you once of what is due today and overdue.
 
