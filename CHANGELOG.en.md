@@ -9,6 +9,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - For shifts, the row for the days you work is called "Days of the cycle" instead of "Days on".
+- Two tasks right after one another are joined by a line where the second waits for the first: in Next, filter pages, the calendar and the agenda.
 - Follow-ups shown in Next, and prerequisites and follow-ups in a task's details, say under the title both when they are due and what they wait for, no longer only one of the two.
 
 #### Calendar

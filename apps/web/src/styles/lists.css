@@ -161,15 +161,20 @@
 .rail path.live { stroke: color-mix(in srgb, var(--primary), transparent 35%); }
 .rail-note .row-inner { min-height: 44px; justify-content: space-between; font-size: 13px; color: var(--on-surface-variant); }
 
-/* What follows a task in “接下来” (docs/ui/next.md#接下来里的后续): the rail goes on from the row's circle. */
+/* Where there is no rail, a line from the circle of a row to that of the next, which waits for it (docs/ui.md#轨道), or on
+   to what follows it, unfolded below; short of the circle in the middle of the row. */
+.row:is(.line-in, .line-out) > .row-inner::after { content: ""; position: absolute; left: 27px; top: 0; bottom: 0; width: 2px; background: linear-gradient(var(--in, transparent) calc(50% - var(--check-r, 12px)), transparent 0 calc(50% + var(--check-r, 12px)), var(--out, transparent) 0); pointer-events: none; }
+.row.line-in { --in: var(--rail); }
+.row.line-out { --out: var(--rail); }
+.row.live-in { --in: color-mix(in srgb, var(--primary), transparent 35%); }
+.row.live-out { --out: color-mix(in srgb, var(--primary), transparent 35%); }
+/* What follows a task in “接下来” (docs/ui/next.md#接下来里的后续): the rail goes on from there. */
 .chain-btn { position: relative; flex: none; margin-right: -6px; }
 .chain-btn::before { content: ""; position: absolute; inset: -6px; }
 .chain-btn svg { transition: transform .2s; }
 .chain-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
 /* Not in a folder, where chains show whole unless folded up. */
 .chain-btn[aria-expanded="true"]:not(.whole) { background: var(--secondary-container); color: var(--on-secondary-container); }
-.row.chain-open > .row-inner::after { content: ""; position: absolute; left: 27px; top: 50%; bottom: 0; width: 2px; background: color-mix(in srgb, var(--primary), transparent 35%); }
-.row.chain-open .check { z-index: 1; }
 .chain { position: relative; padding-bottom: 4px; }
 .chain .rail circle { fill: var(--group-bg); stroke-width: 2; }
 .chain .rail circle.waiting { stroke: var(--rail); stroke-dasharray: 3 2.5; }

@@ -146,6 +146,9 @@ export const startMeta = (t: Task, now: Date) => (
   </span>
 );
 
+/** The tasks of the rows right over and under row `i` of a list with no rail, none for a row of something else (docs/ui.md#轨道). */
+export const beside = (tasks: (Task | undefined)[], i: number) => ({ above: tasks[i - 1], below: tasks[i + 1] });
+
 export function TaskRow({
   task: t,
   board,
@@ -159,6 +162,8 @@ export function TaskRow({
   leaving,
   batchable,
   selected,
+  above,
+  below,
   chain,
   theirs,
   found,
@@ -183,6 +188,9 @@ export function TaskRow({
   /** On a page where tasks can be chosen for [batch operations](docs/ui/batch.md). */
   batchable?: boolean;
   selected: boolean;
+  /** `beside` it: a line joins it to one it waits for, or that waits for it. */
+  above?: Task;
+  below?: Task;
   /** In “接下来”, for an open task with open ones after it: whether they are unfolded under the row
    * (docs/ui/next.md#接下来里的后续). In a folder's list, for what comes next in a long chain: whether the `whole` of it shows. */
   chain?: ChainButton & { whole?: boolean };
@@ -302,7 +310,13 @@ export function TaskRow({
   };
   const rightClick = useRightClick((at) => open("more", at), choosing);
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && !chain.whole && "chain-open", choice.on && !choosing && "off"].filter(Boolean).join(" ");
+  const unfolded = chain?.open && !chain.whole;
+  // A repeating one put aside waits for nothing, nor does anything for it.
+  const joined = (a: Task | undefined, b: Task | undefined) => !!a && !!b && !marks.leaving.has(a.id) && !board.standsAside(a) && !board.standsAside(b) && board.after(a).some((x) => x.id === b.id);
+  const lineIn = joined(above, t);
+  const lineOut = unfolded || joined(t, below);
+  const lines = [lineIn && (board.status(above!) === "ready" ? "line-in live-in" : "line-in"), lineOut && (status === "ready" ? "line-out live-out" : "line-out")];
+  const cls = ["row", "task", status, ...lines, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", unfolded && "chain-open", choice.on && !choosing && "off"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);

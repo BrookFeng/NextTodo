@@ -103,6 +103,7 @@
 /* The margin of a page, between the boxes and the titles, as far in as the rail goes. */
 :root[data-controls="paper"] .row.task > .row-inner::before { content: ""; position: absolute; z-index: 4; top: 0; bottom: 0; left: 50px; width: 1px; background: rgba(196, 92, 70, .28); pointer-events: none; }
 :root[data-controls="paper"] .row.task .check { margin: 0 16px 0 3px; }
+:root[data-controls="paper"] .row.task { --check-r: 9px; }
 :root[data-controls="paper"] .rail-list .row.task > .row-inner::before { left: calc(var(--gutter) - 2px); }
 :root[data-controls="paper"] .rail-list .row-inner { padding-left: calc(var(--gutter) + 12px); }
 /* Its middle where the round one's is, on the rail. */
@@ -387,6 +388,9 @@
 /* No weightier than a row pressed, picked or dragged over: glass's clear rows a card's colour. */
 :root[data-rows="cards"] :where(.tasks :is(.row > .row-inner, .chain)) { background-color: var(--group-bg); }
 :root[data-rows="cards"] .tasks .swipe-bg { inset: 3px 0; overflow: hidden; border-radius: var(--row-r); }
+/* The line to the next row over what is between the cards too. */
+:root[data-rows="cards"] .tasks .row > .row-inner::after { top: -3px; bottom: -3px; }
+:root[data-rows="cards"] .tasks .row.chain-open > .row-inner::after { bottom: 0; }
 :root[data-rows="cards"] .tasks .row.chain-open > .row-inner { border-bottom-width: 0; padding-bottom: var(--row-pad-y, 10px); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 :root[data-rows="cards"] .tasks .row.chain-open::after { bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; clip-path: inset(-8px -8px 0); }
 :root[data-rows="cards"] .tasks .chain { margin-bottom: 3px; overflow: hidden; border-radius: 0 0 var(--row-r) var(--row-r); box-shadow: var(--row-edge), var(--row-lift); clip-path: inset(0 -8px -8px); }

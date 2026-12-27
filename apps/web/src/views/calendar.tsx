@@ -37,7 +37,7 @@ import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./day-time";
 import { opensHere, useSelection } from "./nav";
-import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
+import { Occurrence, TaskRow, TimeDoneRow, beside } from "./rows";
 import { PluginPanels } from "./PluginPanels";
 import { TimeGrid, choosable } from "./timegrid";
 import { useWalk } from "./overdue";
@@ -412,25 +412,26 @@ export function AgendaBody({ now }: { now: Date }) {
   const tomorrow = plus(board.now.today, 1);
   if (!overdue.length && !days.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;
   /** `overdue`, it says which day it was due, which no heading does. */
-  const row = (task: Task, overdue = false) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} batchable={widgetLabel === null && task.done_at === null} dueTimeOnly={!overdue} leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
+  const row = (task: Task, next: ReturnType<typeof beside>, overdue = false) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} batchable={widgetLabel === null && task.done_at === null} dueTimeOnly={!overdue} leaving={task.done_at !== null && leaving.has(task.id)} selected={false} {...next} actions={actions} />;
   return (
     <>
       {overdue.length > 0 && (
         <section>
           <Overdue tasks={overdue}>
-            {overdue.map((t) => row(t, true))}
+            {overdue.map((t, i) => row(t, beside(overdue, i), true))}
           </Overdue>
         </section>
       )}
       {days.map(([date, due]) => {
         const d = day(date);
+        const rows = toDo(due);
         const heading = date === board.now.today ? tr("今天") : date === tomorrow ? tr("明天") : tr("{{weekday}} {{date}}", { weekday: weekdayName(d), date: monthDay(d) });
         return (
           <section key={date}>
             <h2 className="group-title day">{heading}</h2>
             <div className="group tasks">
-              {due.map(({ task, later, due: on }) =>
-                later ? <Occurrence path key={`later ${task.id} ${on}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
+              {due.map(({ task, later, due: on }, i) =>
+                later ? <Occurrence path key={`later ${task.id} ${on}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task, beside(rows, i)),
               )}
             </div>
           </section>
@@ -531,7 +532,9 @@ interface OnDay {
 
 /** Of what is done, the tasks as they are now, not the times repeating ones were done. */
 const doneTasks = (done: DoneOn[]) => done.flatMap((d) => (d.record ? [] : [d.task]));
-const dueTasks = (due: DueOn[]) => due.flatMap((d) => (d.later ? [] : [d.task]));
+/** What is due, row by row, none for a time due later. */
+const toDo = (due: DueOn[]) => due.map((d) => (d.later ? undefined : d.task));
+const dueTasks = (due: DueOn[]) => toDo(due).filter((t) => t !== undefined);
 
 /** The tasks of a day's list that can be chosen with others (docs/ui/batch.md), in its order: those `overdue` where they
  * show. */
@@ -545,9 +548,10 @@ function DayList({ date, now, on: { overdue, due, done }, action }: { date: stri
   const shown = useDayShown();
   const choice = useChoice();
   const { leaving } = useMarks();
-  const task = (t: Task) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} leaving={t.done_at !== null && leaving.has(t.id)} selected={selected === t.id} actions={actions} />;
+  const task = (t: Task, next?: ReturnType<typeof beside>) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} leaving={t.done_at !== null && leaving.has(t.id)} selected={selected === t.id} {...next} actions={actions} />;
   const row = (d: DoneOn) => (d.record ? <TimeDoneRow key={doneKey(d)} task={d.task} record={d.record} actions={actions} /> : task(d.task));
   const title = (label: string, tasks: Task[]) => (choice.on ? <GroupChoice as="h3" label={label} tasks={tasks.filter((t) => board.editable(t.folder_id))} /> : <h3 className="group-title">{label}</h3>);
+  const rows = toDo(due);
   const walk = useWalk(overdue, dueTasks(due), now);
   return (
     <section className="cal-day">
@@ -561,7 +565,7 @@ function DayList({ date, now, on: { overdue, due, done }, action }: { date: stri
       {!overdue.length && !due.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
         <Overdue tasks={overdue} act={walk.act} as="h3">
-          {overdue.map(task)}
+          {overdue.map((t, i) => task(t, beside(overdue, i)))}
         </Overdue>
       )}
       {due.length > 0 && (
@@ -569,8 +573,8 @@ function DayList({ date, now, on: { overdue, due, done }, action }: { date: stri
           {title(tr("日程"), dueTasks(due))}
           <div className="group tasks" data-on={date}>
             <Batches name="due">
-              {due.map(({ task: t, later, due: on }) =>
-                later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t),
+              {due.map(({ task: t, later, due: on }, i) =>
+                later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t, beside(rows, i)),
               )}
             </Batches>
           </div>

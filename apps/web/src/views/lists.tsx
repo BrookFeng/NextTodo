@@ -291,9 +291,10 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
       {drawn.map(([[g, label, cls, tasks], rows]) => {
         const open = !closed.has(g);
         const waits = g === "waiting" || filter.state === "waiting";
-        const list = rows.map((t) => {
-          const follows = !waits && t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
-          const unfolded = follows && unfoldedChains.has(t.id);
+        const follows = (t: Task) => !waits && t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
+        const unfolds = (t: Task | undefined) => t !== undefined && unfoldedChains.has(t.id) && follows(t);
+        const list = rows.map((t, i) => {
+          const unfolded = unfolds(t);
           return (
             <Fragment key={t.id}>
               <TaskRow
@@ -308,7 +309,9 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
                 dueBy={by(t)}
                 leaving={t.done_at !== null && (was.has(t.id) ? leaving.has(t.id) : kept.folding.has(t.id))}
                 selected={selected === t.id}
-                chain={follows ? { open: unfolded, toggle: () => turnChain(t.id) } : undefined}
+                above={unfolds(rows[i - 1]) ? undefined : rows[i - 1]}
+                below={unfolded ? undefined : rows[i + 1]}
+                chain={follows(t) ? { open: unfolded, toggle: () => turnChain(t.id) } : undefined}
                 actions={actions}
               />
               <Fold open={unfolded}>
