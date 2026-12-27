@@ -9,7 +9,6 @@ publish = false
 
 [lib]
 name = "nexttodo_desktop"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
