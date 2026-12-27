@@ -28,6 +28,7 @@ export type SettingsSection =
   | "appearance"
   | "pages"
   | "lists"
+  | "sounds"
   | "tags"
   | "reminders"
   | "widget"

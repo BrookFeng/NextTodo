@@ -238,6 +238,22 @@ pub struct Dialog {
     pub file: PackagePath,
 }
 
+/// A sound the plugin plays (`nt.ui.sound`), as loud as the others or as the user has the plugin's
+/// (docs/design/plugins/runtime.md#声音). Since 1.9.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginSound {
+    pub id: PlaceId,
+    pub title: Localized,
+    /// In the package: MP3 or WAV, played for 60 seconds at most, or over and over.
+    pub file: PackagePath,
+    /// How loud it is to be against the others, in hundredths: 1 to 100, 100 unless said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loudness: Option<u8>,
+}
+
 /// What a plugin tells agents and lets them do, through its background (docs/design/plugins/agent.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -373,6 +389,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub agent: Option<Agent>,
+    /// Since 1.9, asked for written empty too, as `dialogs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sounds: Option<Vec<PluginSound>>,
 }
 
 /// Checked as a whole too, as written.
@@ -462,6 +482,20 @@ impl Manifest {
         if self.api.parts() < (1, 2) && self.dialogs.is_some() {
             return Err(tr!("有对话框的插件，接口版本须为 1.2 或更高"));
         }
+        if let Some(sounds) = &self.sounds {
+            if self.api.parts() < (1, 9) {
+                return Err(tr!("有声音的插件，接口版本须为 1.9 或更高"));
+            }
+            if sounds.len() > 16 {
+                return Err(tr!("声音最多 16 个"));
+            }
+            if sounds.iter().any(|s| matches!(s.id.as_str(), "done" | "unlock" | "clear")) {
+                return Err(tr!("声音的 ID 不能是 done、unlock、clear：它们是 NextTodo 自己的"));
+            }
+            if let Some(s) = sounds.iter().find(|s| s.loudness.is_some_and(|l| !(1..=100).contains(&l))) {
+                return Err(tr!("声音“{{sound}}”的 loudness 应为 1 到 100", sound = s.id.as_str()));
+            }
+        }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Undo) && !has(Permission::Write) {
             return Err(tr!("申请 undo 权限的插件须同时申请 write：撤销会修改事项，批次要从改动记录里找"));
@@ -475,7 +509,8 @@ impl Manifest {
             && unique(self.panels.iter().map(|p| &p.id).collect())
             && unique(self.menus.iter().map(|m| &m.id).collect())
             && unique(self.dialogs.iter().flatten().map(|d| &d.id).collect())
-            && unique(self.themes.iter().map(|t| &t.id).collect()))
+            && unique(self.themes.iter().map(|t| &t.id).collect())
+            && unique(self.sounds.iter().flatten().map(|s| &s.id).collect()))
         {
             return Err(tr!("同一种扩展点的 ID 不能重复"));
         }
@@ -553,6 +588,7 @@ impl Manifest {
             .chain(self.themes.iter().flat_map(PluginTheme::files))
             .chain(self.badges.iter().flat_map(|b| &b.css))
             .chain(self.cards.iter().flat_map(|c| &c.css))
+            .chain(self.sounds.iter().flatten().map(|s| &s.file))
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site
@@ -630,6 +666,25 @@ mod tests {
 
     fn read(m: Value) -> Result<Manifest, String> {
         serde_json::from_value(m).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn takes_sounds_since_1_9_each_with_an_id_of_its_own() {
+        let with = |api: &str, sounds: Value| {
+            let mut m = pomodoro();
+            m["api"] = json!(api);
+            m["sounds"] = sounds;
+            read(m)
+        };
+        let ring = |id: &str| json!({ "id": id, "title": { "zh": "响铃" }, "file": "ring.mp3" });
+        let m = with("1.9", json!([ring("ring"), ring("tick")])).unwrap();
+        assert!(m.files().any(|f| f.as_str() == "ring.mp3"));
+        assert!(with("1.8", json!([])).is_err());
+        assert!(with("1.9", json!([ring("ring"), ring("ring")])).is_err());
+        assert!(with("1.9", json!([ring("done")])).is_err());
+        assert!(with("1.9", (0..17).map(|n| ring(&format!("s{n}"))).collect()).is_err());
+        let loud = |l: u8| json!([{ "id": "tick", "title": { "zh": "滴答" }, "file": "tick.wav", "loudness": l }]);
+        assert_eq!([0, 1, 100, 101].map(|l| with("1.9", loud(l)).is_ok()), [false, true, true, false]);
     }
 
     #[test]

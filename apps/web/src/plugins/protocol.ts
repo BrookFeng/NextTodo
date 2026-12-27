@@ -11,8 +11,8 @@ type Named<T, In extends string = ""> = {
 }[keyof T & string];
 
 /** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
- * once it ends, and to end it. */
-export type Call = Named<Nt> | "device.recorded" | "device.stopRecording";
+ * once it ends, and to end it; and to stop a sound `ui.sound` started. */
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound";
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }
@@ -28,6 +28,8 @@ export type FromFrame =
   | { nt: "escape" }
   /** Thrown and not caught. */
   | { nt: "error"; message: string }
+  /** It makes a sound itself, its first. */
+  | { nt: "sounded" }
   /** The handler of the action of `run` starts: what the frame asks for from here up to `ran` is in the run, and
    * not what it asked for before, still on its way. */
   | { nt: "running"; id: number }
@@ -46,6 +48,8 @@ export type ToFrame =
   | { nt: "fonts"; fonts: ThemeFontFile[] }
   /** Go back from the latest level. */
   | { nt: "back" }
+  /** How loud what it plays itself is to be from now on, 100 being as it is. */
+  | { nt: "loud"; level: number }
   /** Run an action for an agent, in the background (docs/design/plugins/agent.md): checked against its
    * `params` already. */
   | { nt: "run"; id: number; action: string; args: unknown }
@@ -102,4 +106,6 @@ export interface Start {
   faces: ChosenFace[];
   /** `nt.auth.redirect`. */
   redirect: string;
+  /** How loud what it plays itself is to be, as `loud` says later. */
+  level: number;
 }

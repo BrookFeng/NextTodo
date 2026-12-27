@@ -159,6 +159,9 @@ async function draw() {
   const swipes: SwipeAction | null = nt.context.swipe.left ?? nt.context.swipe.right;
   if (ready[0] && swipes) await nt.ui.swipe(ready[0].id, nt.context.swipe.left ? "left" : "right", { at: document.body });
   await nt.ui.sound("unlock");
+  await nt.ui.sound("bell");
+  const ticking: { stop(): void } = await nt.ui.sound("tick", { loop: true });
+  ticking.stop();
   await nt.ui.close({ saved: true });
   await nt.ui.close();
 }

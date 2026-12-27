@@ -1,7 +1,7 @@
 // The pages the settings have here, their addresses and titles (docs/ui/settings.md); what is on them (Settings.tsx) is
 // fetched later.
 
-import { HardDrive, History, Info, KeyRound, LayoutGrid, LayoutPanelLeft, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Server, Sparkles } from "lucide-react";
+import { HardDrive, History, Info, KeyRound, LayoutGrid, LayoutPanelLeft, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Server, Sparkles, Volume2 } from "lucide-react";
 import type { ChannelKind } from "../api/types/ChannelKind";
 import type { PluginId } from "../api/types/PluginId";
 import { app, desktopOs } from "../api/http";
@@ -28,6 +28,7 @@ const TITLES: Record<SettingsSection, string> = {
   appearance: tr("外观"),
   pages: tr("页面", { context: "group" }),
   lists: tr("列表和添加"),
+  sounds: tr("声音和触感"),
   tags: tr("标签"),
   reminders: tr("提醒"),
   widget: tr("小组件"),
@@ -46,6 +47,7 @@ const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
   appearance: Palette,
   pages: LayoutPanelLeft,
   lists: ListPlus,
+  sounds: Volume2,
   tags: Tag,
   reminders: Bell,
   widget: LayoutGrid,
@@ -80,7 +82,7 @@ export function useSections(): SettingsSection[][] {
     [inLocal ? "local" : "account", "log", ...(locks ? (["lock"] as const) : [])],
     // Widgets and the system's settings only in the apps, the web has the browser's; the calendar to look at
     // elsewhere everywhere (docs/design/ical.md).
-    ["appearance", "pages", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
+    ["appearance", "pages", "lists", "sounds", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
   ];
   groups.push(["plugins", ...(builtInHere(board, "ai") ? (["ai"] as const) : []), ...(!inLocal || app === "desktop" ? (["agent"] as const) : [])]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.

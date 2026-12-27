@@ -13,9 +13,17 @@ function frame(now: number): Nt {
       documentElement: { style: {}, dataset: {} },
       head: { appendChild: (element: object) => element },
       createElement: () => ({}),
+      addEventListener() {},
     },
     parent: { postMessage() {} },
     addEventListener() {},
+    AudioNode: class {},
+    AudioContext: class {},
+    HTMLMediaElement: class {
+      get volume() {
+        return 1;
+      }
+    },
     crypto,
     Date: { now: () => now },
   };

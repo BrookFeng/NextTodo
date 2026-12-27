@@ -1,4 +1,4 @@
-// How lists behave (docs/ui/settings.md): done tasks kept and the sound of one marked done, where quick add puts tasks and where new ones go
+// How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks and where new ones go
 // in a list, whether changes come with a snackbar to undo them, what swiping a task does, and the keys
 // that send.
 
@@ -10,10 +10,8 @@ import { keep, useKept } from "../kept";
 import { type BarFolded, useBarFolded, useBlankCloses } from "../prefs";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
-import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useEditTwice } from "../ui/edit-tap";
-import { HAPTICS, hasHaptics } from "../ui/haptics";
 import { useMedia, useThreeColumns, useWide } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
@@ -24,7 +22,7 @@ import { SWIPE_ACTIONS, useSwipeAction } from "../ui/swipe";
 import { SWIPES } from "./rows";
 import { tr } from "../i18n";
 
-/** How the lists keep what is done and what one marked done sounds like, where quick add puts a task and where new tasks go in a list, whether
+/** How the lists keep what is done, where quick add puts a task and where new tasks go in a list, whether
  * changes come with a snackbar to undo them, what swiping a task does where there is touch, and which keys
  * send AI organizing's text. */
 export function Lists() {
@@ -33,10 +31,6 @@ export function Lists() {
   const [undoSnacks, keepUndoSnacks] = useKept(UNDO_SNACKS);
   const [blankCloses, keepBlankCloses] = useBlankCloses();
   const [three, wide] = [useThreeColumns(), useWide()];
-  const [sound] = useKept(DONE_SOUND);
-  const [others, keepOthers] = useKept(THEME_SOUNDS);
-  const themeSounds = useThemeSounds();
-  const [haptics, keepHaptics] = useKept(HAPTICS);
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   const ai = useBuiltIn("ai");
@@ -65,29 +59,6 @@ export function Lists() {
           value={prefs.keep_chains === undefined ? "folders" : prefs.keep_chains ? "all" : "none"}
           onChange={(v) => setPrefs({ keep_chains: v === "folders" ? null : v === "all" })}
         />
-        <Select<DoneSound | "off">
-          look="row"
-          label={tr("完成音效")}
-          items={[
-            ["off", tr("关")],
-            // Chosen, it stays while the theme has none, playing none, for it to be changed.
-            themeSounds.done || sound === "theme" ? ["theme", tr("主题音效")] : null,
-            ["ding", tr("叮")],
-            ["crisp", tr("清脆")],
-            ["drop", tr("水滴")],
-            ["wood", tr("木块")],
-            ["bubble", tr("气泡")],
-            ["chord", tr("和弦")],
-          ]}
-          value={isDoneSound(sound) ? sound : "off"}
-          onChange={(s) => {
-            keep(DONE_SOUND, s === "off" ? null : s);
-            if (s !== "off") play(s);
-          }}
-        />
-        {isDoneSound(sound) && (themeSounds.unlock || themeSounds.clear) && (
-          <Switch label={tr("主题的其他音效")} sub={tr("解锁事项或完成“接下来”的全部事项时，改为播放主题的音效")} on={others === "on"} onChange={(on) => keepOthers(on ? "on" : "off")} />
-        )}
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />
@@ -127,14 +98,6 @@ export function Lists() {
         </>
       )}
       {touch && <Swipes />}
-      {hasHaptics && (
-        <>
-          <h2 className="group-title">{tr("触感反馈")}</h2>
-          <div className="group">
-            <Switch label={tr("操作时轻微震动")} sub={tr("完成、拖动、滑动事项，或滚动选择时间时")} on={haptics !== "off"} onChange={(on) => keepHaptics(on ? "on" : "off")} />
-          </div>
-        </>
-      )}
       {(!phoneApp || harmonyComputer) && ai && <SendKeys />}
     </>
   );

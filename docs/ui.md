@@ -570,7 +570,7 @@ App 的图标上显示这台设备“接下来”里有几件事要做，不打�
 | 长按拿起一行、一个日程或一个页面 | 拿起 |
 | 拖动时换了位置、到了另一天或另一格；滑动事项滑够了或又退回来；用手指转时间的滚轮经过每一格 | 一格 |
 
-默认开，在[设置](ui/settings.md)“列表和添加”的“触感反馈”里关掉，存在这台设备上。各端用系统自己的触感（Android 的 `performHapticFeedback`、iOS 的 `UIFeedbackGenerator`、鸿蒙的预置振动效果），系统里关了触感的不震；网页用 `navigator.vibrate`。没有马达的（iPad、电脑）没有这一项设置。
+默认开，在设置的[“声音和触感”](ui/settings.md#声音和触感)里关掉，存在这台设备上。各端用系统自己的触感（Android 的 `performHapticFeedback`、iOS 的 `UIFeedbackGenerator`、鸿蒙的预置振动效果），系统里关了触感的不震；网页用 `navigator.vibrate`。没有马达的（iPad、电脑）没有这一项设置。
 
 ## 文案
 

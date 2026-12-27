@@ -38,6 +38,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - The plugin API is now 1.9.
 - Buttons on a plugin's card can open a page of the plugin directly, to add something or to see one thing on the card, say: in widgets, in the computer's menu bar window and on other plugins' pages.
 - Tapping the item of a plugin already chosen in the sidebar takes its page back to that item; before, once the page had gone elsewhere, nothing happened.
+- A plugin can have NextTodo play its sounds, as loud as the others.
+
+#### Apps
+
+- A new page of the settings, "Sound and haptics", sets how loud the sound when done and each plugin's sounds are, from muted to twice as loud, heard as you let go of the slider. "Sound when done" and "Haptic feedback" moved there from "Lists and adding".
+- The sounds when done, themes' included, are now equally loud.
 
 ### Fixes
 
@@ -49,6 +55,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - On Android phones with a font of their own, a plugin's page no longer shows its text in another font first.
+- On HarmonyOS, plugins' sounds play even before you have touched the screen after opening the app, a focus session ending just then, say.
 
 #### Appearance
 

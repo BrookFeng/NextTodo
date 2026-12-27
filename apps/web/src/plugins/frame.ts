@@ -31,8 +31,8 @@ const attribute = (value: string) => value.replaceAll("&", "&amp;").replaceAll('
 
 /** The frame's document: `html`, the plugin's file, after what NextTodo puts first, before anything of
  * the file's: the head the parser makes for it takes the file's `<html>` and `<head>` in. */
-export function srcdoc(html: string, { network, context, look }: { network: string[]; context: Context; look: Look }): string {
-  const start: Start = { zone: fixedZone, context, look, faces: chosenFaces, redirect: AUTH_REDIRECT };
+export function srcdoc(html: string, { network, context, look, level }: { network: string[]; context: Context; look: Look; level: number }): string {
+  const start: Start = { zone: fixedZone, context, look, faces: chosenFaces, redirect: AUTH_REDIRECT, level };
   return (
     "<!doctype html>" +
     `<meta http-equiv="Content-Security-Policy" content="${attribute(policy(network, chosenFaces.map((f) => f.url)))}">` +

@@ -29,6 +29,7 @@ import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../the
 import { useBack } from "../ui/back";
 import { forUser, Modal, useCloseModals, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
+import { levelOf, noteSounded, useLevel } from "../ui/loudness";
 import { useSwipeAction } from "../ui/swipe";
 import { useTaskActions } from "../views/actions";
 import { useSelection } from "../views/nav";
@@ -185,7 +186,7 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
     const path = fileAt(m, at);
     const html = served ? await devFile(served, path) : (await packageFiles(files, k.file)).get(path);
     if (!html) throw new Error(tr("插件包中缺少 {{file}}", { file: path }));
-    return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: looks() });
+    return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: looks(), level: levelOf(plugin.id) });
   });
   useEffect(() => {
     let live = true;
@@ -270,6 +271,7 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
     return () => tellLevels([]);
   }, [levels]);
   const [ready, setReady] = useState(false);
+  const sounded = useEffectEvent(() => noteSounded(plugin.id));
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
     send({ nt: "look", look: looks() });
@@ -366,6 +368,7 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
       if (m?.nt === "escape")
         return live() && document.activeElement === frame.current && frame.current.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       if (m?.nt === "ready") return started();
+      if (m?.nt === "sounded") return sounded();
       if (m?.nt === "running") {
         const going = runs.current.answering.get(m.id);
         if (going) inRun.current = going.run;
@@ -406,6 +409,8 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
     toldLast.current = told;
     send({ nt: "event", event: "context", value: JSON.parse(told) as Context });
   }, [told, last]);
+  const loudness = useLevel(plugin.id);
+  useEffect(() => send({ nt: "loud", level: loudness }), [loudness]);
   useEffect(
     () =>
       onThemeChange(() => {

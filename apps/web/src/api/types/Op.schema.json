@@ -2765,6 +2765,13 @@
         "settings": {
           "$ref": "#/$defs/PackagePath"
         },
+        "sounds": {
+          "description": "Since 1.9, asked for written empty too, as `dialogs`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PluginSound"
+          }
+        },
         "themes": {
           "type": "array",
           "items": {
@@ -3091,6 +3098,35 @@
     "PluginId": {
       "type": "string",
       "format": "PluginId"
+    },
+    "PluginSound": {
+      "description": "A sound the plugin plays (`nt.ui.sound`), as loud as the others or as the user has the plugin's\n(docs/design/plugins/runtime.md#声音). Since 1.9.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "In the package: MP3 or WAV, played for 60 seconds at most, or over and over.",
+          "$ref": "#/$defs/PackagePath"
+        },
+        "id": {
+          "$ref": "#/$defs/PlaceId"
+        },
+        "loudness": {
+          "description": "How loud it is to be against the others, in hundredths: 1 to 100, 100 unless said.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "title": {
+          "$ref": "#/$defs/Localized"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "file"
+      ]
     },
     "PluginTheme": {
       "description": "A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.",

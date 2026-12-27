@@ -8,12 +8,13 @@ import { checkDate, checkTime } from "../../domain/text";
 import { tr } from "../../i18n";
 import { addToDraft, quickAddPlace } from "../../sync/drafts";
 import type { Rect } from "../../ui/menu";
-import { type Tick, playDone } from "../../ui/sounds";
+import { type Tick, playDone, playTheirs } from "../../ui/sounds";
 import { type Look, isFolderIcon } from "../../views/folder-look";
 import { calendarOn, folderUrl, pluginPageUrl, pluginStart, searchUrl } from "../../views/nav";
 import { said } from "../../views/plugin-switches";
 import type { Json } from "../api";
 import { onHere, pluginsHere } from "../on-device";
+import { packageFiles } from "../package";
 import { pausedNow } from "../safety";
 import { type CallsOf, checked, json, Refused, text } from "./asking";
 
@@ -84,6 +85,9 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
 }
 
 const TICKS: readonly unknown[] = ["done", "unlock", "clear"] satisfies Tick[];
+
+/** How to stop each of its own sounds a frame plays, by the number it is told; and the last of those numbers. */
+const sounding = new WeakMap<HTMLIFrameElement, { last: number; stops: Map<number, () => void> }>();
 
 export const uiCalls = {
   "ui.toast": ({ snack }, args) => snack(text(args[0], 200)),
@@ -171,8 +175,23 @@ export const uiCalls = {
     if ((how === "reschedule" && t.done_at !== null) || (how === "move" && !board.shows(t.folder_id, "tree"))) return;
     swiped({ task: id, how, at: box });
   },
-  "ui.sound": (_, args) => {
-    if (!TICKS.includes(args[0])) throw new Refused("invalid", tr("音效应为 done、unlock 或 clear"));
-    return playDone({ [args[0] as Tick]: true });
+  "ui.sound": async ({ plugin, k, m, files, frame, signal }, args) => {
+    if (TICKS.includes(args[0])) return playDone({ [args[0] as Tick]: true });
+    const s = m.sounds?.find((s) => s.id === args[0]);
+    if (!s) throw new Refused("invalid", tr("音效应为 done、unlock、clear，或 plugin.json 的 sounds 中的一个"));
+    // One over and over goes on no longer than what asked for it.
+    const loop = (args[1] as { loop?: unknown } | null)?.loop === true ? signal : undefined;
+    const its = sounding.get(frame) ?? { last: 0, stops: new Map() };
+    sounding.set(frame, its);
+    const n = ++its.last;
+    const read = async () => (await packageFiles(files, k.file)).get(s.file)!;
+    const stop = await playTheirs(plugin.id, `${k.file} ${s.file}`, read, { of: s.loudness, loop, ended: () => its.stops.delete(n) }).catch((e: unknown) => {
+      // As the browser says of what it can't decode.
+      if (!(e instanceof DOMException)) throw e;
+      throw new Refused("failed", tr("无法播放 {{file}}", { file: s.file }));
+    });
+    its.stops.set(n, stop);
+    return n;
   },
+  "ui.stopSound": ({ frame }, args) => sounding.get(frame)?.stops.get(args[0] as number)?.(),
 } satisfies CallsOf;

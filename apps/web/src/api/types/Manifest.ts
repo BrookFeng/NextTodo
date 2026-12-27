@@ -13,6 +13,7 @@ import type { PackagePath } from "./PackagePath.js";
 import type { Page } from "./Page.js";
 import type { Panel } from "./Panel.js";
 import type { Permission } from "./Permission.js";
+import type { PluginSound } from "./PluginSound.js";
 import type { PluginTheme } from "./PluginTheme.js";
 import type { PluginVersion } from "./PluginVersion.js";
 import type { Site } from "./Site.js";
@@ -24,4 +25,8 @@ export type Manifest = { name: Localized, description: Localized, author: Author
 /**
  * Since 1.2: asking for it written empty too, which older versions refuse.
  */
-dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, cards?: CardUse, agent?: Agent, };
+dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, cards?: CardUse, agent?: Agent, 
+/**
+ * Since 1.9, asked for written empty too, as `dialogs`.
+ */
+sounds?: Array<PluginSound>, };

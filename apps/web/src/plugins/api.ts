@@ -432,6 +432,9 @@ export interface Nt {
     /** Plays NextTodo's sound of a task done, of one that unlocks others or of the last of “接下来” done, as the user
      * chose the done sound and the theme's sounds: none with the done sound off. Since 1.5. */
     sound(sound: "done" | "unlock" | "clear"): Promise<void>;
+    /** Plays the sound with that id in plugin.json's `sounds`, as loud as NextTodo's own or as the user has the plugin's, for 60
+     * seconds at most, or with `loop` over and over, till stopped or what asked for it closes. Since 1.9. */
+    sound(sound: string, options?: { loop?: boolean }): Promise<{ stop(): void }>;
     /** Does what swiping task `task`'s row to `side` does on this device (`nt.context.swipe`), as in NextTodo's lists:
      * done, deleted and starred at once, as those can be undone; “以后再做” (`reschedule`) or its menu under element
      * `at`; the folder picker to move it; its title copied. Nothing where that side does nothing, or the task can't have it

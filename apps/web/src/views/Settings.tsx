@@ -31,6 +31,7 @@ import { LocalMode } from "./LocalSettings";
 import { WebLocalMode } from "./WebLocal";
 import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
+import { SoundSettings } from "./SoundSettings";
 import { PageSettings } from "./PageSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
@@ -150,6 +151,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
     appearance: () => <Appearance />,
     pages: () => <PageSettings />,
     lists: () => <Lists />,
+    sounds: () => <SoundSettings />,
     tags: () => <TagSettings />,
     reminders: () => (
       <>

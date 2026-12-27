@@ -1,9 +1,14 @@
-// The sounds a task makes as it is marked done (docs/ui/settings.md), made as they play: the app carries
+// The sounds a task makes as it is marked done (docs/ui/settings.md#声音和触感), made as they play: the app carries
 // no audio files. Struck notes of sine partials, each dying faster the higher it is. Or the sounds of the plugin's
-// theme in use (docs/design/plugins/theme.md).
+// theme in use (docs/design/plugins/theme.md). And those plugins play by `nt.ui.sound` (docs/design/plugins/runtime.md#声音). Each as
+// loud as the others, or as the user has it here (loudness.ts).
 
 import { useSyncExternalStore } from "react";
+import type { PluginId } from "../api/types/PluginId";
+import { onKept } from "../kept";
 import { haptic } from "./haptics";
+import { type SoundSource, evening, levelOf } from "./loudness";
+import { wayOut } from "./way-out";
 
 export const DONE_SOUND = "nexttodo.doneSound";
 /** Whether the theme's sounds play for a task done that unlocks others, and for the last of 接下来 done. */
@@ -19,8 +24,15 @@ export const isDoneSound = (s: string | null): s is DoneSound => s === "theme" |
 /** What tasks done can do: be done, unlock tasks of the user's, leave nothing in 接下来 as it lists them. */
 export type Tick = "done" | "unlock" | "clear";
 
+/** A sound to play, and by how much to multiply it for it to be as loud as the others. */
+interface Ready {
+  sound: AudioBuffer;
+  even: number;
+}
+const readied = async (sound: AudioBuffer): Promise<Ready> => ({ sound, even: await evening(sound) });
+
 /** The sounds of the plugin's theme in use, as its package has them: each decoded as it first plays. */
-type ThemeSound = { bytes: Uint8Array<ArrayBuffer>; decoded?: Promise<AudioBuffer> };
+type ThemeSound = { bytes: Uint8Array<ArrayBuffer>; ready?: Promise<Ready> };
 let themeSounds: Partial<Record<Tick, ThemeSound>> = {};
 const heard = new Set<() => void>();
 const listen = (f: () => void) => (heard.add(f), () => void heard.delete(f));
@@ -99,21 +111,13 @@ function samples(sound: Sound, rate: number) {
 }
 
 let audio: AudioContext | undefined;
-const made = new Map<Sound, AudioBuffer>();
+const made = new Map<Sound, Promise<Ready>>();
 
-export function play(sound: DoneSound) {
-  if (sound === "theme") return playTheme("done");
+/** Plays `sound`, of the theme's the one for `tick`. */
+export function play(sound: DoneSound, tick: Tick = "done") {
   const context = sounding();
-  let buffer = made.get(sound);
-  if (!buffer) {
-    buffer = context.createBuffer(1, Math.floor(SHAPES[sound][0] * context.sampleRate), context.sampleRate);
-    buffer.copyToChannel(samples(sound, context.sampleRate), 0);
-    made.set(sound, buffer);
-  }
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(context.destination);
-  source.start();
+  // eslint-disable-next-line no-restricted-syntax -- done in the background, as docs/web.md#出错 has it: to the console
+  (sound === "theme" ? themeSound(context, tick) : ownSound(context, sound)).catch((e: unknown) => console.warn("the sound not played", e));
 }
 
 function sounding() {
@@ -123,9 +127,30 @@ function sounding() {
   return audio;
 }
 
-function playTheme(tick: Tick) {
-  // eslint-disable-next-line no-restricted-syntax -- done in the background, as docs/web.md#出错 has it: to the console
-  themeSound(sounding(), tick).catch((e: unknown) => console.warn("the theme's sound not played", e));
+/** Starts `ready` in `context`, one of `whose` sounds, as loud as those are to be, times `of` hundredths of it: for `seconds` at most,
+ * or with `loop` over and over. */
+async function start(context: AudioContext, { sound, even }: Ready, whose: SoundSource, { of = 100, loop = false, seconds = 60 } = {}) {
+  const asked = performance.now();
+  // A browser lets a page sound only once it has been touched: what was asked for well before then is not to sound with what comes next.
+  await context.resume();
+  const late = performance.now() - asked > 1000;
+  const level = () => (levelOf(whose) * of) / 100;
+  const source = new AudioBufferSourceNode(context, { buffer: sound, loop });
+  const { way, set } = wayOut(context, level(), even);
+  source.connect(way);
+  source.start();
+  if (!loop) source.stop(late ? 0 : context.currentTime + seconds);
+  return { source, set: () => set(level()) };
+}
+
+async function ownSound(context: AudioContext, sound: Sound) {
+  const make = () => {
+    const buffer = context.createBuffer(1, Math.floor(SHAPES[sound][0] * context.sampleRate), context.sampleRate);
+    buffer.copyToChannel(samples(sound, context.sampleRate), 0);
+    return readied(buffer);
+  };
+  if (!made.has(sound)) made.set(sound, make());
+  await start(context, await made.get(sound)!, "done");
 }
 
 /** The theme's sound for `tick`, for 3 seconds at most; none with no such sound. */
@@ -133,15 +158,45 @@ async function themeSound(context: AudioContext, tick: Tick) {
   const t = themeSounds[tick];
   if (!t) return;
   // A copy, as decoding takes the bytes away.
-  t.decoded ??= context.decodeAudioData(t.bytes.slice().buffer);
-  const buffer = await t.decoded;
+  t.ready ??= context.decodeAudioData(t.bytes.slice().buffer).then(readied);
+  const ready = await t.ready;
   // Not once the theme has gone meanwhile.
   if (themeSounds[tick] !== t) return;
-  const source = context.createBufferSource();
-  source.buffer = buffer;
-  source.connect(context.destination);
-  source.start();
-  source.stop(context.currentTime + 3);
+  await start(context, ready, "done", { seconds: 3 });
+}
+
+/** Plugins' sounds decoded, by their packages and files in them: the short ones played lately, long ones taking much memory. */
+const theirs = new Map<string, Promise<Ready>>();
+const KEPT = 16;
+const SHORT_SECONDS = 5;
+
+/** Plays `plugin`'s sound at `key`, whose bytes `read` gives, `of` hundredths as loud as the others, once or over and over till `loop`
+ * aborts, as loud as the user has it meanwhile too, `ended` called as it ends; how to stop it. */
+export async function playTheirs(
+  plugin: PluginId,
+  key: string,
+  read: () => Promise<Uint8Array<ArrayBuffer>>,
+  { of = 100, loop, ended }: { of?: number; loop?: AbortSignal; ended?(): void },
+): Promise<() => void> {
+  const context = sounding();
+  const ready = theirs.get(key) ?? read().then((bytes) => context.decodeAudioData(bytes.slice().buffer)).then(readied);
+  // The latest last; one that can't be played is read again next time.
+  theirs.delete(key);
+  theirs.set(key, ready);
+  if (theirs.size > KEPT) theirs.delete(theirs.keys().next().value!);
+  ready.then(({ sound }) => sound.duration > SHORT_SECONDS && theirs.delete(key), () => theirs.delete(key));
+  const { source, set } = await start(context, await ready, plugin, { of, loop: !!loop });
+  const off = onKept(set);
+  const stop = () => source.stop();
+  // Nothing holds on to a sound that is over: a long one takes much memory.
+  source.onended = () => {
+    off();
+    loop?.removeEventListener("abort", stop);
+    ended?.();
+  };
+  if (loop?.aborted) stop();
+  loop?.addEventListener("abort", stop);
+  return stop;
 }
 
 /** Plays, with a light touch, the sound chosen for tasks marked done here, if any, or where those are turned on the theme's for what
@@ -150,7 +205,6 @@ export function playDone(did: Partial<Record<Tick, boolean>>) {
   haptic("done");
   const sound = localStorage.getItem(DONE_SOUND);
   if (!isDoneSound(sound)) return;
-  const theirs = localStorage.getItem(THEME_SOUNDS) === "on" ? (["clear", "unlock"] as const).find((tick) => did[tick] && themeSounds[tick]) : undefined;
-  if (theirs) playTheme(theirs);
-  else play(sound);
+  const other = localStorage.getItem(THEME_SOUNDS) === "on" ? (["clear", "unlock"] as const).find((tick) => did[tick] && themeSounds[tick]) : undefined;
+  play(other ? "theme" : sound, other);
 }

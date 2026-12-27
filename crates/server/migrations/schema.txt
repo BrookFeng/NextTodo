@@ -1751,3 +1751,4 @@ table folders:
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL), show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show))), plugins TEXT CHECK (plugins IS NULL OR (access = 'hidden' AND plugins IN ('read', 'write'))), archived_at INTEGER) STRICT
+-- migration 97

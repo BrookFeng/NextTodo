@@ -31,6 +31,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
   - 深色：ArkWeb 的 `darkMode` 默认是关的，页面的 `prefers-color-scheme` 总是浅色，所以设为跟随系统（`WebDarkMode.Auto`）。
   - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 [Android](android.md#结构)；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。
 - 本机模式下页面连 `http://127.0.0.1`：ArkWeb 允许混合内容（`mixedMode`），同 Android。
+- 打开以后还没碰过屏幕，页面也能出声（`mediaPlayGestureAccess(false)`）：ArkWeb 默认要等第一次点按，别的 App 都不用等。
 
 ## 连接服务器
 

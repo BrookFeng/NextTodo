@@ -68,6 +68,7 @@
 | `badges` | 小标签：`{filter, sort, css}`，`filter: true` 时“接下来”、日历和回顾的筛选里多一组，列出它的小标签；`sort` 是文件夹排序菜单里这一项的名字（`{"zh": "按象限", "en": "By quadrant"}`），选了在这台设备上按小标签的 `rank` 排（接口 1.2 起）；`css` 是包里的一份样式表，最多 8 KB，给小标签的 HTML 用，见[事项上的内容](#事项上的内容)（1.5 起） |
 | `cards` | 卡片：`{css}`，`css` 是包里的一份样式表，最多 8 KB，给卡片的 HTML 用，可以和 `badges.css` 是同一个，见[卡片](#卡片)（1.5 起） |
 | `agent` | 写给 agent 的说明和动作，见[给 agent 用](#给-agent-用) |
+| `sounds` | 声音：`[{id, title, file, loudness}]`，用 `nt.ui.sound(id)` 播，见[声音](#sounds)（1.9 起） |
 
 从 GitHub 安装的插件 ID 是 `所有者/仓库名`，从文件安装的是 `file/` 加英文名改写成的小写字母、数字和短横线（英文名 `API test` 是 `file/api-test`）。插件里用 `nt.context.plugin`，不自己拼。
 
@@ -108,7 +109,7 @@
 | `nt.badges` | `set(事项 ID, {text, color, place?, html?, rank?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），`"end"` 放在行的最右边，`"below"` 是行下面整宽的一条（1.5 起），不给是同标签一起；`html` 是插件自己画的样子，最多 1024 字节，见[事项上的内容](#事项上的内容)（1.5 起）；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，日子是 `YYYY-MM-DD`，`color` 同小标签；`null` 去掉；`set({日子: 标记或 null, …})` 一次给多天，最多 1000 天；`list(从, 到)` 列出这几天加过的。每个插件最多 2000 天；一天有标签的日历标记或几个插件的标记时只写一个，标签的在前，再按插件装上的先后（接口 1.2 起） |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
-| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin, item}`，不写 `plugin` 是自己的，`item` 是[左栏](#sidebar)里的哪一条，1.6 起）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`swipe(事项 ID, "left" 或 "right", {at})` 做这台设备上往这边滑事项行做的事，“以后再做”“更多”的菜单挂在元素 `at` 下面，除了复制标题和“更多”都要 `write`，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题（这四个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
+| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin, item}`，不写 `plugin` 是自己的，`item` 是[左栏](#sidebar)里的哪一条，1.6 起）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`swipe(事项 ID, "left" 或 "right", {at})` 做这台设备上往这边滑事项行做的事，“以后再做”“更多”的菜单挂在元素 `at` 下面，除了复制标题和“更多”都要 `write`，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题，1.9 起还能播插件自己的[声音](#sounds)（这四个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
 | `nt.filter` | 这台设备上“接下来”和日历的筛选：`get("next")`、`get("calendar")` 得到它，`set(页面, 筛选)` 换掉它，同用户在筛选弹窗里选；格式同保存的筛选，只是没有 `name`：`{folders, except_folders, starred, tags, except_tags, badges, except_badges}`，1.6 起还有 `due`（`today` 已逾期和今天截止的，`tomorrow` 明天，`week` 7 天内，`none` 没有截止的；日历不按它筛选）和 `direct`（`true` 时不含子文件夹），都可以不写，`{}` 是全部；变了时收到 `filter` 事件。比如在“接下来”顶部的面板里画一排标签，点了筛选。要 `read`，选了范围的不能用。1.5 起 |
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”，1.4 起截止带时段的写成“12月21日 14:00–15:00”；`markdown(文字)` 按事项描述的写法转成 HTML |
@@ -434,6 +435,32 @@ stopButton.onclick = () => recording.stop(); // 或 recording.cancel()，不要�
 
 这台设备做不到的，`nt.context.can` 里是 `false`，调用时报 `unsupported`，先看它，把入口藏起来：读剪贴板和录音在鸿蒙和 Linux 上不能，系统分享在 Linux 和没有系统分享的浏览器里不能、在鸿蒙上不能同时分享文字和文件，震动在电脑上不能，不熄屏要浏览器支持。`copy`、`open`、`save` 哪里都能用；`copy` 在有的浏览器上也要在点按时调。没有震动马达的设备（iPad）上 `vibrate` 什么也不做。
 
+### 声音 {#sounds}
+
+插件的声音在“设置 → 声音和触感”里有自己的一行，用户在那里调它有多响，也能静音；100% 时和 NextTodo 的完成音效、别的插件一样响。所以不用自己做音量设置。
+
+**让 NextTodo 播**：1.9 起，把声音文件放进包里，写进 `plugin.json` 的 `sounds`，要响时调 `nt.ui.sound(id)`。文件录得轻的、响的，NextTodo 都调成一样响：
+
+```json
+"sounds": [
+  { "id": "bell", "title": { "zh": "到点", "en": "Time's up" }, "file": "bell.mp3" },
+  { "id": "rain", "title": { "zh": "雨声", "en": "Rain" }, "file": "rain.wav", "loudness": 40 }
+]
+```
+
+```ts
+await nt.ui.sound("bell");
+const rain = await nt.ui.sound("rain", { loop: true }); // 一直循环，到 stop() 或者这一页关掉为止
+rain.stop();
+```
+
+- 第一个是用户在设置里试听的，放最常响的。
+- `loudness`（1–100，默认 100）是要比别的声音轻多少，50 听着轻一半。一直响着的滴答声、背景声写轻一些。
+- 文件是 MP3 或 WAV，每个最大 1 MB，最多 16 个。不循环的最多响 60 秒。循环的用 WAV：iPhone 和 Mac 上，MP3 的头尾会多出一小段空白，接起来听得出停顿。
+- 浏览器里的网页版，用户点过页面以后才能出声，这是浏览器的规定；在那之前要的不响，以后也不补。
+
+**自己播**：`<audio>`、`<video>` 和 Web Audio 合成的也可以，音频打进页面（`npm run build` 会把 `import` 进来的变成 `data:`），要了 `network` 的还能播写明的网站上的（`<audio src="https://…">`，1.5 起），页面关掉就停。它们也跟着用户调的响度，不用写代码，只是不会调成一样响，也不能在设置里试听；`<audio>` 和 `<video>` 调到 100% 以上不再变响，iOS 上不跟着调。所以能用 `nt.ui.sound` 的就用它。
+
 ### 调用 AI
 
 `nt.ai.complete` 用用户在设置的“AI 整理”里正在用的那套模型回答，密钥和接口地址插件拿不到。`messages` 是对话，最后一条是 `user` 的，把之前的回答放进去就能接着问；`images` 是图片（PNG、JPEG、WebP、GIF，单张不超过 5 MB，最多 10 张，合起来不超过 20 MB），模型没开“识别图片”时报 `unsupported`，可以先用 `available()` 看；`json: true` 时在提示词里写明 JSON 的格式，回答是 JSON 的放在 `json` 里，不是的只有 `text`。
@@ -677,7 +704,7 @@ nt.actions.handle("books", async () =>
 ## 页面怎么写
 
 - 脚本、样式和图片都打进页面（`npm run build` 会做），不从网上加载脚本。
-- 声音：包里的音效打进页面（`npm run build` 会把 `import` 进来的音频变成 `data:`），或者用 Web Audio 合成；要了 `network` 的，也能播写明的网站上的音频和视频（`<audio src="https://…">`，1.5 起）。页面关掉时声音也停。
+- 要出声的，见[声音](#sounds)。
 - 页面里的表单提交不了：用按钮的点击和输入框的回车（看 `e.isComposing`，别打断输入法）。
 - 界面用 NextTodo 放入页面的组件，外观和操作同 NextTodo 一致，跟着用户当前的主题画（圆角、边和投影、勾选框和开关的样子），按下、悬停和切换的动效也同 NextTodo，不用按主题分别写。普通的 `input`、`textarea` 也已是 NextTodo 的样式，普通的 `button` 有 NextTodo 主要按钮的颜色和圆角，没有边和投影，自己画格子、圆圈时换个底色就行，要和 NextTodo 一样的按钮用 `<nt-button>`；下拉框用 `<nt-select>`，普通的 `select` 打开的是系统的列表。
 

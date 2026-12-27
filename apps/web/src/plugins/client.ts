@@ -4,6 +4,7 @@
 
 import type { Events, Nt } from "./api";
 import { goBy } from "../zoned-date";
+import { takeOver } from "./own-sounds";
 import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
@@ -19,6 +20,8 @@ for (const { family, url, weight, unicodeRange } of start.faces) {
 }
 
 const send = (m: FromFrame) => parent.postMessage(m, "*");
+
+const loud = takeOver(start.level, () => send({ nt: "sounded" }));
 
 /** The rules of the page's plain buttons and fields, as NextTodo draws its own (look.ts): after frame.css, before the
  * plugin's own styles. */
@@ -114,6 +117,7 @@ addEventListener("message", (e) => {
   if (m.nt === "look") return look(m.look);
   if (m.nt === "fonts") return fonts(m.fonts);
   if (m.nt === "backdrop") return backdrop(m.backdrop);
+  if (m.nt === "loud") return loud(m.level);
   if (m.nt === "run") return void run(m.id, m.action, m.args);
   if (m.nt === "back") {
     const level = levels.pop();
@@ -190,7 +194,11 @@ const nt: Nt = {
     },
     go: (...to) => call("ui.go", ...to),
     quickAdd: (options) => call("ui.quickAdd", options),
-    sound: (sound) => call("ui.sound", sound),
+    // One of NextTodo's own gives nothing to stop: that way of calling it says so.
+    sound: (async (sound: string, options?: { loop?: boolean }) => {
+      const n = await call("ui.sound", sound, options ?? {});
+      return { stop: () => void call("ui.stopSound", n) };
+    }) as Nt["ui"]["sound"],
     swipe: (task, side, { at }) => {
       const { x, y, width, height } = at.getBoundingClientRect();
       return call("ui.swipe", task, side, { at: { x, y, width, height } });
