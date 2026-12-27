@@ -294,6 +294,8 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 - 装给所有用户时，数据、设置、[开机自启](#开机自启)和[命令行](#命令行)仍是每个用户各自的。装完打开 App（包括更新后自动打开）都以登录的用户身份运行，不以管理员身份。卸载这份时没有“删除应用数据”：输入的可能是另一个管理员账号，删到的会是那个账号的数据。
 - 装给所有用户时，WebView2 只认整台电脑的运行时，没有就装一份给整台电脑，不用某个用户自己装的。
 - 安装程序用自定义的 NSIS 模板 `src-tauri/windows/installer.nsi`：Tauri CLI 自带模板的副本，改的地方标着 `NextTodo:`。它仍按普通权限运行（Tauri 的 `currentUser` 模式），启动时选装法：已装给当前用户的装给当前用户；已装给所有用户的，或以管理员身份运行的（`UserInfo::GetAccountType` 是 `Admin`），装给所有用户，用 `SetShellVarContext all`，注册表写在 HKLM。要管理员权限而没有时，以 `runas` 带着原来的参数重新运行自己，再加上 `/ALLUSERS`（提升后可能是另一个账号，它自己装过的那份不算），和 NSIS 不放进参数里的 `/D=`（卸载程序是 `_?=`）。卸载程序按自己所在的目录是不是 HKLM 里记的安装位置来判断。
+- 安装和卸载前先结束当前用户正在运行的 App（钩子 `hooks.nsh`）：双击安装程序时先问，App 自己更新和静默安装时不问。这时还没动过任何文件，点“取消”就停在原样。
+- 主程序正被别的程序占着时（杀毒软件在扫描，或 ARM 电脑上系统在转译 x64 程序），和[命令行](#命令行)一样在原来的文件夹里改名让开，下次安装时再删；卸载到最后还被占着的，留下这一个文件。Tauri 模板自带的检查 `CheckIfAppIsRunning` 会去结束占着主程序的每个进程，遇到结束不了的系统进程就中止：App 为了更新已经退出，结果没更新，也没再打开（[tauri#16809](https://github.com/tauri-apps/tauri/issues/16809)）。钩子先把主程序移开，它就查不到谁占着；上游修好后，升级 CLI 时去掉这一段。
 - 不用 Tauri 的 `both` 模式：它要求最高权限，管理员用户每次安装和更新都弹 UAC，还多一页选装给谁。
 - 模板开头记着取自哪个版本的 Tauri CLI，`check.sh` 核对它和 `apps/desktop/package.json` 里的 `@tauri-apps/cli` 一致。升级 CLI 时从 tauri 仓库对应版本的 `crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi` 重新取一份，再按 `NextTodo:` 标记改回来。
 
