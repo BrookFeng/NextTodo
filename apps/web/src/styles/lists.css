@@ -89,10 +89,10 @@
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
 /* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
 .task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
-/* The task it waits for, a long title cut short. */
-.task-meta > .m-wait { min-width: 0; }
-.m-wait svg { flex: none; }
-.m-wait > span { overflow: hidden; text-overflow: ellipsis; }
+/* The task it waits for, a long title cut short; and a date counted from its prerequisites, long in English. */
+.task-meta > :is(.m-wait, .m-after) { min-width: 0; }
+:is(.m-wait, .m-after) svg { flex: none; }
+:is(.m-wait, .m-after) > span { overflow: hidden; text-overflow: ellipsis; }
 .m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
 :is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
 .below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }

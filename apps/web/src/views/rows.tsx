@@ -122,9 +122,9 @@ export function dueMeta(board: Board, t: Task, now: Date, countdown: boolean) {
     );
   return (
     t.due_after && (
-      <span key="due">
+      <span key="due" className="m-after">
         <Icon of={Clock} size={14} />
-        {dueAfterLabel(t.due_after)}
+        <span>{dueAfterLabel(t.due_after)}</span>
       </span>
     )
   );
