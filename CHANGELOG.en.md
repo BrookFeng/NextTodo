@@ -2,6 +2,14 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Fixes
+
+#### Apps
+
+- Fixed the page in the iOS app sometimes zooming in after an action and only returning to its size on a double tap.
+
 ## 1.6.1425 · 2026-12-27
 
 ### New features
