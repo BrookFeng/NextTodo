@@ -518,6 +518,12 @@ They're the tasks with due dates, listed by day: overdue first, then the 7 days 
 
 NextTodo's widgets are ordinary Android widgets, not vivo's atomic widgets, so searching those won't find them. Long-press an empty spot on the home screen and look for NextTodo in the list of widgets to add.
 
+### Can I see my tasks on the lock screen? {#lock-screen}
+
+It depends on the phone. Newer Android versions (16 and later) can show widgets on the lock screen, and NextTodo's need no setup of their own, but the phone's maker has to include the feature: look for a switch like "Widgets on lock screen" under "Lock screen" in the system's settings, then add one from the lock screen. Where there is none, as on phones that take only the maker's own, NextTodo can't be added.
+
+Otherwise, go by notifications: reminders show on the lock screen as they come, and with the [Daily digest](#digest) on, you are notified once a day of what is still to do. To keep others from reading them there, turn on "Hide notification content".
+
 ### Can desktop widgets tuck in at the screen's edges? {#widget-dock}
 
 On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a short bar in the middle, and slides out when the pointer is on that bar. On a Mac it sticks beside the Dock and under the menu bar too. If you don't want it, turn off "Tuck in at screen edges" in "Settings → Widgets".
