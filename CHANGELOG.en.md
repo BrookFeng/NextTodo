@@ -10,6 +10,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On phones with an older system WebView, long titles of prerequisites and follow-ups in a task's details no longer cover the date and the remove button.
 
+#### Appearance
+
+- In the Glass theme with the bottom bar docked, the marker lines up with the first and last tabs.
+
 ## 1.6.1425 · 2026-12-27
 
 ### New features

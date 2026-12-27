@@ -241,7 +241,7 @@
    scaled. */
 :root[data-motion="paper"] { --ease: cubic-bezier(.2, .7, .3, 1); }
 :root[data-controls="paper"] .seg::before { background: linear-gradient(var(--primary), var(--primary)) no-repeat 50% calc(100% - 3px) / 36% 2px; box-shadow: none; transition: transform calc(.3s * var(--pace)) var(--ease); }
-:root[data-bar-marker="underline"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; left: 0; bottom: calc(var(--safe-bottom) + 5px); width: calc(100% / var(--n)); height: 2px;
+:root[data-bar-marker="underline"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; left: var(--side); bottom: calc(var(--safe-bottom) + 5px); width: calc((100% - 2 * var(--side)) / var(--n)); height: 2px;
   background: linear-gradient(var(--primary), var(--primary)) no-repeat center / 16px 2px; transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.3s * var(--pace)) var(--ease); }
 :root[data-motion="paper"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: paper-in var(--in-card) var(--ease); }
 :root[data-motion="paper"] .menu[data-state="open"] { animation: paper-in var(--in-menu) var(--ease); }
@@ -268,11 +268,13 @@
   --lens-tint: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, .02));
 }
 :root[data-controls="glass"] .seg, :root[data-bar-marker="lens"] .tabbar { touch-action: pan-y; }
+/* In from the bar's edges, as far as the lens keeps from them. */
+:root[data-bar-marker="lens"] .tabbar { --side: 4px; }
 :root[data-controls="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform calc(.4s * var(--pace)) var(--glide); }
 /* The lens over the tabs, and under them its tint of the primary colour, gliding together. The tint an opacity: some
    WebViews that have color-mix() make a faint one of it solid. */
 :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before, :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::after {
-  content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
+  content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: var(--side); width: calc((100% - 2 * var(--side)) / var(--n));
   border-radius: 28px; transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.4s * var(--pace)) var(--glide); pointer-events: none; }
 :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint); box-shadow: var(--bar-rim); }
 :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::after { z-index: -1; background: var(--primary); opacity: .13; }
@@ -421,7 +423,7 @@
 :root:is([data-bar-marker="icon"], [data-bar-marker="underline"], [data-bar-marker="lens"]) .tab.on .tab-ic { background: none; color: var(--primary); }
 /* The tab bar floating, a capsule, the quick add over it; glass's of glass. */
 :root[data-floating] { --tabbar-h: calc(76px + 16px * (var(--text-scale) - 1) + var(--safe-bottom)); }
-:root[data-floating] .tabbar { left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); min-height: calc(64px + 16px * (var(--text-scale) - 1)); padding: 4px; border-radius: 32px; }
+:root[data-floating] .tabbar { --side: 4px; left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); min-height: calc(64px + 16px * (var(--text-scale) - 1)); padding-block: 4px; border-radius: 32px; }
 :root[data-floating]:not([data-theme="glass"]) .tabbar { box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-3); }
 /* On a computer, the sidebar and the details two panes floating apart from the window's edges (theme.ts). */
 :root[data-panels="floating"] :is(.sidebar, .detail-pane) { margin: 10px; border: 0; border-radius: 16px; box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-3); }
