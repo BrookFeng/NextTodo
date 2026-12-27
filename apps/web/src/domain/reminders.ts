@@ -3,6 +3,7 @@
 // shows them while it runs. The server says the same of them as the device takes them
 // (crates/core/src/reminders.rs), for the Android app to fetch before it shows one.
 
+import type { DefaultReminders } from "../api/types/DefaultReminders";
 import type { DeviceDigests } from "../api/types/DeviceDigests";
 import type { DeviceReminder } from "../api/types/DeviceReminder";
 import type { DigestTask } from "../api/types/DigestTask";
@@ -210,6 +211,10 @@ export const pickedOf = (t: Timing): Picked => ({
   start: t.start_reminders ?? [],
   at: t.remind_at ?? [],
 });
+
+/** Whether the user is taken never to have had a reminder: none by default, none on any task there is, done ones too. */
+export const neverReminded = (board: Board, defaults: DefaultReminders) =>
+  Object.values(defaults).every((of) => !of.length) && board.snapshot.tasks.every((t) => Object.values(pickedOf(t)).every((of) => !of.length));
 
 const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
 const listed = (reminders: Remind[]) => (reminders.length ? { reminders } : {});

@@ -262,6 +262,10 @@ Delete them instead of completing them. On phones, set swiping left or right to 
 
 ## Reminders
 
+### I set a due time. Why wasn't I reminded then? {#due-no-reminder}
+
+Due times and reminders are set apart: a due time is the latest to have it done by, while when to be reminded differs from person to person and task to task, so a due time brings no reminder of itself. The dialog where you set it has a "Reminders" row below: pick "At due time", or how long before. To have some every time, set default reminders in "Settings → Reminders"; for tasks already there, set them all at once with "Reminders…" under "More" in [batch actions](./basics#batch-actions).
+
 ### How many reminders can a task have? {#several-reminders}
 
 Up to 100, more than you'll need. In the details, tap the reminders chip ("+" then "Reminders" when none is set); the menu takes several picks: common ones by the due time and by the start, and "Custom…" for the rest: minutes, hours or days before, or a time some days before (up to 30 days either way), or a time on a set day. Make the ones you use often default reminders in "Settings → Reminders": setting a due date, start or Available from adds the ones counted from it. See [Due dates and reminders](./basics#due-dates-and-reminders).
@@ -379,7 +383,7 @@ As "Images AI read" in "Settings → AI" says: with "Keep", all stay on the task
 
 ### How do I bring over tasks from TickTick, Microsoft To Do or a calendar app? {#import}
 
-From TickTick, use the "TickTick import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin" (NextTodo 1.2 or later). In a browser on a computer, open ticktick.com, click your avatar → Settings → Account → Backup & Restore → Generate Backup, and you get a .csv file; open the plugin, choose that file, look over the preview and import. Lists, subtasks, tags, repeats, reminders and times done come along, and it can be undone; see [Use plugins](./using-plugins).
+From TickTick, use the "TickTick import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin" (NextTodo 1.2 or later). In a browser on a computer, open ticktick.com, click your avatar → Settings → Account → Backup & Restore → Generate Backup, and you get a .csv file; open the plugin, choose that file, look over the preview and import. Lists, subtasks, tags, repeats, reminders and times done come along, those without a reminder can be given one in the preview, and it can be undone; see [Use plugins](./using-plugins).
 
 From Microsoft To Do, use the "Microsoft To Do import" plugin: sign in to Microsoft and it brings your lists and tasks over in one go; see [Move from Microsoft To Do](./from-microsoft-todo).
 

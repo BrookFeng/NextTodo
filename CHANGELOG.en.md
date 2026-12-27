@@ -27,6 +27,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Reminders
 
 - "Reminders…" under "More" in batch actions sets the reminders of several tasks at once.
+- The first time you have a task due at a time and have never used reminders, a tip in Next says that a due time doesn't remind you of itself, with a button to set a reminder.
 
 #### Widgets and quick windows
 

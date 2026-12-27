@@ -4,7 +4,7 @@ import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import notes from "../../../../fixtures/notes.json";
-import { HIDDEN, alike, deviceReminders, digestText, digests, noteOf, remindLater, remindTogether, remindable, reminders, toCome } from "./reminders";
+import { HIDDEN, alike, deviceReminders, digestText, digests, neverReminded, noteOf, remindLater, remindTogether, remindable, reminders, toCome } from "./reminders";
 import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
@@ -195,6 +195,16 @@ test("a reminder still to come, put off until the task's next has come or asked 
   expect(said(board([asked]), on(day, "10:40"))).toBe("11:00 提醒一次");
   expect(said(board([asked]), on(day, "11:00"))).toBeUndefined();
   expect(said(board([before]), on(day, "10:40"))).toBe("11月4日 09:00 提醒一次");
+});
+
+test("a user has never been reminded with none by default and none on any task, a done one too", () => {
+  const never = (tasks: Task[], timed: { before: number }[] = []) => neverReminded(new Board({ ...emptySnapshot(), tasks }, { today: "2026-11-20" }, ME), { timed, dated: [], timed_from: [] });
+  const due = { date: "2026-11-20", time: "15:00" };
+  const plain = task(1, { due });
+  expect(never([plain])).toBe(true);
+  expect(never([plain], [{ before: 0 }])).toBe(false);
+  expect(never([plain, task(2, { due: { ...due, reminders: [{ before: 5 }] }, done_at: 1 })])).toBe(false);
+  expect(never([plain, task(2, { remind_at: [{ date: "2026-11-20", time: "10:00" }] })])).toBe(false);
 });
 
 test("several tasks set together get the reminders of their kind, at a time or on a day alone, the other kinds left as they are", () => {

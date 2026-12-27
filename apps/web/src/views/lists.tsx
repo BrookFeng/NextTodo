@@ -54,7 +54,7 @@ import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
 import { type ChainButton, FolderRow, RailList, TaskRow, TimeDoneRow } from "./rows";
-import { StartTip } from "./start-tip";
+import { NextTips } from "./next-tips";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
 import { EmptyArt } from "../ui/theme-art";
@@ -232,7 +232,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
         <>
           {/* Not in a desktop widget set to those of some day. */}
           {(!widgetLabel || filter.due === undefined) && <PluginPanels at="next" view={{ byFolder }} />}
-          <StartTip ready={ready} now={now} />
+          <NextTips ready={ready} now={now} />
         </>
       )}
       {jobs.length > 0 && (

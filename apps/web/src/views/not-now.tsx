@@ -14,7 +14,7 @@ import { DatesEditor } from "./due";
 import { TaskPicker } from "./pickers";
 import { useDays } from "./reschedule";
 import type { RowActions } from "./rows";
-import { startTipSeen } from "./start-tip";
+import { startTipSeen } from "./next-tips";
 
 /** Whether `t` can be left for later: still to do, paused or not, where the user can change it; not in an archived folder,
  * where all is. */

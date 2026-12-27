@@ -33,7 +33,7 @@ import { FolderPicker, TaskPicker } from "./pickers";
 import { dueClass } from "./rows";
 import { AssigneePicker } from "./share";
 import { TagPicker } from "./tags";
-import { startTipSeen } from "./start-tip";
+import { startTipSeen } from "./next-tips";
 import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
 import { FolderPath, PropChips } from "./detail-head";
 import { tr } from "../i18n";
