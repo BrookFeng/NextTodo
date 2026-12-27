@@ -20,6 +20,8 @@ a { color: var(--nt-primary); }
 button {
   min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); white-space: nowrap;
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  /* As in NextTodo's own page (styles/base.css): older engines have it `flex-start`. */
+  align-items: normal;
 }
 /* As NextTodo's buttons, shaded in their text's colour. No weightier than `button`: a plugin's own background for a
    button stays. */

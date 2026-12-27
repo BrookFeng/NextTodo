@@ -93,7 +93,8 @@ button, input, textarea { font: inherit; color: inherit; }
 /* As wide as what they are in. Their own width is of the font's average character, in a Chinese font, as a phone's own may be, twice
    as wide as in others: it would make what they are in, and the page, wider than the screen. */
 input, textarea { width: 100%; }
-button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+/* Older engines start what is in a button from its start, a column's text then as wide as it is long. */
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; align-items: normal; }
 [data-action] { cursor: pointer; }
 .scrim, .modal-scrim, .dialog-scrim { cursor: default; }
 svg { display: block; flex: none; }
