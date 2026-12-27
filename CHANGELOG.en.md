@@ -24,10 +24,14 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - "Add a filter page" has "Starred" under "Common": one tap makes a page of the tasks with a star.
 
+#### Reminders
+
+- "Reminders…" under "More" in batch actions sets the reminders of several tasks at once.
 
 #### Widgets and quick windows
 
 - Each Next widget on a computer's desktop has its own grouping.
+
 ### Fixes
 
 #### Tasks

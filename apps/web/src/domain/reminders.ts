@@ -9,21 +9,26 @@ import type { DigestTask } from "../api/types/DigestTask";
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
 import type { Op } from "../api/types/Op";
+import type { Remind } from "../api/types/Remind";
+import type { RemindAt } from "../api/types/RemindAt";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Task } from "../api/types/Task";
 import type { Telling } from "../api/types/Telling";
+import type { TaskFields } from "./apply";
 import { type Board, nowOf } from "./board";
 import {
   day,
   formatDue,
   formatMoment,
   fromRemindLabel,
+  inOrder,
   isoDate,
   isoTime,
   remindAt,
   remindAtLabel,
   remindAtTime,
   remindLabel,
+  startInOrder,
   startRemindLabel,
   upperFirst,
 } from "./dates";
@@ -189,6 +194,89 @@ const startOf = (t: Timing): Due | null => (t.start ? { date: t.start, ...(t.sta
 
 /** Where `t`'s span starts, as a due date is. */
 const fromOf = (t: Timing): Due | null => (t.due?.from ? { date: t.due.from.date, ...(t.due.from.time && { time: t.due.from.time }) } : null);
+
+/** A task's reminders of each kind, as they are kept (`inOrder`, `startInOrder`, `timesInOrder`): by the due
+ * date, the start of its span, when it can be done from, and at times of their own. */
+export interface Picked {
+  due: Remind[];
+  from: Remind[];
+  start: Remind[];
+  at: RemindAt[];
+}
+
+export const pickedOf = (t: Timing): Picked => ({
+  due: (t.due_after ?? t.due)?.reminders ?? [],
+  from: t.due?.from?.reminders ?? [],
+  start: t.start_reminders ?? [],
+  at: t.remind_at ?? [],
+});
+
+const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
+const listed = (reminders: Remind[]) => (reminders.length ? { reminders } : {});
+const differ = (a: unknown[], b: unknown[]) => JSON.stringify(a) !== JSON.stringify(b);
+
+/** The fields of `t` that change for its reminders to be `to`. */
+export function pickFields(t: Timing, to: Picked): TaskFields {
+  const have = pickedOf(t);
+  const fields: TaskFields = {};
+  if (t.due_after) {
+    if (differ(to.due, have.due)) fields.due_after = { ...without(t.due_after), ...listed(to.due) };
+  } else if (t.due && (differ(to.due, have.due) || differ(to.from, have.from))) {
+    fields.due = { ...without(t.due), ...listed(to.due), ...(t.due.from && { from: { ...without(t.due.from), ...listed(to.from) } }) };
+  }
+  if (differ(to.start, have.start)) fields.start_reminders = to.start;
+  if (differ(to.at, have.at)) fields.remind_at = to.at;
+  return fields;
+}
+
+/** What reminders go by but for a time of their own. */
+const REMIND_BY = ["due", "from", "start"] as const;
+export type RemindBy = (typeof REMIND_BY)[number];
+
+/** The time of what `t`'s reminders `by` go by, `null` for a day alone; none where it has no such day. */
+function clockOf(t: Timing, by: RemindBy): string | null | undefined {
+  if (by === "start") return t.start ? (t.start_time ?? null) : undefined;
+  const at = by === "from" ? t.due?.from : (t.due_after ?? t.due);
+  return at ? (at.time ?? null) : undefined;
+}
+
+/** Whether what `t`'s reminders `by` go by is there, at a time (`atTime`) or on a day alone. */
+const goesBy = (t: Timing, by: RemindBy, atTime: boolean) => {
+  const clock = clockOf(t, by);
+  return clock !== undefined && (clock !== null) === atTime;
+};
+
+/** Of `tasks`, those with something reminders go by at a time, or on a day alone. */
+export const remindable = <T extends Timing>(tasks: T[], atTime: boolean) => tasks.filter((t) => REMIND_BY.some((by) => goesBy(t, by, atTime)));
+
+/** The reminders `tasks` have by what is at a time in them, or on a day alone: of each kind any has, those they all do, `null`
+ * for not all the same; in the order of one at midnight, for the order they are kept in goes by each's own time. */
+export function alike(tasks: Timing[], atTime: boolean): Partial<Record<RemindBy, Remind[] | null>> {
+  return Object.fromEntries(
+    REMIND_BY.flatMap((by) => {
+      const [first, ...rest] = tasks.filter((t) => goesBy(t, by, atTime)).map((t) => inOrder(pickedOf(t)[by], atTime ? "00:00" : undefined));
+      return first ? [[by, rest.some((r) => differ(r, first)) ? null : first]] : [];
+    }),
+  );
+}
+
+/** Reminders for several tasks at once, by what is at a time in them and by what is on a day alone; those of a kind not
+ * given stay as they are (docs/ui/batch.md). */
+export type Together = Record<"timed" | "dated", Partial<Record<RemindBy, Remind[]>>>;
+
+/** The changes giving `tasks` the reminders `to`, those that have them already left out. */
+export function remindTogether(tasks: Task[], to: Together): Op[] {
+  return tasks.flatMap((t): Op[] => {
+    const have = pickedOf(t);
+    const of = (by: RemindBy) => {
+      const clock = clockOf(t, by);
+      const given = clock === undefined ? undefined : to[clock === null ? "dated" : "timed"][by];
+      return given ? (by === "start" ? startInOrder(given) : inOrder(given, clock ?? undefined)) : have[by];
+    };
+    const fields = pickFields(t, { due: of("due"), from: of("from"), start: of("start"), at: have.at });
+    return Object.keys(fields).length ? [{ op: "task.update", id: t.id, ...fields }] : [];
+  });
+}
 
 /** What each of `t`'s reminders says, `now`, in the order they come; those by a due date still to come
  * after its prerequisites last (docs/ui/dialogs.md). */

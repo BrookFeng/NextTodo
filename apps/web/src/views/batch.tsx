@@ -1,6 +1,6 @@
 // Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, or
-// on what is done, then completed, reopened, moved to another day, chained, copied, moved, assigned or deleted together, as one
-// change that one undo takes back.
+// on what is done, then completed, reopened, moved to another day, chained, copied, moved, reminded of, assigned or deleted
+// together, as one change that one undo takes back.
 
 import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
@@ -15,12 +15,13 @@ import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS } from "../domain/apply";
 import { copyTasks } from "../domain/copy";
 import { isoDate } from "../domain/dates";
+import { type Together, remindTogether } from "../domain/reminders";
 import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
 import { type Snack, Tip, useFeedback } from "../ui/feedback";
-import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
+import { Bell, Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
@@ -28,6 +29,7 @@ import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
 import { canWait } from "./not-now";
+import { RemindTogether } from "./remind";
 import { dayLabel, sameDue, useDays } from "./reschedule";
 import { AssigneePicker, lost, sharers } from "./share";
 import { TagPicker } from "./tags";
@@ -170,6 +172,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const marking = useMarking();
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [reminding, setReminding] = useState(false);
   // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
   const [tagging, setTagging] = useState<Task[] | null>(null);
   const [tagged, setTagged] = useState(false);
@@ -358,6 +361,16 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (r) done(r, tr("已设置 {{count}} 项的负责人", { count: going.length }));
   };
 
+  const remind = (to: Together) => {
+    const going = still(open).filter((t) => t.done_at === null);
+    const ops = remindTogether(going, to);
+    if (!ops.length) return end();
+    if (!fits(ops.length)) return;
+    const undated = going.filter((t) => !t.due && !t.due_after && !t.start).length;
+    const r = commit(ops);
+    if (r) done(r, [tr("已设置 {{count}} 项的提醒", { count: ops.length }), undated > 0 && tr("{{count}} 项没有日期，未改", { count: undated })].filter(Boolean).join(tr("，")));
+  };
+
   /** Puts tag `name` on each, or takes it off each, at once: the panel stays open for more. */
   const tag = (name: Tag, on: boolean) => {
     const going = still(tagging ?? []).filter((t) => !!t.tags?.includes(name) !== on);
@@ -412,6 +425,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
           ...(copies ? [{ ...copying, onSelect: () => void copy() }] : []),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
+          { icon: Bell, label: tr("提醒…"), disabled: !open.some((t) => t.due || t.due_after || t.start), onSelect: () => setReminding(true) },
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
           ...(shared ? [{ icon: Users, label: tr("负责人…"), onSelect: () => setAssigning(true) }] : []),
         ],
@@ -423,6 +437,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         {days.dialog}
         {moving && <FolderPicker mode="move" current={current} onPick={move} onClose={() => setMoving(false)} />}
         {tagging && <TagPicker tasks={still(tagging)} onTag={tag} onClose={() => (setTagging(null), tagged && end())} />}
+        {reminding && <RemindTogether tasks={open} onDone={remind} onClose={() => setReminding(false)} />}
         {assigning && shared && (
           <AssigneePicker
             folder={shared}

@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
+import type { Remind } from "../api/types/Remind";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import notes from "../../../../fixtures/notes.json";
-import { HIDDEN, deviceReminders, digestText, digests, noteOf, remindLater, reminders, toCome } from "./reminders";
+import { HIDDEN, alike, deviceReminders, digestText, digests, noteOf, remindLater, remindTogether, remindable, reminders, toCome } from "./reminders";
 import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
@@ -194,4 +195,34 @@ test("a reminder still to come, put off until the task's next has come or asked 
   expect(said(board([asked]), on(day, "10:40"))).toBe("11:00 提醒一次");
   expect(said(board([asked]), on(day, "11:00"))).toBeUndefined();
   expect(said(board([before]), on(day, "10:40"))).toBe("11月4日 09:00 提醒一次");
+});
+
+test("several tasks set together get the reminders of their kind, at a time or on a day alone, the other kinds left as they are", () => {
+  const nine = { days: 0, time: "09:00" };
+  const from = { date: "2026-11-20", time: "14:00", reminders: [{ before: 15 }] };
+  const tasks = [
+    task(1, { due: { date: "2026-11-20", time: "15:00", from } }),
+    task(2, { due: { date: "2026-11-21", time: "18:00", reminders: [{ before: 0 }] } }),
+    task(3, { due: { date: "2026-11-22" } }),
+    task(4, { due_after: { days: 3 } }),
+    task(5, { start: "2026-11-23", start_time: "08:00", start_reminders: [{ before: 30 }] }),
+    task(6, { remind_at: [{ date: "2026-11-24", time: "10:00" }] }),
+  ];
+  expect(alike(tasks, true)).toEqual({ due: null, from: [{ before: 15 }], start: [{ before: 30 }] });
+  expect(alike(tasks, false)).toEqual({ due: [] });
+  expect([true, false].map((at) => remindable(tasks, at).map((t) => t.number))).toEqual([[1, 2, 5], [3, 4]]);
+  expect(remindTogether(tasks, { timed: { due: [{ before: 10 }] }, dated: { due: [nine] } })).toEqual([
+    { op: "task.update", id: tasks[0].id, due: { date: "2026-11-20", time: "15:00", reminders: [{ before: 10 }], from } },
+    { op: "task.update", id: tasks[1].id, due: { date: "2026-11-21", time: "18:00", reminders: [{ before: 10 }] } },
+    { op: "task.update", id: tasks[2].id, due: { date: "2026-11-22", reminders: [nine] } },
+    { op: "task.update", id: tasks[3].id, due_after: { days: 3, reminders: [nine] } },
+  ]);
+  // Kept in the order they come, which goes by each's own time: the same all the same, and set in that order.
+  const at = (time: string, ...reminders: Remind[]) => task(7, { due: { date: "2026-11-25", time, reminders } });
+  const [early, late] = [at("08:00", { before: 0 }, nine), at("18:00", nine, { before: 0 })];
+  expect(alike([early, late], true)).toEqual({ due: [{ before: 0 }, nine] });
+  expect(remindTogether([early, late], { timed: { due: [{ before: 0 }, nine] }, dated: {} })).toEqual([]);
+  expect(remindTogether([at("18:00")], { timed: { due: [{ before: 0 }, nine] }, dated: {} })).toEqual([{ op: "task.update", id: late.id, due: late.due }]);
+  // None at all, for one that has some alone; and what is there already changes nothing.
+  expect(remindTogether(tasks, { timed: { due: [], from: [{ before: 15 }] }, dated: {} })).toEqual([{ op: "task.update", id: tasks[1].id, due: { date: "2026-11-21", time: "18:00" } }]);
 });

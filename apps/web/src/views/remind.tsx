@@ -1,6 +1,6 @@
 // A task's reminders in its detail (docs/ui/dialogs.md): the row saying them all, its menu ticking them by
-// what they go by, and the dialog adding one not on it; and the rows choosing a reminder, which the
-// settings of default reminders use too.
+// what they go by, and the dialog adding one not on it; the rows choosing those of several tasks at once (docs/ui/batch.md)
+// and the default ones in the settings; and the rows choosing one.
 
 import { Bell } from "../ui/icons";
 import { type ReactNode, useState } from "react";
@@ -8,6 +8,7 @@ import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { RemindBefore } from "../api/types/RemindBefore";
 import type { RemindOn } from "../api/types/RemindOn";
+import type { Task } from "../api/types/Task";
 import {
   DAY_REMINDERS,
   MAX_REMIND,
@@ -28,31 +29,20 @@ import {
   timesInOrder,
 } from "../domain/dates";
 import type { TaskFields } from "../domain/apply";
-import { type Timing, reminderLabels } from "../domain/reminders";
+import { type Picked, type RemindBy, type Timing, type Together, alike, pickFields, pickedOf, remindable, reminderLabels } from "../domain/reminders";
 import { MultiSelect, Seg, Select, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Calendar, Controls, TimeRow } from "./day-time";
 import { tr } from "../i18n";
 
-/** A task's reminders of each kind, as they are kept (`inOrder`, `startInOrder`, `timesInOrder`): by the due
- * date, the start of its span, when it can be done from, and at times of their own. */
-interface Picked {
-  due: Remind[];
-  from: Remind[];
-  start: Remind[];
-  at: RemindAt[];
-}
-
 /** A reminder added, by what it goes by. */
-type Added = { by: "due" | "from" | "start"; r: Remind } | { by: "at"; r: RemindAt };
+type Added = { by: RemindBy; r: Remind } | { by: "at"; r: RemindAt };
 
 /** The units of a reminder `n` of them ahead. */
 const aheadUnits = (n: number) => (["minute", "hour", "day"] as const).map((u): [RemindUnit, string] => [u, REMIND_UNITS[u].name(n)]);
 const LATER = "later";
 const remindKey = (r: Remind) => ("before" in r ? `${r.before}` : `${r.days} ${r.time}`);
 const atKey = (r: RemindAt) => `at ${r.date} ${r.time}`;
-const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
-const listed = (reminders: Remind[]) => (reminders.length ? { reminders } : {});
 
 /** A task's reminders, of all kinds, ticked in their menu and saved at once by `update`: a row, or the
  * chip of them in the details, whose menu `chip.open` holds (`MultiSelect`); without any, the chip shows
@@ -78,7 +68,7 @@ export function Reminders({
   const [adding, setAdding] = useState(false);
   const timing = t.due_after ?? t.due;
   const span = t.due?.from;
-  const have: Picked = { due: timing?.reminders ?? [], from: span?.reminders ?? [], start: t.start_reminders ?? [], at: t.remind_at ?? [] };
+  const have = pickedOf(t);
   // Those by a due date, a start or when it can be done from that the menu offers, with those it has, from
   // the time back.
   const offered = (time: string | undefined, its: Remind[]) => inOrder([...(time ? REMINDERS.map((before) => ({ before })) : DAY_REMINDERS), ...its], time).reverse();
@@ -95,15 +85,7 @@ export function Reminders({
   ];
   const save = (to: Picked) => {
     if (to.due.length + to.from.length + to.start.length + to.at.length > MAX_REMINDERS) return snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS }));
-    const changed = <T,>(a: T[], b: T[]) => JSON.stringify(a) !== JSON.stringify(b);
-    const fields: TaskFields = {};
-    if (t.due_after) {
-      if (changed(to.due, have.due)) fields.due_after = { ...without(t.due_after), ...listed(to.due) };
-    } else if (t.due && (changed(to.due, have.due) || changed(to.from, have.from))) {
-      fields.due = { ...without(t.due), ...listed(to.due), ...(t.due.from && { from: { ...without(t.due.from), ...listed(to.from) } }) };
-    }
-    if (changed(to.start, have.start)) fields.start_reminders = to.start;
-    if (changed(to.at, have.at)) fields.remind_at = to.at;
+    const fields = pickFields(t, to);
     if (Object.keys(fields).length) update(fields);
   };
   const pick = (values: string[]) => {
@@ -226,6 +208,128 @@ function CustomReminder({
           <div className="group settings">{ahead ? beforeRows : onDayRows}</div>
         </>
       )}
+    </Modal>
+  );
+}
+
+/** What reminders go by, but for those at a time of their own, as the menus of several tasks' group them, and the way one by it is
+ * written. */
+const KINDS = [
+  { by: "due", group: tr("截止"), label: remindLabel },
+  { by: "from", group: tr("开始"), label: fromRemindLabel },
+  { by: "start", group: tr("可做时间"), label: startRemindLabel },
+] as const;
+
+/** A row choosing the reminders of more tasks than one, by what is at a time in them or by what is on a day alone: the menu of
+ * `presets` and of those they `have`, by each of `KINDS` there, `null` where not all have the same; ordered as for one at `time`.
+ * “自定义…” opens a dialog of which it goes by and the rows of `custom`, adding its reminder. `onChange` is told of the kinds changed. */
+export function RemindPick<R extends Remind>(p: {
+  label: string;
+  presets: R[];
+  have: Partial<Record<RemindBy, R[] | null>>;
+  time: string | undefined;
+  onChange(to: Partial<Record<RemindBy, R[]>>): void;
+  custom: [ReactNode, R];
+}) {
+  const kinds = KINDS.filter((k) => p.have[k.by] !== undefined);
+  const [adding, setAdding] = useState(false);
+  const [by, setBy] = useState<RemindBy>(kinds[0].by);
+  const { snack } = useFeedback();
+  const have = (b: RemindBy) => inOrder(p.have[b] ?? [], p.time);
+  // A task given a due date, a start or when it can be done from gets them all, and can't be saved with more.
+  const set = (to: Partial<Record<RemindBy, R[]>>) =>
+    kinds.reduce((n, k) => n + (to[k.by] ?? have(k.by)).length, 0) > MAX_REMINDERS ? snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS })) : p.onChange(to);
+  // From the time back.
+  const listed = (b: RemindBy) => inOrder([...p.presets, ...have(b)], p.time).reverse();
+  const key = (b: RemindBy, r: Remind) => `${b} ${JSON.stringify(r)}`;
+  const pick = (keys: string[]) => {
+    const to = kinds.map((k) => [k.by, inOrder(listed(k.by).filter((r) => keys.includes(key(k.by, r))), p.time)] as const);
+    // None at all is none of each kind, of one not all the same too.
+    set(Object.fromEntries(to.filter(([b, now]) => !keys.length || JSON.stringify(now) !== JSON.stringify(have(b)))));
+  };
+  const mixed = kinds.some((k) => p.have[k.by] === null);
+  return (
+    <>
+      <MultiSelect
+        label={p.label}
+        text={mixed ? tr("各不相同") : remindersLabel(kinds.flatMap((k) => have(k.by).map(k.label)))}
+        groups={kinds.map((k) => ({ label: k.group, options: listed(k.by).map((r) => ({ value: key(k.by, r), text: k.label(r) })) }))}
+        value={kinds.flatMap((k) => have(k.by).map((r) => key(k.by, r)))}
+        onChange={pick}
+        none={tr("不提醒")}
+        mixed={mixed}
+        more={[tr("自定义…"), () => setAdding(true)]}
+      />
+      {adding && (
+        <Modal
+          title={tr("自定义提醒")}
+          onClose={() => setAdding(false)}
+          footer={
+            <>
+              <button className="text-btn" onClick={() => setAdding(false)}>
+                {tr("取消")}
+              </button>
+              <button className="filled-btn" onClick={() => (set({ [by]: inOrder([...have(by), p.custom[1]], p.time) }), setAdding(false))}>
+                {tr("添加")}
+              </button>
+            </>
+          }
+        >
+          {kinds.length > 1 && (
+            <div className="due-mode">
+              <Seg<RemindBy> label={tr("参照时间")} items={kinds.map((k): [RemindBy, string] => [k.by, NAMES[k.by]])} value={by} onChange={setBy} />
+            </div>
+          )}
+          <div className="group settings">{p.custom[0]}</div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** Sets the reminders of `tasks` at once (docs/ui/batch.md), those with a time and those on a day alone in a row each. */
+export function RemindTogether({ tasks, onDone, onClose }: { tasks: Task[]; onDone(to: Together): void; onClose(): void }) {
+  const [to, setTo] = useState<Together>({ timed: {}, dated: {} });
+  const before = useRemindBefore();
+  const on = useRemindOn();
+  const [timed, dated] = [remindable(tasks, true).length, remindable(tasks, false).length];
+  return (
+    <Modal
+      title={tr("提醒")}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="text-btn" onClick={onClose}>
+            {tr("取消")}
+          </button>
+          <button className="filled-btn" onClick={() => (onDone(to), onClose())}>
+            {tr("确定")}
+          </button>
+        </>
+      }
+    >
+      <div className="group settings">
+        {timed > 0 && (
+          <RemindPick
+            label={tr("有时间的 {{count}} 项", { count: timed })}
+            presets={REMINDERS.map((before) => ({ before }))}
+            have={{ ...alike(tasks, true), ...to.timed }}
+            time="00:00"
+            onChange={(changed) => setTo({ ...to, timed: { ...to.timed, ...changed } })}
+            custom={before}
+          />
+        )}
+        {dated > 0 && (
+          <RemindPick
+            label={tr("仅有日期的 {{count}} 项", { count: dated })}
+            presets={DAY_REMINDERS}
+            have={{ ...alike(tasks, false), ...to.dated }}
+            time={undefined}
+            onChange={(changed) => setTo({ ...to, dated: { ...to.dated, ...changed } })}
+            custom={on}
+          />
+        )}
+      </div>
     </Modal>
   );
 }
