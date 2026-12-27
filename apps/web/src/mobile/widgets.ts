@@ -23,7 +23,7 @@ import { givesCardHtml } from "../server-update";
 import type { Session } from "../signed-in";
 import type { PublicVariables } from "../theme";
 import { installedName } from "../views/plugin-switches";
-import { cardPicture } from "./card-picture";
+import { type PictureButton, cardButtons, cardPicture } from "./card-picture";
 import { inTurn, session } from "./session";
 import { type Calendars, type CardLook, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
 
@@ -115,10 +115,11 @@ const drawnCards = (board: Board, widgets: PlacedWidget[], plugins: Plugin[]): D
     return size && from && html ? [{ id, size, plugin: from.id, html, package: from.package!.file }] : [];
   });
 
-/** One drawn: a picture by day and one by night, as `data:` addresses. */
+/** One drawn: a picture by day and one by night, as `data:` addresses, and the buttons on it that open the app. */
 interface CardPicture extends Pick<DrawnCard, "id" | "plugin" | "html"> {
   day: string;
   night: string;
+  buttons: PictureButton[];
 }
 
 /** `cards` drawn, `dress` telling with what and `worn` how the widgets look: not one whose style sheet is not read yet. */
@@ -127,12 +128,12 @@ async function picturesOf(cards: DrawnCard[], dress: CardLook, worn: WidgetLook)
   for (const { id, size, plugin, html, package: file } of cards) {
     const sheet = dress.sheets[file];
     if (sheet === null) continue;
-    const drawn = async (night: boolean) => {
+    const drawn = (night: boolean) => {
       const c = widgetColors(worn, night, look());
       const inks = worn.text !== "auto" && { "--nt-text": c.text, "--nt-text-variant": c.secondary, "--nt-outline": c.done, "--nt-outline-variant": c.divider };
-      return await cardPicture(html, sheet, { ...dress[c.tone], ...inks }, size.width, size.height, TEXT_SCALES[worn.size]);
+      return { html, sheet, variables: { ...dress[c.tone], ...inks }, ...size, scale: TEXT_SCALES[worn.size] };
     };
-    pictures.push({ id, plugin, html, day: await drawn(false), night: await drawn(true) });
+    pictures.push({ id, plugin, html, day: await cardPicture(drawn(false)), night: await cardPicture(drawn(true)), buttons: cardButtons(drawn(false)) });
   }
   return pictures;
 }

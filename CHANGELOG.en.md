@@ -32,6 +32,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Each Next widget on a computer's desktop has its own grouping.
 
+#### Plugins
+
+- The plugin API is now 1.9.
+- Buttons on a plugin's card can open a page of the plugin directly, to add something or to see one thing on the card, say: in widgets, in the computer's menu bar window and on other plugins' pages.
+- Tapping the item of a plugin already chosen in the sidebar takes its page back to that item; before, once the page had gone elsewhere, nothing happened.
+
 ### Fixes
 
 #### Tasks

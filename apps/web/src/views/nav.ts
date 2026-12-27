@@ -63,13 +63,21 @@ export const ADD_PLUGIN_LINK = "/plugins/add";
 export const byItem = (page: string, item?: string | null) => (item == null ? page : `${page}?item=${encodeURIComponent(item)}`);
 
 /** A plugin's page (views/PluginPages.tsx), opened by `item` of it in the sidebar. */
-export const pluginPageUrl = (id: PluginId, page: string, item?: string) => byItem(`/plugins/${id}/${page}`, item);
+export const pluginPageUrl = (id: PluginId, page: string, item?: string | null) => byItem(`/plugins/${id}/${page}`, item);
 
-/** Where plugin `id` opens, as a tap on one of its cards does (docs/design/plugins/runtime.md#卡片): its first page,
+/** What a button of a plugin's card opens (docs/design/plugins/runtime.md#卡片): a page of the plugin's, on an item of its own. */
+export interface CardOpens {
+  page: string | null;
+  item: string | null;
+}
+
+/** Where plugin `id` opens, as a tap on one of its cards does: the page a button of it `opens`, else its first page,
  * or its page under “插件” where it has none on this device. */
-export function pluginStart(board: Board, id: PluginId) {
-  const page = pluginsHere(board, pausedNow()).find((p) => p.id === id)?.package!.manifest.pages?.[0];
-  return page ? pluginPageUrl(id, page.id) : pluginUrl(id);
+export function pluginStart(board: Board, id: PluginId, opens?: CardOpens) {
+  const pages = pluginsHere(board, pausedNow()).find((p) => p.id === id)?.package!.manifest.pages ?? [];
+  const page = pages.find((p) => p.id === opens?.page);
+  if (page) return pluginPageUrl(id, page.id, opens?.item);
+  return pages.length ? pluginPageUrl(id, pages[0].id) : pluginUrl(id);
 }
 
 /** Task `id`'s details in the main window, on the page of the panel's or a widget's at `location`: the

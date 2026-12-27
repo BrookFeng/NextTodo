@@ -248,13 +248,24 @@ export interface PluginCard {
   html?: string;
 }
 
+/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it: what it is read out
+ * as, and its left, top, right and bottom, as shares of the card's sides (`PictureButton` in
+ * `apps/web/src/mobile/card-picture.ts`). */
+export interface PictureButton {
+  page: string;
+  item: string | null;
+  label: string;
+  at: number[];
+}
+
 /** A card's `html`, its `plugin`'s, as the page drew it for one “插件卡片” card, by day and by night: the names of the
- * pictures (`Files.picture`). */
+ * pictures (`Files.picture`); and the buttons on them, none where an earlier version of the app drew it. */
 export interface Pictured {
   plugin: string;
   html: string;
   day: string;
   night: string;
+  buttons?: PictureButton[];
 }
 
 /** The card a “插件卡片” card shows: the plugin's ID, and the card's name. */

@@ -44,7 +44,7 @@
 小标签给了 `html` 的（接口 1.5 起），事项行上和详情里画插件给的这段 HTML，不画 `text`：清单的进度条、现在到了哪个阶段这类，样子由插件定。
 
 - 每个这样的小标签在自己的 shadow root 里，外面一层 `contain: layout paint`：插件的样式只管得到里面，里面的东西画不到这一块外面。行上的最高一行字（`title`、`end` 和同标签一起的），`below` 的最高三行字，`end` 最宽占行的四成，超出的截掉。
-- 只留排版的标签和属性，别的连同里面的内容去掉：`span`、`div`、`b`、`strong`、`i`、`em`、`s`、`u`、`small`、`sub`、`sup`、`br`、`img`、`progress`、`meter`；属性 `class`、`style`、`data-action`、`aria-label`，`img` 还有 `src`、`alt`、`width`、`height`，`progress` 有 `value`、`max`，`meter` 有 `value`、`min`、`max`、`low`、`high`、`optimum`。`img` 的 `src` 只能是 `data:image/` 开头的，别的连同 `img` 去掉。
+- 只留排版的标签和属性，别的连同里面的内容去掉：`span`、`div`、`b`、`strong`、`i`、`em`、`s`、`u`、`small`、`sub`、`sup`、`br`、`img`、`progress`、`meter`；属性 `class`、`style`、`data-action`、`aria-label`，[卡片](#卡片)里还有 `data-open`、`data-item`，`img` 还有 `src`、`alt`、`width`、`height`，`progress` 有 `value`、`max`，`meter` 有 `value`、`min`、`max`、`low`、`high`、`optimum`。`img` 的 `src` 只能是 `data:image/` 开头的，别的连同 `img` 去掉。
 - 也能画图（接口 1.6 起）：直接写 `<svg>`，留下的是形状（`path`、`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon`）、`g`、`text`、`tspan`、`defs`、渐变（`linearGradient`、`radialGradient`、`stop`）和 `clipPath`，连同它们的位置、颜色、线条、字号、变换这些属性；颜色能写主题变量（`stroke="var(--nt-chart-1)"`），跟着主题和明暗变，比 `img` 里的图好。`url()` 只能指这张图里的（`fill="url(#g)"`）。链接、动画、滤镜、`use`、`image`、`foreignObject`、`style` 和事件属性去掉：主页面里画的东西不能运行代码、不能从别处取内容。
 - 样式：`plugin.json` 里 `badges.css` 给一份样式表（最多 8 KB），它所有的小标签都用它。只留普通的规则和 `@media`、`@supports`、`@container`（接口 1.6 起）、`@keyframes`；选择器里有 `:host` 的规则去掉，带 `url(` 的声明只留 `data:` 的和指同一张图里的（`#` 开头），带 `image-set(`、`image(`、`src(` 的去掉，`style` 属性里的同样：主页面不能经样式从网上加载东西，没要 `network` 的插件也就不能借它传出数据。里面能用主题变量里的颜色和字体（`--nt-primary`、`--nt-chart-1`、`--nt-color-red` 这类，同[主题](theme.md)），接口 1.7 起还有圆角（`--nt-radius`、`--nt-radius-button`、`--nt-radius-small`），字号、字体和颜色默认跟着所在的那一行。
 - 点了：插件有后台时，带 `data-action` 的元素能点，后台收到 `badge.action` 事件 `{task, action}`，`action` 是这个属性的值；菜单栏小窗和桌面小组件里点的，交给主窗口里的后台，后台在 30 秒内没收下的作废。点别处同点小标签以外的地方，打开事项；没有后台的插件，`data-action` 不起作用。
@@ -77,6 +77,10 @@
   - 画卡片的地方给按钮按下的样子，读屏按按钮读，名字是 `aria-label`，没写的读里面的字。按钮要有手指点得准的大小：手机上宽、高至少 32，挤在一起的留出空。
   - 放在别的插件的页面里时不起作用：点击发生在那个插件的页面里，可能是它自己发出的，交给发布它的插件就成了替用户点。这时点了同点卡片。
   - 点击先记在这台设备上，等后台加载好、没在运行给 agent 的动作时交给它，30 秒内没收下的作废，同小标签的按钮。一次交一个，前一个做完（最多等 10 秒）才交下一个：连着点几下“＋”，插件读了再写也不会少算。交出去以后，后台没做完就没了的（插件正好更新、App 被结束）不再交第二次：卡片没变，用户看得到，再点就行，重做一遍却可能多打一次卡。
+- 打开插件的某一页（接口 1.9 起）：元素写 `data-open`，值是 `plugin.json` 里一个页面的 `id`，点了打开 NextTodo、停在这一页；再写上 `data-item`（最多 64 个字），页面从 `nt.context.item` 读到，页面已经开着时收到 `context` 事件，都同[左栏](#左栏)里的一条。便签的“＋”直接是新建，点一条直接看那一条，不用先打开插件再点一次。
+  - 不要后台。和 `data-action` 写在同一个元素上时只打开。
+  - 画卡片的地方都行，包括鸿蒙的小组件和别的插件的页面：它只是打开，不改什么，插件本来也能用 `nt.ui.go("page", {plugin, id, item})` 打开别的插件的页面。
+  - 没有这一页的、插件在这台设备上没开着的，同点卡片；更早的 NextTodo 不认识它，也同点卡片。
 - 更新到现在（接口 1.7 起）：手机的小组件上放着卡片，App 却没开着时，有两个时候卡片就不对了：过了零点（“今天打卡 3/5”还是昨天的），和这个插件的通知弹出了（番茄钟到点，卡片还写着“暂停”）。这时后台收到 `card.refresh` 事件，把卡片重算、换上；App 没开着时同按钮一样临时把后台加载起来，等它返回的 Promise 做完。只在 Android 上有：电脑上后台一直开着，自己每分钟看一次就行；鸿蒙上 App 没开着时运行不了网页。不让插件自己定隔多久叫一次：每次都要加载一回网页，定得密了费电；跟着时间变的写成“到 15:25”，不写还剩几分钟。
 - 插件之间交换的数据照旧写在 `public:` 键里，见[插件的数据](data.md)；卡片只给人看。
 
@@ -87,7 +91,7 @@
 - 数值和直达：`nt.sidebar.set(页面 ID, {value, items})`，给 `null` 去掉，`nt.sidebar.get(页面 ID)` 读回来。
   - `value` 写在这一项的右边，同文件夹右边的数量，如“90 分钟”“3/5”，1 到 12 个字、一行。
   - `items` 是下面的几条，最多 20 条，每条 `{id, title, value?, icon?, color?}`：`id` 是插件自己定的，1 到 64 个字，不重复；`title` 1 到 30 个字、一行；`icon`、`color` 同文件夹的图标和颜色，只有颜色的画一个圆点。只有一层：再多的层次在插件自己的页面里。
-  - 点一条打开这个页面，`nt.context.item` 是它的 `id`；页面已经开着时不重新加载，收到 `context` 事件。点插件自己的那一项，`item` 没有了。
+  - 点一条打开这个页面，`nt.context.item` 是它的 `id`；页面已经开着时不重新加载，收到 `context` 事件，已经是这一条时再点也收到：页面可能已经从那里走开了。点插件自己的那一项，`item` 没有了。
   - 由 NextTodo 画：各插件的样子一致，跟着主题和字号；存在[插件的数据](data.md)里，不用等插件加载就画得出，几台设备上一样。所以不拿它每秒刷新，写入算进每分钟 60 次里。
 - 面板：`plugin.json` 的 `panels` 里 `at: "sidebar"`，内容由插件自己画，同别的面板一样是一个 iframe，高度跟着内容，最高半屏。
   - 和页面排在一起，默认在这个插件的页面后面；用户在“设置 → 页面”里排顺序、关掉。

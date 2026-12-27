@@ -8,6 +8,7 @@ import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
 import { formatToday, isoDate } from "../domain/dates";
+import { anew } from "../opened";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
@@ -199,7 +200,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     setSide(false);
     const [path] = to.split("?");
     if (path !== location) setFromSide({ ...fromSide, asked: path });
-    navigate(to);
+    navigate(to, anew());
   };
   const shows = behind ?? pages.last;
   const tabButton = (p: Page) => (

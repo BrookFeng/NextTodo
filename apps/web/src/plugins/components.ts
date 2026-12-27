@@ -1050,6 +1050,21 @@ class NtPluginCard extends HTMLElement {
     sheet.replaceSync(c.css ?? "");
     own.adoptedStyleSheets = [sheet];
     own.innerHTML = c.html;
+    // Its buttons that open a page of its plugin's: what one doing something would do is its plugin's alone to be told of.
+    for (const on of own.querySelectorAll("[data-open]")) {
+      on.setAttribute("role", "button");
+      on.setAttribute("tabindex", "0");
+    }
+    const open = (e: Event) => {
+      const on = e.target instanceof Element ? e.target.closest("[data-open]") : null;
+      if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const item = on.getAttribute("data-item");
+      nt.ui.go("page", { plugin: c.plugin, id: on.getAttribute("data-open")!, ...(item !== null && { item }) }).catch(() => nt.ui.go("plugin", { id: c.plugin }));
+    };
+    own.addEventListener("click", open);
+    own.addEventListener("keydown", open);
   }
 }
 customElements.define("nt-plugin-card", NtPluginCard);

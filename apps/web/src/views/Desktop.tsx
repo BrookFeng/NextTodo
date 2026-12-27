@@ -4,9 +4,9 @@
 import { PanelLeft } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
-import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
+import { anew, useOpened } from "../opened";
 import { useBlankCloses } from "../prefs";
 import { useBuiltIn, useView } from "../session";
 import { back, useBack } from "../ui/back";
@@ -83,7 +83,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setQuery(q);
     batch.end();
   };
-  const go = (to: string) => (search(""), navigate(to));
+  const go = (to: string) => (search(""), navigate(to, anew()));
   // Quick add (`/?add`) is on the page of what to do next and the calendar on a day (`/calendar?view=`)
   // on theirs, which a search covers; as is the page of tasks just added, opened.
   const [params] = useSearchParams();
@@ -95,7 +95,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     if (added !== undefined) setQuery("");
   }
   // And what the app opens here from elsewhere, the panel or a reminder, each time.
-  const opened = useHistoryState<{ opened?: number } | null>()?.opened;
+  const opened = useOpened();
   const [seen, setSeen] = useState(opened);
   if (opened !== seen) {
     setSeen(opened);

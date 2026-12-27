@@ -1,6 +1,6 @@
 import {
   AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DueRow, DueTone, FolderRow, Mark, MonthDay, MonthLists, MonthPage, MonthView, MonthWeek,
-  PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
+  PluginCardButton, PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
 } from './View';
 
 /** Above a day's number in the “月历” card. */
@@ -158,6 +158,16 @@ struct Card {
             Column() {
               this.pluginCard(v, v.plugin, v.dark, v.plugin.night)
             }.opacity($r('app.float.in_dark'))
+            if (v.plugin.day !== undefined) {
+              ForEach(v.plugin.buttons ?? [], (b: PluginCardButton) => {
+                Column()
+                  .position({ x: `${b.left * 100}%`, y: `${b.top * 100}%` })
+                  .width(`${b.width * 100}%`)
+                  .height(`${b.height * 100}%`)
+                  .accessibilityText(b.label)
+                  .onClick(() => this.open(b.opens))
+              })
+            }
           }
           .width('100%')
           .layoutWeight(1)

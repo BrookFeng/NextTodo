@@ -199,7 +199,7 @@ for (const { plugin, name } of chosen) {
 
 - A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 16 KB, 4 in 1.5); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
 - `<nt-plugin-card>` draws it in the current theme: on a card as `<nt-card>`'s, its title, value, text and progress bar; as wide as where it is and as tall as what it shows, unless given a height. Clicked, it opens the plugin that put it up. Where there is no such card (not installed, turned off, taken down), nothing is drawn.
-- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). Elements with `data-action` are buttons in widgets and the menu bar panel (since 1.7), see [Buttons on a card](#card-buttons); on other plugins' pages they do nothing, a click on one being a click on the card.
+- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). Elements with `data-action` (since 1.7) and `data-open` (since 1.9) are buttons, see [Buttons on a card](#card-buttons).
 - To draw it yourself, take what `nt.plugins.cards()` gives: its `html` and `css` are cleaned, and drawn together in a shadow root they look as NextTodo draws them. As cards change, `data` comes.
 - Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends. When several devices record, work them out again in the background from time to time: see "Several devices writing" in [Designing the data](#designing-the-data).
 - Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all, but for those the user unticks. Agents read them with `cards`.
@@ -256,7 +256,26 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
 
 #### Buttons on a card {#card-buttons}
 
-Since 1.7, an element with `data-action` in the `html` is a button in Android's widgets and in the computer's menu bar panel and desktop widgets: a tap does something without opening the app, such as checking in a habit, or starting and pausing a timer. Your plugin's background does it, hearing `card.action`. Say a card counting glasses of water:
+There are two kinds: one opens a page of yours, the other does something without opening the app.
+
+**Opening a page**: since 1.9, an element with `data-open` in the `html`, the `id` of one of the pages in `plugin.json`, opens that page when tapped, with no second tap once your plugin is open. With `data-item` too (up to 64 characters), the page reads that from `nt.context.item`, as for an item in the [sidebar](#sidebar). Say a card of notes, where "+" starts one and each opens itself:
+
+```ts
+const safe = (s) => s.replace(/[&<]/g, (c) => `&#${c.charCodeAt(0)};`); // A title may have < and & in it
+const html = notes.map((n) => `<div data-open="main" data-item="${n.id}">${safe(n.title)}</div>`).join("") + `<span data-open="main" data-item="new" aria-label="New note">＋</span>`;
+await nt.cards.set("notes", { title: "Notes", text: `${notes.length} notes`, html });
+```
+
+```ts
+// On the page
+const show = (item) => (item === "new" ? write() : item ? read(item) : list());
+show(nt.context.item);
+nt.on("context", (c) => show(c.item)); // Another tap on the card with the page already open
+```
+
+It takes no background, and works in widgets (HarmonyOS's too), in the menu bar panel and on other plugins' pages. Older versions of NextTodo don't know it: a tap is one on the card, opening your first page. So for this alone, leave `api` as it is.
+
+**Doing something without opening the app**: since 1.7, an element with `data-action` is a button in Android's widgets and in the computer's menu bar panel and desktop widgets, for checking in a habit, or starting and pausing a timer. Your plugin's background does it, hearing `card.action`. Say a card counting glasses of water:
 
 ```ts
 // The script of background.html; `day()` is today, `YYYY-MM-DD`
@@ -293,9 +312,9 @@ await putCard();
 - Having changed the data, put up the new card with `nt.cards.set` yourself: only then does the user see a change. Return a promise that settles when all is done: on a phone the app may be closed and the background loaded for this tap alone, and it can stop at any time after, so leave nothing to a `setTimeout`. It has 8 seconds.
 - On one device, several taps in a row come one at a time, the next once you are done with the last, so reading and then writing loses none. For taps on several devices, some of them offline, record each thing under a key of its own: see "Several devices writing" in [Designing the data](#designing-the-data).
 - Have a button say what it does, not "toggle": `check …` while not checked in, `clear …` once it is. The card may have been drawn minutes ago; do as it says, and a double tap doesn't undo itself.
-- A background loaded for a tap has no window, and `nt.ui.confirm` and the like don't show: for what can't be taken back or needs a choice, have no button, and let the user tap the card to open your plugin.
+- A background loaded for a tap has no window, and `nt.ui.confirm` and the like don't show: for what can't be taken back or needs a choice, open a page of yours with `data-open`.
 - Make buttons easy to hit: at least 32 wide and high, with room between them. Give those with only a symbol an `aria-label`, which screen readers read.
-- They do nothing in HarmonyOS's widgets, where a tap opens your plugin: no web page runs there without a window.
+- They do nothing in HarmonyOS's widgets, where a tap opens your plugin: no web page runs there without a window. Nor on other plugins' pages, where a click may be that plugin's own.
 
 **Cards that change with time**: with the app closed your background isn't running, and the card stays as it was. While one of your cards is on an Android home screen, the background hears `card.refresh` once midnight has passed and as one of your plugin's [notifications](#notifications) comes (since 1.7; loaded for it if the app is closed): put up the card as it is now, as in the example above. No one calls at other times, so write a countdown as "Until 15:25", not as the minutes left; on computers the background keeps running, and once a minute is enough.
 

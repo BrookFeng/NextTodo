@@ -18,7 +18,7 @@ const off = [
   nt.on("filter", ({ page, filter }) => console.log(page, filter.tags)),
   nt.on("badge.action", ({ task, action }: { task: TaskId; action: string }) => console.log(task, action)),
   nt.on("card.action", async ({ card, action }: { card: string; action: string }) => {
-    await nt.cards.set(card, { title: "今天", text: action, html: `<b data-action="more" aria-label="再来一个">＋</b>` });
+    await nt.cards.set(card, { title: "今天", text: action, html: `<b data-action="more" aria-label="再来一个">＋</b><i data-open="all" data-item="today">今天的</i>` });
   }),
   nt.on("card.refresh", () => nt.cards.set("today", { title: "今天", text: "0 个番茄" })),
 ];

@@ -90,9 +90,10 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const className = inPanel ? "app phone panel" : inCard ? "app phone card" : wide ? "app desk" : "app phone";
   // A link to install a plugin opens the page plugins are added on (docs/ui/settings.md#插件).
   if (location === ADD_PLUGIN_LINK) return <Redirect to={`${addPluginUrl}?${params}`} replace />;
-  // A plugin's card tapped on a widget opens the plugin, as one tapped on a page does (`?plugin=<id>`).
+  // A plugin's card tapped on a widget opens the plugin, as one tapped on a page does (`?plugin=<id>`), or a button of it a page
+  // of the plugin's (`&page=<id>&item=<item>`).
   const plugin = params.get("plugin");
-  if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin)} replace />;
+  if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin, { page: params.get("page"), item: params.get("item") })} replace />;
   return (
     <SessionContext value={session}>
       <SwipedMenus value={swipedMenu}>

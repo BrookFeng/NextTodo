@@ -8,7 +8,7 @@ import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, removePictures, write, writePicture } from '../widgets/Files';
 import {
   Agenda, app, AppKept, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, FilterPage, forgetCards, keepCards, keepList, listOf, Look, occurrence,
-  Picked, Pictured, PluginCard, settle, Switch, Task, TitleBadge, updateApp, writtenDays,
+  Picked, Pictured, PictureButton, PluginCard, settle, Switch, Task, TitleBadge, updateApp, writtenDays,
 } from '../widgets/Kept';
 import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
 import { widthOf } from '../widgets/Titles';
@@ -228,14 +228,15 @@ const taskOf = (t: PageTask): Task => ({
   waiting: t.waiting,
 });
 
-/** A card's `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses
- * (`CardPicture` in `apps/web/src/mobile/widgets.ts`). */
+/** A card's `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses, with the
+ * buttons on it (`CardPicture` in `apps/web/src/mobile/widgets.ts`). */
 interface PagePicture {
   id: string;
   plugin: string;
   html: string;
   day: string;
   night: string;
+  buttons: PictureButton[];
 }
 
 /** The pictures of the cards `ids`: those `given`, written for them to show; of the others, the ones they `had`. */
@@ -247,7 +248,7 @@ function pictures(ids: string[], given: PagePicture[], had: Record<string, Pictu
     const p = given.find((g) => g.id === id);
     if (p !== undefined) {
       // Another name each time, which the system goes by to read a picture again.
-      pictured[id] = { plugin: p.plugin, html: p.html, day: `picture-${id}-${at}-day`, night: `picture-${id}-${at}-night` };
+      pictured[id] = { plugin: p.plugin, html: p.html, day: `picture-${id}-${at}-day`, night: `picture-${id}-${at}-night`, buttons: p.buttons };
       writePicture(pictured[id].day, png(p.day));
       writePicture(pictured[id].night, png(p.night));
     } else if (had[id] !== undefined) {

@@ -1,5 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -43,6 +44,7 @@ import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Palettes
@@ -78,7 +80,7 @@ data class PluginCard(val plugin: String, val name: String, val title: String, v
 
 /** What a “插件卡片” widget shows: the card it was set to show, `chosen` (the plugin and the card's name), as kept,
  * `card`, none should it be gone; or that the app is signed out. With the look the user chose. And the card as its plugin
- * draws it, should it, in each of the widget's sizes; whether its buttons can be tapped, `acts`, and which of them is `busy`. */
+ * draws it, should it, in each of the widget's sizes; whether its buttons that tell its plugin can be tapped, `acts`, and which of them is `busy`. */
 data class CardShown(
     val signedIn: Boolean, val chosen: Pair<String, String>?, val card: PluginCard?, val look: Look, val palettes: Palettes, val speaking: Context,
     val acts: Boolean = false, val busy: String? = null, val pictures: Map<DpSize, CardPicture>? = null,
@@ -338,22 +340,31 @@ private fun cardViews(context: Context, widget: Int, shown: CardShown, card: Plu
     views.setContentDescription(R.id.picture, listOfNotNull(card.title, card.value, card.text).joinToString(context.getString(R.string.card_comma)))
     // Put on the views the widget has, those of the drawing before would stay under these.
     views.removeAllViews(R.id.buttons)
-    if (shown.acts) {
-        for (b in picture.day.buttons) {
-            val button = RemoteViews(context.packageName, R.layout.widget_card_button)
-            val (left, top) = b.left / size.width.value to b.top / size.height.value
-            button.setFloat(R.id.from_left, "setWeightSum", 1 / (1 - left))
-            button.setFloat(R.id.from_top, "setWeightSum", 1 / (1 - top))
-            button.setFloat(R.id.to_right, "setWeightSum", (1 - left) / (b.right / size.width.value - left))
-            button.setFloat(R.id.to_bottom, "setWeightSum", (1 - top) / (b.bottom / size.height.value - top))
-            button.setContentDescription(R.id.button, b.label)
-            if (b.round) button.setInt(R.id.button, "setBackgroundResource", R.drawable.widget_card_button_round)
-            button.setOnClickPendingIntent(R.id.button, CardCalls.intent(context, widget, card.plugin, card.name, b.action))
-            if (b.action == shown.busy) button.setBusy(context, colors)
-            views.addView(R.id.buttons, button)
+    for (b in picture.day.buttons) {
+        val does = b.does
+        val tapped = when (does) {
+            is CardButton.Open -> opening(context, card.plugin, does)
+            is CardButton.Act -> if (shown.acts) CardCalls.intent(context, widget, card.plugin, card.name, does.action) else continue
         }
+        val button = RemoteViews(context.packageName, R.layout.widget_card_button)
+        val (left, top) = b.left / size.width.value to b.top / size.height.value
+        button.setFloat(R.id.from_left, "setWeightSum", 1 / (1 - left))
+        button.setFloat(R.id.from_top, "setWeightSum", 1 / (1 - top))
+        button.setFloat(R.id.to_right, "setWeightSum", (1 - left) / (b.right / size.width.value - left))
+        button.setFloat(R.id.to_bottom, "setWeightSum", (1 - top) / (b.bottom / size.height.value - top))
+        button.setContentDescription(R.id.button, b.label)
+        if (b.round) button.setInt(R.id.button, "setBackgroundResource", R.drawable.widget_card_button_round)
+        button.setOnClickPendingIntent(R.id.button, tapped)
+        if (does is CardButton.Act && does.action == shown.busy) button.setBusy(context, colors)
+        views.addView(R.id.buttons, button)
     }
     return views
+}
+
+/** Opens the app on the page of `plugin` that `button` does, as links open it (apps/web/src/mobile/links.ts). */
+private fun opening(context: Context, plugin: String, button: CardButton.Open): PendingIntent {
+    val on = listOfNotNull("page" to button.page, button.item?.let { "item" to it }).joinToString("&") { (name, value) -> "$name=${Uri.encode(value)}" }
+    return PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://plugin/$plugin?$on"), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 }
 
 /** Has the wheel on a button turn, its tap under way. */

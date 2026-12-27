@@ -23,6 +23,7 @@ import { reach, reads, seenBy, touched } from "../domain/plugins";
 import { language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
 import { filterOf, keptFilter, useFilter } from "../next-filter";
+import { anew } from "../opened";
 import { useSession, useUndo, useView } from "../session";
 import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../theme";
 import { useBack } from "../ui/back";
@@ -89,11 +90,13 @@ const level = (t: unknown) => (t === null ? null : typeof t === "string" ? [...t
 
 /** What a frame shows and where: on what, opened with what (a dialog of the plugin's), closing the dialog it is in with
  * what it gives, whether it is as tall as what it shows (`fit`) or fills where it is put, as tall as `height.first` till it
- * says, `height.set` told each time it does, and told of its levels to go back from as they change, none once it is gone. */
+ * says, `height.set` told each time it does, and told of its levels to go back from as they change, none once it is gone; a page
+ * opened from elsewhere, `openedAt` being when, is told where it is though it is there already, having gone on since maybe. */
 interface Shown {
   plugin: Plugin;
   at: At;
   on?: On;
+  openedAt?: number;
   args?: Json;
   onClose?(result?: Json): void;
   fit?: boolean;
@@ -113,7 +116,7 @@ export function PluginFrame(p: Shown & { onError(message: string): void }) {
   return <Frame key={`${served?.address} ${served?.version} ${loads} ${bound}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
 }
 
-function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
+function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, height, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
   const session = useSession();
   const { files, user, store } = session;
   const { board, all } = useView();
@@ -221,10 +224,13 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
   // a search (views/Desktop.tsx), as what the panel opens does; the panels the frame is in closed first, which would
   // cover it: its own dialogs, a menu item's, its settings.
   const closeModals = useCloseModals();
+  const ownOpening = useRef(0);
   const opening = (path: string) => {
     closeModals();
-    if (inPanel) void openMain(path);
-    else navigate(path, { state: { opened: Date.now() } });
+    if (inPanel) return void openMain(path);
+    const how = anew();
+    ownOpening.current = how.state.opened;
+    navigate(path, how);
   };
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
     if (!Object.hasOwn(CALLS, call)) throw new Refused("unsupported", tr("这台设备上的 NextTodo 尚不支持 {{call}}", { call }));
@@ -390,7 +396,16 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
   }, []);
 
   const told = JSON.stringify(context);
-  useEffect(() => send({ nt: "event", event: "context", value: JSON.parse(told) as Context }), [told]);
+  // Not gone back to: opened before then.
+  const [last, setLast] = useState(openedAt ?? 0);
+  if (openedAt && openedAt > last) setLast(openedAt);
+  const toldLast = useRef<string>(undefined);
+  useEffect(() => {
+    // Opened by the page itself where it is: it knows, and asking for that again as it hears would go on for ever.
+    if (told === toldLast.current && last === ownOpening.current) return;
+    toldLast.current = told;
+    send({ nt: "event", event: "context", value: JSON.parse(told) as Context });
+  }, [told, last]);
   useEffect(
     () =>
       onThemeChange(() => {

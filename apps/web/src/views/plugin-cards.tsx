@@ -1,7 +1,7 @@
 // The cards of the plugins on this device as the menu bar panel and the desktop widgets show them, by plugin
 // (docs/desktop.md#菜单栏小窗): drawn as <nt-plugin-card> draws one in a plugin's page (docs/ui/plugins.md#卡片).
 
-import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PluginCard } from "../api/types/PluginCard";
 import { openMain, widgetCardsKey, widgetLabel } from "../desktop";
 import { useKept } from "../kept";
@@ -13,7 +13,7 @@ import { CheckRow } from "../ui/controls";
 import { Modal, Tip } from "../ui/feedback";
 import { Icon, ListFilter } from "../ui/icons";
 import { usePackageSheet } from "./badges";
-import { pluginStart } from "./nav";
+import { type CardOpens, pluginStart } from "./nav";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
 
@@ -115,7 +115,7 @@ export function PluginCardsBody() {
           <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>
           <div className="plugin-cards">
             {cards.map((c) => (
-              <CardView key={c.name} card={c} onOpen={() => void openMain(pluginStart(board, plugin.id))} />
+              <CardView key={c.name} card={c} onOpen={(opens) => void openMain(pluginStart(board, plugin.id, opens))} />
             ))}
           </div>
         </section>
@@ -127,42 +127,45 @@ export function PluginCardsBody() {
 }
 
 let buttons: CSSStyleSheet | undefined;
-/** What a card's HTML has of its own buttons, which alone in it take the pointer: the rest leaves it to the card's. */
+/** What a card's HTML has of its own buttons, each given that role, which alone in it take the pointer: the rest leaves it to
+ * the card's. */
 function buttonSheet(): CSSStyleSheet {
   if (!buttons) {
     buttons = new CSSStyleSheet();
-    buttons.replaceSync("[data-action] { pointer-events: auto; cursor: pointer; } [data-action]:active { opacity: .6; }");
+    buttons.replaceSync("[role=button] { pointer-events: auto; cursor: pointer; } [role=button]:active { opacity: .6; }");
   }
   return buttons;
 }
 
 /** Card `card`: its HTML, if any, in a shadow root of its own with its plugin's `cards.css`, nothing till that is read;
- * read out as its title, value and text. Clicked, it opens its plugin, but on a button of its own, which the plugin's
- * background hears of. */
-function CardView({ card, onOpen }: { card: PluginCard; onOpen(): void }) {
+ * read out as its title, value and text. Clicked, it opens its plugin, but on a button of its own the page that `opens`, or
+ * what the plugin's background hears of. */
+function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens): void }) {
   const session = useSession();
   const { file, manifest } = usePluginsHere().find((p) => p.id === card.plugin)!.package!;
   const css = card.html ? manifest.cards?.css : undefined;
   const sheet = usePackageSheet(file, css);
   const own = useRef<HTMLDivElement>(null);
   const background = !!manifest.background;
+  const open = useEffectEvent(onOpen);
   useLayoutEffect(() => {
     if (!card.html) return;
     const root = own.current!.shadowRoot ?? own.current!.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = [baseSheet(), ...(background ? [buttonSheet()] : []), ...(sheet ? [sheet] : [])];
+    root.adoptedStyleSheets = [baseSheet(), buttonSheet(), ...(sheet ? [sheet] : [])];
     root.replaceChildren(...(css && !sheet ? [] : [cleanContent(card.html)]));
+    const buttons = root.querySelectorAll(background ? "[data-open], [data-action]" : "[data-open]");
     // Read out as the card's button is, but for buttons of its own.
-    own.current!.setAttribute("aria-hidden", String(!background || !root.querySelector("[data-action]")));
-    if (!background) return;
-    for (const on of root.querySelectorAll("[data-action]")) {
+    own.current!.setAttribute("aria-hidden", String(!buttons.length));
+    for (const on of buttons) {
       on.setAttribute("role", "button");
       on.setAttribute("tabindex", "0");
     }
     const act = (e: Event) => {
-      const on = e.target instanceof Element ? e.target.closest("[data-action]") : null;
+      const on = e.target instanceof Element ? e.target.closest("[role=button]") : null;
       if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
-      void tell(session.user.id, card.plugin, { event: "card.action", value: { card: card.name, action: on.getAttribute("data-action")! } });
+      if (on.hasAttribute("data-open")) open({ page: on.getAttribute("data-open"), item: on.getAttribute("data-item") });
+      else void tell(session.user.id, card.plugin, { event: "card.action", value: { card: card.name, action: on.getAttribute("data-action")! } });
     };
     root.addEventListener("click", act);
     root.addEventListener("keydown", act);
@@ -174,7 +177,7 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(): void }) {
   return (
     <div className="group">
       <div className="plugin-card">
-        <button type="button" className="pc-open" aria-label={[card.title, card.value, card.text].filter(Boolean).join(tr("，"))} onClick={onOpen} />
+        <button type="button" className="pc-open" aria-label={[card.title, card.value, card.text].filter(Boolean).join(tr("，"))} onClick={() => onOpen()} />
         {card.html ? (
           <div ref={own} className="pc-own" />
         ) : (

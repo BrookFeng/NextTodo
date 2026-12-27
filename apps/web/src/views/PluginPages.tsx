@@ -12,6 +12,7 @@ import { tr } from "../i18n";
 import { Icon, Puzzle, Settings } from "../ui/icons";
 import { Switch } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
+import { useOpened } from "../opened";
 import { useBuiltIn, useView } from "../session";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, rearranged, useRowDrag } from "./drag";
@@ -41,13 +42,14 @@ export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; s
   );
 }
 
-/** What page `of` shows, filling the room under its title, telling of its levels to go back from; by the item of the
- * sidebar the address has. */
+/** What page `of` shows, filling the room under its title, telling of its levels to go back from; by the item the address
+ * has, of the sidebar or a button of its card. */
 export function PluginPageBody({ of, onLevels }: { of: PluginPageOf; onLevels(levels: Levels | null): void }) {
   const [params] = useSearchParams();
+  const openedAt = useOpened();
   return (
     <div className="plugin-page">
-      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} on={{ item: params.get("item") ?? undefined }} onLevels={onLevels} />
+      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} on={{ item: params.get("item") ?? undefined }} openedAt={openedAt} onLevels={onLevels} />
     </div>
   );
 }

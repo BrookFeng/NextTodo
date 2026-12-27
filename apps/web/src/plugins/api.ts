@@ -55,8 +55,8 @@ export interface Context {
   view?: View;
   /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
   args?: Json;
-  /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`); a `context` event as it is opened by
-   * another, or by its own, none then. Since 1.6. */
+  /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`), or the `data-item` of a button of its
+   * card; a `context` event as it is opened by another, or by its own, none then. Since 1.6. */
   item?: string;
   /** The user signed in. */
   user: string;
@@ -200,7 +200,8 @@ export interface Card {
   /** How the plugin draws it in place of the rest, in phones' widgets too since 1.6: up to 16 KB of HTML (4
    * in 1.5) with the package's `cards.css`, cleaned as a badge's; the card is a container of its styles' `@container`.
    * Elements with `data-action` the background hears tapped in NextTodo's widgets, `card.action`, since 1.7; not on
-   * another plugin's page, whose clicks may be its own. */
+   * another plugin's page, whose clicks may be its own. Tapped anywhere, those with `data-open`, the id of one of the
+   * plugin's pages, open it, `nt.context.item` being their `data-item`, up to 64 characters, since 1.9. */
   html?: string;
 }
 

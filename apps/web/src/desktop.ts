@@ -21,6 +21,7 @@ import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
+import { anew } from "./opened";
 import { busy } from "./reload";
 import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
@@ -404,7 +405,7 @@ export async function listen() {
   // Not under what covers it, the details or a list, which it shows again as they were.
   if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
   // Each time anew, for the page to show it over a search (views/Desktop.tsx).
-  const open = (path: string) => navigate(path, { state: { opened: Date.now() } });
+  const open = (path: string) => navigate(path, anew());
   await here.listen<string>("open", (e) => open(e.payload));
   await here.listen<string>("oauth", (e) => signedIn(new URLSearchParams(e.payload)));
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.

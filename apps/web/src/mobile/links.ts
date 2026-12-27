@@ -9,7 +9,7 @@ import { back } from "../ui/back";
 import { session } from "./session";
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
- * does, `nexttodo://plugin/<id>`,
+ * does, `nexttodo://plugin/<id>`, or a button of it a page of the plugin's, `?page=<id>&item=<item>`,
  * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
  * with the add box focused to add to it, at an hour of the time grid too,
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
@@ -20,7 +20,7 @@ function open(url: string) {
   const [, kind, id] = /^nexttodo:\/\/(task|plugin|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);
   else if (kind === "task") navigate(`/?open=${id}`);
-  else if (kind === "plugin") navigate(`/?plugin=${id}`);
+  else if (kind === "plugin") navigate(`/?plugin=${id.replace("?", "&")}`);
   else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {

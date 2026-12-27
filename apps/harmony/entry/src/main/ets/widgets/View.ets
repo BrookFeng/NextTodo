@@ -336,7 +336,18 @@ export interface PluginCardView {
   lines: number;
   progress?: number;
   padding: number;
-  /** In place of all of it, as the plugin draws it: the names of the pictures by day and by night. */
+  /** In place of all of it, as the plugin draws it: the names of the pictures by day and by night, and the buttons on them. */
   day?: string;
   night?: string;
+  buttons?: PluginCardButton[];
+}
+
+/** A button on a plugin's card: what it `opens`, what it is read out as, and where it is, in shares of the card's sides. */
+export interface PluginCardButton {
+  opens: string;
+  label: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
