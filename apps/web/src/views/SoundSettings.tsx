@@ -47,7 +47,7 @@ export function SoundSettings() {
             if (s !== "off") play(s);
           }}
         />
-        {isDoneSound(sound) && <Loudness source="done" name={tr("响度")} onTry={() => play(sound)} />}
+        {isDoneSound(sound) && <Loudness source="done" name={tr("响度")} label={tr("完成音效的响度")} onTry={() => play(sound)} />}
         {isDoneSound(sound) && (themeSounds.unlock || themeSounds.clear) && (
           <Switch label={tr("主题的其他音效")} sub={tr("解锁事项或完成“接下来”的全部事项时，改为播放主题的音效")} on={others === "on"} onChange={(on) => keepOthers(on ? "on" : "off")} />
         )}
@@ -90,12 +90,13 @@ function PluginLoudness({ plugin: p }: { plugin: Plugin }) {
   const first = tried(p);
   const heard = (s: NonNullable<typeof first>) =>
     void playTheirs(p.id, `${k.file} ${s.file}`, async () => (await packageFiles(files, k.file)).get(s.file)!, { of: s.loudness }).catch((e: unknown) => snack(forUser(tr("试听"), e)));
-  return <Loudness source={p.id} name={installedName(k.manifest)} icon={<PluginIcon k={k} path={k.manifest.icon} />} sub={first ? undefined : tr("在插件中试听")} onTry={first && (() => heard(first))} />;
+  const name = installedName(k.manifest);
+  return <Loudness source={p.id} name={name} label={tr("{{name}}的响度", { name })} icon={<PluginIcon k={k} path={k.manifest.icon} />} sub={first ? undefined : tr("在插件中试听")} onTry={first && (() => heard(first))} />;
 }
 
-/** A row setting how loud `source` plays, which its middle has as loud as the others: heard by `onTry` as it is let go of, or its
- * name is tapped. */
-function Loudness({ source, name, icon, sub, onTry }: { source: SoundSource; name: string; icon?: ReactNode; sub?: string; onTry?: () => void }) {
+/** A row setting how loud `source` plays, which its middle has as loud as the others, its slider read out as `label`: heard by `onTry` as
+ * it is let go of, or its name is tapped. */
+function Loudness({ source, name, label, icon, sub, onTry }: { source: SoundSource; name: string; label: string; icon?: ReactNode; sub?: string; onTry?: () => void }) {
   const level = useLevel(source);
   const slider = useRef<HTMLInputElement>(null);
   // Once it is let go of: React's `onChange` is called all along.
@@ -124,7 +125,7 @@ function Loudness({ source, name, icon, sub, onTry }: { source: SoundSource; nam
           <span className="folder-main">{said}</span>
         )}
         <span className="loudness-range">
-          <input ref={slider} className="range" type="range" min={0} max={MOST_LEVEL} step={10} value={level} aria-label={tr("{{name}}的响度", { name })} aria-valuetext={says} onChange={(e) => setLevel(source, Number(e.target.value))} />
+          <input ref={slider} className="range" type="range" min={0} max={MOST_LEVEL} step={10} value={level} aria-label={label} aria-valuetext={says} onChange={(e) => setLevel(source, Number(e.target.value))} />
         </span>
         <span className="row-value range-value">{says}</span>
       </div>
