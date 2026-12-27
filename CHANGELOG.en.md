@@ -8,7 +8,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### AI and agents
 
-- AI add and AI organize can have your plugins do the work: write "Add a habit: 8 glasses of water a day", AI says what it would do, and once you tap "Run" the Habits plugin does it, which can be undone as a whole. "Use by AI" on a plugin's page lets it run right away without asking, or keeps AI from using it.
+- AI add and AI organize can have your plugins do the work, as in "Add a habit: 8 glasses of water a day", which Habits adds once you confirm and which can be undone as a whole; a plugin's page can set it to "Run right away" or "Never".
 
 ### Improvements
 
@@ -48,7 +48,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Apps
 
-- A new page of the settings, "Sound and haptics", sets how loud the sound when done and each plugin's sounds are, from muted to twice as loud, heard as you let go of the slider. "Sound when done" and "Haptic feedback" moved there from "Lists and adding".
+- The settings have a new page, "Sound and haptics", with a slider for how loud the sound when done and each plugin's sounds are, from muted to twice as loud; "Sound when done" and "Haptic feedback" moved there too.
 - The sounds when done, themes' included, are now equally loud.
 
 ### Fixes
@@ -65,7 +65,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Appearance
 
-- In the Glass theme with the bottom bar docked, the marker lines up with the first and last tabs.
+- The marker of the bottom bar lines up with the first and last tabs: the one of Glass when the bar is docked, and the underline of themes such as Paper when it floats.
 - On Android phones with an older system WebView, the page now runs under the status and navigation bars too, so the background of Glass and other themes is no longer cut off there.
 
 #### Apps

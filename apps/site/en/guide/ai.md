@@ -131,7 +131,7 @@ When you mention a plugin, AI can have it do the work, with no need to open the 
 The bar afterwards has "Undo", which takes back what the plugin did too.
 
 - **What to say**: the plugin's name, or a word its author has given it, like "habit" or "check in". Tap a plugin in "Settings → Plugins": the words it goes by are listed under "Use by AI".
-- **Confirming first**: for a plugin you trust, choose "Run right away" under "Use by AI", and there is nothing to tap from then on; choose "Never" to keep AI from using it.
+- **Confirming first**: for a plugin you trust, choose "Run right away" under "Use by AI", and in AI add there is nothing to tap from then on; in AI organize, what comes along with other suggestions still waits for you to apply them, unless "Apply when done" is on. Choose "Never" to keep AI from using it.
 - **Where it runs**: on one of your devices with NextTodo open and the plugin on. If you are told there is none, open one, then tap "Run".
 - **When it can't**: if the plugin has no such feature, you are told why, and what you wrote becomes a task as ever. AI can't use a plugin whose author has written no actions for it: let the author know.
 - **What else is sent to the provider**: when you mention a plugin, the model is asked once more, with your text, the tasks just made, the plugin's description and what is in the plugin already (which habits you have, say).

@@ -259,7 +259,7 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
 
 There are two kinds: one opens a page of yours, the other does something without opening the app.
 
-**Opening a page**: since 1.9, an element with `data-open` in the `html`, the `id` of one of the pages in `plugin.json`, opens that page when tapped, with no second tap once your plugin is open. With `data-item` too (up to 64 characters), the page reads that from `nt.context.item`, as for an item in the [sidebar](#sidebar). Say a card of notes, where "+" starts one and each opens itself:
+**Opening a page**: since 1.9, an element with `data-open` in the `html`, the `id` of one of the pages in `plugin.json` (`nt.cards.set` fails with any other), opens that page when tapped, with no second tap once your plugin is open. With `data-item` too (up to 64 characters), the page reads that from `nt.context.item`, as for an item in the [sidebar](#sidebar). Say a card of notes, where "+" starts one and each opens itself:
 
 ```ts
 const safe = (s) => s.replace(/[&<]/g, (c) => `&#${c.charCodeAt(0)};`); // A title may have < and & in it
@@ -457,7 +457,7 @@ rain.stop();
 - The first is the one the user hears in the settings: put the one that plays most often there.
 - `loudness` (1–100, 100 by default) is for a sound meant to be softer than the others, 50 being half as loud. Have ticking or background sound, which goes on, softer.
 - The files are MP3 or WAV, up to 1 MB each, 16 at most. One not looping plays for 60 seconds at most. For a loop, use WAV: on iPhones and Macs an MP3 gets a little silence at both ends, and the pause can be heard.
-- On the web, in a browser, a page can be heard only once the user has clicked it, a rule of browsers; what was asked for before then isn't played, nor made up for later.
+- On the web, in a browser, a page can be heard only once the user has clicked it, a rule of browsers; a single sound asked for before then isn't played, then or later, and a loop starts once it can be heard.
 
 **Playing them yourself**: `<audio>`, `<video>` and Web Audio work too, the audio put into the page (`npm run build` turns what is imported into `data:`), or, with `network`, from the sites named (`<audio src="https://…">`, since 1.5); it stops as the page closes. These follow the level the user sets too, with no code of yours, but aren't made equally loud, and can't be tried in the settings; `<audio>` and `<video>` get no louder over 100%, and on iOS don't follow it at all. So use `nt.ui.sound` where you can.
 
