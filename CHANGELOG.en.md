@@ -10,6 +10,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On phones with an older system WebView, long titles of prerequisites and follow-ups in a task's details no longer cover the date and the remove button.
 
+#### Plugins
+
+- On Android phones with a font of their own, a plugin's page no longer shows its text in another font first.
+
 #### Appearance
 
 - In the Glass theme with the bottom bar docked, the marker lines up with the first and last tabs.

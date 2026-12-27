@@ -8,7 +8,16 @@ import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } f
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 if (start.zone !== null) goBy(start.zone);
-for (const { family, url, weight, unicodeRange } of start.faces) document.fonts.add(new FontFace(family, `url(${JSON.stringify(url)})`, { display: "swap", weight, unicodeRange }));
+
+/** How long the text waits for the phone's own fonts, which every frame reads anew: unseen, rather than change before
+ * the user's eyes. */
+const FONTS_MS = 800;
+for (const { family, url, weight, unicodeRange } of start.faces) {
+  const face = new FontFace(family, `url(${JSON.stringify(url)})`, { display: "block", weight, unicodeRange });
+  document.fonts.add(face);
+  setTimeout(() => (face.display = "swap"), FONTS_MS);
+}
+
 const send = (m: FromFrame) => parent.postMessage(m, "*");
 
 /** The rules of the page's plain buttons and fields, as NextTodo draws its own (look.ts): after frame.css, before the
