@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- For shifts, the row for the days you work is called "Days of the cycle" instead of "Days on".
+
 #### Folders and tags
 
 - "Add a filter page" has "Starred" under "Common": one tap makes a page of the tasks with a star.
