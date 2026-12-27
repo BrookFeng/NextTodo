@@ -29,7 +29,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
   - 键盘：ArkWeb 的 `keyboardAvoidMode` 设为让页面变矮（`RESIZE_CONTENT`），同 Android 的 WebView。
   - 缩放：关掉 ArkWeb 默认开着的双指缩放（`zoomAccess(false)`），整个页面不跟着放大，同 Android 和 iOS 的 App；关系图、图片查看照样能捏合缩放。
   - 深色：ArkWeb 的 `darkMode` 默认是关的，页面的 `prefers-color-scheme` 总是浅色，所以设为跟随系统（`WebDarkMode.Auto`）。
-  - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 Android 的 SystemBars；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。
+  - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 [Android](android.md#结构)；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。
 - 本机模式下页面连 `http://127.0.0.1`：ArkWeb 允许混合内容（`mixedMode`），同 Android。
 
 ## 连接服务器

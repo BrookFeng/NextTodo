@@ -1,5 +1,5 @@
-/* Clear of the system's bars where there are any, a tablet's say, and of the banners. */
-.app.desk { padding: var(--safe-top) 0 var(--safe-bottom); }
+/* Clear of the system's bars and the camera's hole where there are any, on a tablet say, and of the banners. */
+.app.desk { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
 .desk-cols { --side-w: var(--sidebar); --pane-w: var(--pane); position: relative; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--pane-w); height: 100%; transition: grid-template-columns .2s var(--ease); }
 .desk-cols.side-closed { --side-w: 0px; }
 .desk-cols.pane-closed { --pane-w: 0px; }

@@ -279,8 +279,8 @@ open class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Their icons light over a dark page; and the window the page's colour, which shows where
-     * Capacitor leaves room for the bars rather than the page going under them. */
+    /** Their icons light over a dark page; and the window the page's colour, which shows as the keyboard comes and
+     * goes. */
     private fun paintBars() {
         val (color, dark) = page ?: return
         val window = activity.window
@@ -960,6 +960,7 @@ open class NextTodoPlugin : Plugin() {
      * not the quick add card's, which would take away a file just handed to another app; and what the page's
      * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面), as is the phone's font. */
     override fun load() {
+        PageInsets(bridge)
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
         ChosenFont.tell(bridge.webView, bridge.localUrl)

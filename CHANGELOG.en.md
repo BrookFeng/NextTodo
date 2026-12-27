@@ -27,6 +27,11 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - In the Glass theme with the bottom bar docked, the marker lines up with the first and last tabs.
+- On Android phones with an older system WebView, the page now runs under the status and navigation bars too, so the background of Glass and other themes is no longer cut off there.
+
+#### Apps
+
+- On phones with Android 14 or earlier and a newer system WebView, there is no longer an extra blank band at the top and bottom of the page, nor a gap between the add bar and the keyboard.
 
 ## 1.6.1425 · 2026-12-27
 
