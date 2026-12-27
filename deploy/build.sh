@@ -44,8 +44,9 @@ if ! docker info > /dev/null 2>&1; then
   echo "Docker 没有运行：Linux 版要在 Docker 里编译（docs/desktop.md#构建）" >&2
   exit 1
 fi
-# Each step's start, so that the log shows where the time goes.
-step() { echo "[$(date +%H:%M:%S)] $*"; }
+# Each step's start, so that the log shows where the time goes; from the lanes below too.
+exec 3>&1
+step() { echo "[$(date +%H:%M:%S)] $*" >&3; }
 step 依赖
 pnpm install --frozen-lockfile
 # Before the flags below, which would have the checks build everything again. Not again on a commit they
@@ -69,29 +70,8 @@ export NEXTTODO_VERSION=$version
 
 step 网页
 (cd apps/web && pnpm exec tsc && pnpm exec vite build)
-# The Linux app builds in Docker meanwhile, on the web app built here: linux.sh building it again would
-# rewrite it under the builds below.
-# In a process group of its own (`set -m`), which this script stops should it end before the Linux build
-# does (a step failing, Ctrl+C), rather than leave it running beside the next try; `docker run` passes the
-# signal on to the container.
-set -m
-# x86_64 first, then ARM: both at once would not fit in Docker's 2 GB.
-(
-  export NEXTTODO_WEB_BUILT=1
-  step "Linux x86_64"
-  apps/desktop/linux.sh --config "$tauri"
-  step "Linux ARM"
-  ARCH=arm64 apps/desktop/linux.sh --config "$tauri"
-  step "Linux 完成"
-) > target/linux.log 2>&1 &
-linux=$!
-set +m
-# The group may have ended by itself already.
-trap 'kill -- -$linux 2> /dev/null || true; wait $linux || true' EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 # The apps carry this build of the web app, as it is before compressing it for the server.
-(cd apps/web && pnpm exec cap sync android)
+(cd apps/web && pnpm exec cap sync)
 # A plugin change counts towards the native version only once its sync is committed
 # (docs/android.md#更新); otherwise old apps would load web builds that need it.
 synced=$(git status --porcelain -- apps/android)
@@ -100,46 +80,97 @@ if [[ -n $synced ]]; then
   echo "$synced" >&2
   exit 1
 fi
-# A release build keeps no Gradle daemon alive after it: left idling, one holds gigabytes for hours.
-step Android
-(cd apps/android && ./gradlew --no-daemon --quiet assembleRelease)
-step iOS
-(cd apps/web && pnpm exec cap sync ios)
-apps/ios/build.sh
-step 鸿蒙
-apps/harmony/build.sh
-step "macOS（Apple 芯片）"
-# CI keeps the dmg script from laying out the window in Finder, which needs a desktop session.
-(cd apps/desktop && CI=true pnpm tauri build --bundles app,dmg --config "$tauri")
-step "macOS（Intel）"
-(cd apps/desktop && CI=true pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg --config "$tauri")
-step Windows
-(cd apps/desktop && pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config "$tauri")
-step "等 Linux 版"
-# Compressing adds files to the web app, which the Linux app must have taken as it is.
-if ! wait "$linux"; then
-  tail -20 target/linux.log >&2
-  echo "Linux 版构建失败，完整输出在 target/linux.log" >&2
-  exit 1
-fi
+
+# The programs, in three lanes at once. Most of a build is one program optimized as a whole, two minutes on one core
+# and up to 5 GB: two at a time is what 16 GB hold beside Docker's 2 GB, the biggest once the Linux apps are done.
+linux() {
+  # On the web app built here: building it again would rewrite it under the other lanes.
+  export NEXTTODO_WEB_BUILT=1
+  # One after the other: both would not fit in Docker's 2 GB.
+  step "Linux x86_64"
+  apps/desktop/linux.sh --config "$tauri"
+  step "Linux ARM"
+  ARCH=arm64 apps/desktop/linux.sh --config "$tauri"
+  step "Linux 完成"
+}
+# The desktop app is a workspace of its own; what this lane builds of the other goes to a directory of its own, for in
+# target/ its cargo and the other lane's would wait for each other.
+apart=$PWD/target/apart
+computers() {
+  export NEXTTODO_CLI_TARGET=$apart
+  step "服务端 amd64"
+  cargo zigbuild --release --locked -p nexttodo-server --target x86_64-unknown-linux-musl --target-dir "$apart"
+  step "macOS（Apple 芯片）"
+  # CI keeps the dmg script from laying out the window in Finder, which needs a desktop session.
+  (cd apps/desktop && CI=true pnpm tauri build --bundles app,dmg --config "$tauri")
+  step "macOS（Intel）"
+  (cd apps/desktop && CI=true pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg --config "$tauri")
+  step Windows
+  (cd apps/desktop && pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config "$tauri")
+  step "macOS、Windows 完成"
+}
+phones() {
+  step Android
+  # A release build keeps no Gradle daemon alive after it: left idling, one holds gigabytes for hours.
+  (cd apps/android && ./gradlew --no-daemon --quiet assembleRelease)
+  step iOS
+  apps/ios/build.sh
+  step 鸿蒙
+  apps/harmony/build.sh
+  step "服务端 arm64 和 Linux 的命令行"
+  cargo zigbuild --release --locked -p nexttodo-server --target aarch64-unknown-linux-musl
+  # The desktop builds make those for macOS and Windows.
+  for arch in x86_64 aarch64; do
+    cargo zigbuild --release --locked -p nexttodo-cli --target "$arch-unknown-linux-musl"
+  done
+  step "手机完成"
+}
+# Each in a process group of its own (`set -m`), what it prints in target/<lane>.log. One that fails ends this script,
+# which stops the others however it ends (Ctrl+C too), rather than leave them running beside the next try;
+# `docker run` passes the signal on to the container.
+lanes=(linux computers phones)
+pids=()
+stop() {
+  # The first signal alone: another, as a second lane fails, would break this off.
+  trap '' INT TERM
+  # One may have ended by itself already.
+  for pid in "${pids[@]}"; do kill -- "-$pid" 2> /dev/null || true; done
+  local i code
+  for i in "${!pids[@]}"; do
+    code=0
+    wait "${pids[$i]}" || code=$?
+    # 143: stopped here.
+    if (( code != 0 && code != 143 )); then
+      tail -20 "target/${lanes[$i]}.log" >&2
+      echo "构建失败，完整输出在 target/${lanes[$i]}.log" >&2
+    fi
+  done
+}
+trap stop EXIT
+trap "trap '' INT TERM; exit 130" INT
+trap "trap '' INT TERM; exit 143" TERM
+set -m
+for lane in "${lanes[@]}"; do
+  (
+    trap '(( $? == 0 )) || kill -TERM $$' EXIT
+    trap - INT TERM
+    "$lane"
+  ) > "target/$lane.log" 2>&1 &
+  pids+=($!)
+done
+set +m
+for pid in "${pids[@]}"; do wait "$pid"; done
 trap - EXIT INT TERM
-step 服务端和命令行
-(cd apps/web && node scripts/compress.js)
-for arch in x86_64 aarch64; do
-  cargo zigbuild --release --locked -p nexttodo-server --target "$arch-unknown-linux-musl"
-done
-# The command line for Linux; the desktop builds made those for macOS and Windows.
-for arch in x86_64 aarch64; do
-  cargo zigbuild --release --locked -p nexttodo-cli --target "$arch-unknown-linux-musl"
-done
 
 step 打包
+# Adds files to the web app, which the apps above must have taken as it is.
+(cd apps/web && node scripts/compress.js)
 stage=target/deploy
 assets=target/release-assets
 rm -rf "$stage" "$assets"
 mkdir -p "$stage" "$assets"
 cp deploy/Dockerfile "$stage/"
-cp target/x86_64-unknown-linux-musl/release/nexttodo-server "$stage/nexttodo-server-amd64"
+cp "$apart/x86_64-unknown-linux-musl/release/nexttodo-server" "$stage/nexttodo-server-amd64"
 cp target/aarch64-unknown-linux-musl/release/nexttodo-server "$stage/nexttodo-server-arm64"
 cp -R apps/web/dist "$stage/web"
 
@@ -185,11 +216,11 @@ cp "$linux.deb" "$assets/NextTodo-linux-x64.deb"
 cp "$rpm" "$assets/NextTodo-linux-x64.rpm"
 cp "$arm_deb" "$assets/NextTodo-linux-arm64.deb"
 cp "$arm_rpm" "$assets/NextTodo-linux-arm64.rpm"
-cp target/aarch64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-arm64"
-cp target/x86_64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-x64"
+cp "$apart/aarch64-apple-darwin/release/nexttodo" "$assets/nexttodo-macos-arm64"
+cp "$apart/x86_64-apple-darwin/release/nexttodo" "$assets/nexttodo-macos-x64"
 cp target/x86_64-unknown-linux-musl/release/nexttodo "$assets/nexttodo-linux-x64"
 cp target/aarch64-unknown-linux-musl/release/nexttodo "$assets/nexttodo-linux-arm64"
-cp target/x86_64-pc-windows-msvc/release/nexttodo.exe "$assets/nexttodo-windows-x64.exe"
+cp "$apart/x86_64-pc-windows-msvc/release/nexttodo.exe" "$assets/nexttodo-windows-x64.exe"
 # The server hands out the same, for agents to install the version it runs (docs/design/agent-setup.md).
 mkdir "$stage/web/cli"
 for cli in nexttodo-macos-arm64 nexttodo-macos-x64 nexttodo-linux-x64 nexttodo-linux-arm64 nexttodo-windows-x64.exe; do

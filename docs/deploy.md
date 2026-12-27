@@ -237,16 +237,28 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 
 | 命令 | 做什么 |
 |---|---|
-| `deploy/build.sh` | 先跑全部检查（`check.sh`；发版前在干净的工作区里跑过 `./check.sh release` 的，这个提交就不再跑，见下），再构建全部，版本 `<deploy/version>.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
+| `deploy/build.sh` | 先跑全部检查（`check.sh`；发版前在干净的工作区里跑过 `./check.sh release` 的，这个提交就不再跑，见下），再构建全部，版本 `<deploy/version>.<提交数>`，[三条线同时](#构建的三条线)。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
 | `deploy/release.sh` | 发布已推送的提交，先用 `build.sh` 构建：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)）和 GitHub Releases：GitHub 上先传成草稿，同时推镜像，镜像推完再传 AtomGit，GitHub 的草稿断在半路时把缺的逐个补传，都传完才公开 GitHub 的版本（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：把“未发布”换成版本号和日期的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
-- 服务端、命令行和各个 App 里的服务端用同一套编译配置，根目录 `Cargo.toml` 的 `[profile.release]`：按体积优化、做 LTO、去掉符号，比默认的小四成（服务端 amd64 从 34.5 MB 减到 20.9 MB）。取整份数据这样的重请求慢约 5%，其余的一样，内存不变（一个账号 6500 项，2026-12-25）。wasm 用的 `[profile.web]` 只差留着符号；桌面 App 是另一个工作区，见[桌面 App](desktop.md#构建)。
+- 服务端、命令行和各个 App 里的服务端用同一套编译配置，根目录 `Cargo.toml` 的 `[profile.release]`：按体积优化、做 LTO、去掉符号，比默认的小四成（服务端 amd64 从 34.5 MB 减到 20.9 MB）。取整份数据这样的重请求慢约 5%，其余的一样，内存不变（一个账号 6500 项，2026-12-25）。分 4 个编译单元：只用 1 个，每个平台多编半分钟，压缩后也不更小（服务端 arm64 用 gzip 压缩后 9.3 MB 和 9.2 MB，2026-12-28）。wasm 用的 `[profile.web]` 只差留着符号；桌面 App 是另一个工作区，见[桌面 App](desktop.md#构建)。
 - 三个脚本都要求工作区干净。
 - `./check.sh release` 除了平时的检查，还照 `deploy/site.sh --app` 构建一次网页本机版，把通过的提交记在 `target/checked`。从那个提交以来只改了文档、官网教程、更新日志和版本号的，只重查它们弄得坏的：链接、插件教程里的示例和两份更新日志；所以代码定下来就可以先跑，写好更新日志以后再跑只要几秒。
 - 一个提交只构建一次：`build.sh` 全部构建完，最后才在 `target/deploy/commit` 记下构建开始时的提交，构建期间有了新提交或改动就报错、不记；再运行它（`release.sh` 和 `deploy.sh` 都先运行它）时，记的就是当前提交、两个目录都在的直接用。所以发版前可以先构建好，发布时只剩上传，约 4 分钟；上传失败重跑也不用重新构建。要重新构建的，先删掉 `target/deploy`。
 - `release.sh` 推送镜像或传 AtomGit 失败时停下，不发 GitHub Release；已经推上去的标签和传上去的文件不撤回，修好后在同一个提交上重跑（AtomGit 上同名的文件会被覆盖）。
 - 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
+
+### 构建的三条线
+
+每个平台的时间大多花在把一个程序当作整体优化（LTO）上：两分钟左右，只用一个核，最多占 5 GB 内存。所以 `build.sh` 先构建网页端，再三条线同时构建；两个这样的程序加上 Docker 的 2 GB，是 16 GB 内存放得下的：
+
+| 线，输出在 `target/<名字>.log` | 依次构建 |
+|---|---|
+| `linux` | Docker 里的 [Linux 桌面 App](desktop.md#构建)：x86_64、ARM |
+| `computers` | amd64 的服务端，macOS（Apple 芯片、Intel）、Windows 的桌面 App 和它们带的命令行 |
+| `phones` | Android、iOS、鸿蒙，arm64 的服务端，Linux 的命令行 |
+
+`computers` 编工作区的程序时用单独的目录 `target/apart`，两条线的 cargo 共用一个目录会互相等。哪条失败、按了 Ctrl+C，其他的都跟着停下：各自成一个进程组，`docker run --init` 把信号传给容器里的构建。服务端和 App 都改过的一次发布约 14 分钟；原来一条线，只换版本号也要 24 分钟（M4，2026-12-28）。
 
 ## 官网
 

@@ -167,7 +167,7 @@ links() {
 # again for a while goes, built again when wanted: incremental state after 3 days, a crate's build or a
 # build script's run after 21. Under the locks cargo builds under, those a cargo holds passed over; not
 # at all while a cargo runs, which may be running tests it built long ago and holds no lock for.
-python3 -I - target apps/desktop/src-tauri/target <<'EOF'
+python3 -I - target target/apart apps/desktop/src-tauri/target <<'EOF'
 import fcntl, re, shutil, subprocess, sys, time
 from pathlib import Path
 
