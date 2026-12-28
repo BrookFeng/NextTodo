@@ -18,6 +18,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Apps
 
 - The privacy lock's "Lock when the app starts" is now "Lock when opened": on computers, a window closed and opened again has to be unlocked too.
+- On macOS, NextTodo leaves the Dock once its main window is closed, staying in the menu bar, and is back when the window is opened.
 ### Fixes
 
 #### Tasks

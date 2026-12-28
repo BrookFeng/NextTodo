@@ -164,7 +164,7 @@ Requires macOS 14 or later.
 
 ### Menu bar and mini window {#mac-menu-bar}
 
-With the window closed, NextTodo stays in the menu bar, syncing and reminding; right-click the icon and choose "Quit" to quit.
+With the window closed, its Dock icon goes too, and NextTodo stays in the menu bar, syncing and reminding; right-click the menu bar icon and choose "Quit" to quit.
 
 Click its menu bar icon to pop up the mini window: it shows what's next, to check off tasks, quick add, and open a task's details to change them, all without opening the main window; the name at the top switches to "Agenda", "Week", "Month", "Timeline" or a folder.
 

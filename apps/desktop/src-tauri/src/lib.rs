@@ -61,7 +61,7 @@ pub(crate) const TRAY: &str = "tray";
 static DOUBLE: AtomicBool = AtomicBool::new(false);
 
 fn show(app: &AppHandle) {
-    // Started at login in the menu bar only, the app takes its place in the Dock with the window.
+    // In the menu bar only while the window is closed, or not opened since login, the app takes its place in the Dock with it.
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(ActivationPolicy::Regular);
     let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
@@ -608,6 +608,9 @@ pub fn run() {
                     if window.label() == "main" {
                         // The page locks, unless set not to: opening the window again is opening the app (docs/design.md#隐私锁).
                         let _ = window.emit_to("main", "closed", ());
+                        // Out of the Dock with the window, till `show` has both back.
+                        #[cfg(target_os = "macos")]
+                        let _ = window.app_handle().set_activation_policy(ActivationPolicy::Accessory);
                     }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
