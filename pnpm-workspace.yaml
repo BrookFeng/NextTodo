@@ -1,6 +1,9 @@
 packages:
   - apps/*
   - packages/*
+# Not installed by itself before a script or `pnpm exec`: node_modules is shared by who works here at once, and through the links to it
+# in a git worktree an install makes them point there, gone once that is.
+verifyDepsBeforeRun: warn
 minimumReleaseAgeExclude:
   - '@vitejs/plugin-react@6.2.1'
   - '@vitest/mocker@5.1.0'
