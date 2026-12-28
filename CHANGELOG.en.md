@@ -85,6 +85,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the window on Windows freezing again and again, for seconds to a minute or two, at times the whole computer with it, and in local mode saying "Can't reach the app's built-in server"; scrolling a list or resizing the window showed it most, with twenty or thirty tasks too.
 - Fixed "Reading the sync state failed" coming up every few seconds while the app's built-in server doesn't answer; it comes up once now.
 - Fixed updates on Windows stopping, with the app left closed, when another program such as antivirus software was reading NextTodo's main program just then.
+- Fixed the page in the iOS app sometimes zooming in after an action and only returning to its size on a double tap.
 
 ## 1.7.1448 · 2026-12-28
 
