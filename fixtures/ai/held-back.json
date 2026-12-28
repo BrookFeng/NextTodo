@@ -1,0 +1,152 @@
+[
+  {
+    "id": "held-cat",
+    "note": "一句话，没说时间",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "给猫买驱虫药" },
+    "expect": { "tasks": [1, 1], "facts": [["猫"], ["驱虫药"]], "description": false, "due": [] }
+  },
+  {
+    "id": "held-invoice",
+    "note": "后天之前",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "后天之前把发票寄出去" },
+    "expect": { "tasks": [1, 1], "facts": [["发票"]], "due": ["2026-11-06"], "start": [] }
+  },
+  {
+    "id": "held-hospital",
+    "note": "下下周几点，前一天晚上几点提醒",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/家人", "open_tasks": [], "text": "下下周二下午四点半陪我妈去医院复查，前一天晚上八点提醒我" },
+    "expect": { "tasks": [1, 1], "facts": [["妈"], ["医院"], ["复查"]], "due": ["2026-11-17 16:30 !1230"] }
+  },
+  {
+    "id": "held-gym",
+    "note": "到期日，提前一周提醒",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "健身房年卡 12 月 31 号到期，提前一周提醒我续费" },
+    "expect": { "tasks": [1, 1], "facts": [["健身房"], ["续费"]], "due": ["2026-12-31 !7d09:00 | 2026-12-31 @2026-12-24 09:00"] }
+  },
+  {
+    "id": "held-swim",
+    "note": "每周二四六",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/健康", "open_tasks": [], "text": "每周二四六晚上七点半游泳" },
+    "expect": { "tasks": [1, 1], "facts": [["游泳"]], "repeat": [["游泳", "2026-11-05 19:30 ~1w:2,4,6"]] }
+  },
+  {
+    "id": "held-plants",
+    "note": "每月两个日子",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每个月 1 号和 16 号给花施肥" },
+    "expect": { "tasks": [1, 1], "facts": [["施肥"], ["花"]], "repeat": [["施肥", "2026-11-16 ~1m:1,16"]] }
+  },
+  {
+    "id": "held-sale",
+    "note": "到点就做，提前几分钟叫",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "双十一零点抢空调，提前五分钟叫我" },
+    "expect": { "tasks": [1, 1], "facts": [["空调"]], "due": ["2026-11-11 00:00 !5 | 2026-11-11 00:00 @2026-11-10 23:55"] }
+  },
+  {
+    "id": "held-plan-b",
+    "note": "背景和要求都要在",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "老板说方案 A 不行，让我周四前出方案 B，预算控制在 3 万以内，PPT 不超过 10 页" },
+    "expect": { "tasks": [1, 1], "facts": [["方案 b"], ["3 万", "三万", "30000"], ["10 页"]], "due": ["2026-11-05"] }
+  },
+  {
+    "id": "held-deed",
+    "note": "拿到才能办下一件",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/买房", "open_tasks": [], "text": "先去派出所开户籍证明，拿到以后才能去房管局办过户" },
+    "expect": { "tasks": [2, 3], "order": ["证明", "过户"], "facts": [["派出所"], ["房管局"]] }
+  },
+  {
+    "id": "held-rename",
+    "note": "照抄的字和链接",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/开发", "open_tasks": [], "text": "把“周报”两个字改成“双周报”，首页和设置页都要改 https://git.example.com/app/issues/218" },
+    "expect": { "tasks": [1, 2], "facts": [["双周报"], ["首页"], ["设置页"]], "verbatim": ["https://git.example.com/app/issues/218"] }
+  },
+  {
+    "id": "held-summary",
+    "note": "已有的一件要用到它",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [{ "number": 31, "title": "写年终总结", "due": "2026-12-25" }], "text": "整理今年的项目数据和获奖情况" },
+    "expect": { "tasks": [1, 1], "facts": [["项目数据"], ["获奖"]], "after": [], "before": [31] }
+  },
+  {
+    "id": "held-licence",
+    "note": "从已有的一件做完算一个月",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [{ "number": 41, "title": "考驾照" }], "text": "拿到驾照以后一个月内去租车自驾一次" },
+    "expect": { "tasks": [1, 1], "facts": [["自驾"]], "due": [], "due_after": [["自驾", "30d"]], "after": [41] }
+  },
+  {
+    "id": "held-fuel",
+    "note": "记一笔昨天的",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/记账", "open_tasks": [], "text": "昨天给车加油花了 320，记一下" },
+    "expect": { "tasks": [1, 1], "facts": [["加油"], ["320"]], "done_on": [["加油", "2026-11-03"]], "due": [] }
+  },
+  {
+    "id": "held-lanterns",
+    "note": "农历的日子",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/家人", "open_tasks": [], "text": "正月十五带孩子去看花灯" },
+    "expect": { "tasks": [1, 1], "facts": [["孩子"], ["花灯"]], "due": ["2027-02-20"], "repeat": [] }
+  },
+  {
+    "id": "held-rent-en",
+    "note": "英文的每月一次",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/Home", "open_tasks": [], "text": "Pay rent on the 1st of every month, $1,450 via Zelle" },
+    "expect": { "tasks": [1, 1], "facts": [["rent"], ["1,450", "1450"], ["zelle"]], "repeat": [["rent", "2026-12-01 ~1m"]] }
+  },
+  {
+    "id": "held-plumber-en",
+    "note": "英文，两件事",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/Home", "open_tasks": [], "text": "Call the plumber tomorrow morning about the leaking sink; also order a new water filter" },
+    "expect": { "tasks": [2, 2], "facts": [["plumber"], ["sink"], ["filter"]], "dated": [["plumber", "2026-11-05"]] }
+  },
+  {
+    "id": "held-vaccine",
+    "note": "标签在开头，带着东西",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "tags": ["宝宝", "工作"], "text": "#宝宝 周六上午九点打疫苗，带上接种本" },
+    "expect": { "tasks": [1, 1], "facts": [["疫苗"], ["接种本"]], "tags": [["疫苗", ["宝宝"]]], "absent": ["#"], "due": ["2026-11-07 09:00"] }
+  },
+  {
+    "id": "held-folders",
+    "note": "两件事归两处",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "folders": ["/", "/工作", "/育儿", "/旅行"], "text": "给娃报名周末的画画班；把上次出差的车票报销了" },
+    "expect": { "tasks": [2, 2], "folders": [["画画", "/育儿"], ["报销", "/工作"]] }
+  },
+  {
+    "id": "held-bill",
+    "note": "日历上点着一天",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "day": "2026-11-20 星期五", "text": "交电费" },
+    "expect": { "tasks": [1, 1], "facts": [["电费"]], "description": false, "due": ["2026-11-20"] }
+  },
+  {
+    "id": "held-voice-codes",
+    "note": "开会时想到的一大段口述",
+    "input": { "local_time": "2026-11-02 09:15 星期一", "folder": "/小程序", "open_tasks": [], "text": "那个我刚才开会的时候想到啊，咱们小程序那个登录页，用户老是反馈说收不到验证码，我觉得应该先排查一下短信通道，然后呢再加一个语音验证码作为备选，对，最好这周五之前能有个结论" },
+    "expect": { "tasks": [1, 3], "facts": [["登录"], ["短信通道"], ["语音验证码"], ["2026-11-06"]] }
+  },
+  {
+    "id": "held-shift",
+    "note": "做一休一，后天开始",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "做一休一，后天开始，每个班晚上七点前到岗打卡" },
+    "expect": { "tasks": [1, 1], "facts": [["打卡"]], "repeat": [["打卡", "2026-11-06 19:00 ~1on1off"]] }
+  },
+  {
+    "id": "held-assigned",
+    "note": "两个人各一件，同一个期限",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/年会", "open_tasks": [], "people": [{ "username": "junie", "name": "Junie", "me": true }, { "username": "li", "name": "小李" }], "text": "小李负责订场地，我来写主持稿，都要下周三前搞定" },
+    "expect": { "tasks": [2, 2], "assigned": [["场地", ["li"]], ["主持稿", ["me"]]], "due": ["2026-11-11", "2026-11-11"] }
+  },
+  {
+    "id": "held-water",
+    "note": "每天，明说不用提醒",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/健康", "open_tasks": [], "text": "每天喝 8 杯水，不用提醒" },
+    "expect": { "tasks": [1, 1], "facts": [["水"], ["8 杯", "八杯"]], "repeat": [["水", "2026-11-04 ~1d"]] }
+  },
+  {
+    "id": "held-stove",
+    "note": "从现在算几小时后提醒",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "两小时后提醒我关火" },
+    "expect": { "tasks": [1, 1], "facts": [["关火"]], "due": ["2026-11-04 18:30 !0 | 2026-11-04 18:30 @2026-11-04 18:30"] }
+  },
+  {
+    "id": "held-reading",
+    "note": "一直到哪天为止的每天",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "每天晚上读 20 页《三体》，读到月底" },
+    "expect": { "tasks": [1, 1], "facts": [["三体"], ["20 页"]], "repeat": [["三体", "2026-11-04 ~1d..2026-11-30"]] }
+  }
+]

@@ -304,6 +304,9 @@ impl CallState {
     }
 }
 
+/// The most tasks a tidying may be of alone: as many as the model is shown of a folder's.
+pub const MAX_JOB_TASKS: usize = 200;
+
 /// What a recap's report goes over: the days from `from` to `to`, both in, and of the user's tasks those
 /// the recap's filter on the device that asked lets through.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -374,11 +377,10 @@ pub struct AiJob {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub apply: bool,
-    /// Organizing left what of the text asks to change tasks there are, which it doesn't do: that is
-    /// the text now, failed with why, for tidying the folder (docs/ai.md#添加).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional, as = "Option<bool>")]
-    pub to_tidy: bool,
+    /// Only a tidying's, of these tasks alone, which its folder has in it (docs/ai.md#ai-修改); none for all the folder's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<TaskId>>", optional)]
+    pub tasks: Vec<TaskId>,
     /// Only a recap's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

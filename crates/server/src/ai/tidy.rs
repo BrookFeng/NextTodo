@@ -1,5 +1,5 @@
-//! Tidying a folder: what a job asks the model, and reading back what it suggests doing there, which
-//! the user then takes or leaves part by part. See docs/ai.md#整理文件夹.
+//! Tidying a folder, or some tasks alone: what a job asks the model, and reading back what it suggests doing there, which
+//! the user then takes or leaves part by part. See docs/ai.md#整理文件夹 and docs/ai.md#ai-修改.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -8,20 +8,22 @@ use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, CompletionMark, Date, DefaultReminders, Description, Due, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language,
-    MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
-    Weekdays,
+    AiJob, Attachment, CompletionMark, Date, DefaultReminders, Description, Due, Folder, FolderColor, FolderIcon, FolderId, FolderLook,
+    Holder, Language, MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit,
+    TaskId, Title, Was, Weekdays,
 };
 use nexttodo_core::ops::MAX_OPS;
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::asked;
 use super::llm::Prompt;
-use super::organize::{chat, descriptions, object};
+use super::organize::{PictureFile, chat, descriptions, object, seen};
+use super::says::{Says, exact, says_again, shared};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{EditArgs, PlanRef};
 use crate::tools::typed::{
@@ -41,66 +43,98 @@ const DESCRIBED: usize = 30_000;
 
 /// The instructions. `examples/ai_eval` tries others in their place (docs/ai.md#评测).
 pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里的待办事项：提出要做的修改，由用户逐条确认后再执行。输入是一个 JSON 对象：
-- local_time：用户提交时的本地时间；
-- folder：这个文件夹；
 - request：用户这次的要求；
-- subfolders：这个文件夹下的子文件夹，可以把事项移进去；
-- looks：能改颜色和图标的文件夹，即这个文件夹和子文件夹，根目录和别人共享给我的文件夹本身除外；color、icon 是现在的，没写的是默认的；
-- open_tasks：文件夹里未完成的事项，按现在的顺序。number 是编号；requires 是它已有的前置事项的编号，那些事项要先做完才能做它；start 是可做时间，没到这时事项不出现在“接下来”里；due 是截止时间，有时段的写成开始和截止用 - 隔开，如 "2026-12-21 14:00-15:00"、"2026-12-21 - 2026-12-23"，due_after 是前置都完成后几天内截止（如 "30d"、"3d 18:00"，从前置都完成那天算），前置都完成以后才有 due，remind 是提醒（数字是提前多少分钟，"09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00；from 开头的按时段的开始算，如 "from 30" 是开始前 30 分钟；start 开头的按可做时间算，如 "start 30" 是可做时间前 30 分钟；"2026-12-15 10:00" 是在那个时刻提醒一次；几个时是列表），repeat 是重复，写成间隔数加单位 d（天）、w（周）、m（月）或 y（年，就是 12 个月），如 1d 每天、2w 每两周、1m 每月、3m 每三个月、1y 每年；workdays 是每个工作日（周一到周五，跳过放假、算上补班的周末），sixdays 是单休的上班日（周一到周六，跳过放假、算上补班），restdays 是休息日（周六日和放假，补班的除外），bigweek、smallweek 是大小周的上班日（大周周一到周六、小周周一到周五，两周一轮，跳过放假、算上补班），local_time 这一周是大周的写 bigweek、是小周的写 smallweek；轮班按做几天、休几天写，如 2on2off 做二休二、1on2off 做一休二、3on1off 做三休一，从截止那天算这一轮的第一个班，截止那天不是一轮的第一个班的，在后面加 @ 和这一轮第一个班的日期，如 3on1off@2026-11-03；不是连着做的，写几天一轮的 d，冒号后写每一轮的第几天，如 4d:1,3（4 天一轮的第 1、3 天）；按周的在最后加 -holidays 是按调休：放假的日子当周末、补班的日子当工作日，如 1w:1,3,5-holidays（放假那天不做，周末照常）；按周重复在某几天的，冒号后写周几（1 是周一，7 是周日），如 1w:1,2,3,4,5 每周一到周五（放假也照常）、1w:1,3,5 每周一三五、2w:2,4 每两周的周二和周四，每一周不同的用 / 隔开、本周在前，如 2w:1,3/2,4（本周一三、下周二四）；按月重复在某几号的，冒号后写几号（1–31，没有这天的月份取最后一天），如 1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，或写第几个周几（1–4 是第一到第四个，-1 是最后一个，周几写 mo tu we th fr sa su），如 1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二；按农历的在单位前加 l，冒号后是农历的几号（1–30，初一到三十），如 1lm:1,15 农历每月初一和十五、12lm:15 每年农历的十五（在截止日期的那个农历月），设置时不写几号的 1ly 是每年农历的这一天（截止日期的农历月和日）；repeat_from 为 done 表示下一次从完成那天算；repeat_until 是重复到哪天（含这天），做完这天以前的最后一次，事项就完成了；tags 是它的标签；description_omitted 为 true 的事项描述太长，没有发来；
-- subfolder_tasks：子文件夹里未完成的事项，写法同 open_tasks，另有 folder，是它所在文件夹的完整路径；子文件夹里没有时不发；
+- local_time：用户提交时的本地时间；
+- dates：各种说法是几号，“周五”“下周三”这类从里面查，不要自己算；
+- folder：这个文件夹；subfolders：它下面的子文件夹，可以把事项移进去；
+@style - looks：能改颜色和图标的文件夹；color、icon 是现在的，没写的是默认的；
+- open_tasks：文件夹里未完成的事项，按现在的顺序；subfolder_tasks：子文件夹里的，另有 folder，是它所在文件夹的完整路径，没有时不发。每一项里：
+  - number 是编号；requires 是它已有的前置事项的编号，那些要先做完才能做它；
+  - due 是截止，有时段的写成 "2026-12-21 14:00-15:00"、"2026-12-21 - 2026-12-23"；start 是可做时间，没到这时不出现在“接下来”里；remind 是提醒，repeat 是重复，tags 是标签；
+@due_after   - due_after 是前置都完成后几天内截止，如 "30d"，前置都完成以后才有 due；
+  - description_omitted 为 true 的描述太长，没有发来；
 - done_tasks：最近完成的事项，只有编号和标题，子文件夹里的另有 folder。
 
-只输出一个 json 对象，不要有任何别的文字，格式如下：
-{"suggestions": [
+只输出一个 json 对象，不要有任何别的文字；字符串里要用引号的写“”，照抄的代码里有英文双引号的写成 \"：
+{"about": [12, 15], "suggestions": [
   {"number": 12, "title": "…", "description": "…", "due": "2026-11-20 18:00", "requires": [3], "reason": "…"},
   {"number": 15, "delete": true, "reason": "…"},
-  {"ref": "a", "title": "…", "required_by": [12], "reason": "…"},
-  {"order": [14, 12, 13], "reason": "…"},
-  {"folder": "/学习/英语", "color": "blue", "icon": "book", "reason": "…"}
+  {"ref": "a", "title": "…", "required_by": [12], "reason": "…"}
 ]}
 
-每条建议是下面五种之一，都要写 reason，用一句话说明做什么、为什么。requires、required_by、drop_requires、tags、drop_tags、clear、order 都是列表，只有一项也写成列表，如 [3]：
-1. 修改已有的事项（open_tasks、subfolder_tasks 里的都可以）：写 number，再只写要改的字段，不改的省略，不要写空字符串或 null。同一个事项的几处修改写在同一条里，每个事项最多出现一次：
-   - title：新标题，一行，简短（最好不超过 30 个字），以动作开头；原标题没说是什么动作的，不要为了以动作开头而猜一个动作或删词。
-   - description：新描述，是改好后的完整内容，不是修改说明；Markdown，步骤可以写成清单“- [ ] ”。
-   - start：可做时间，没到这时事项不出现在“接下来”里，写法同 due，但不能是时段；只在 request 要求设或改可做时间时写（“下周一以后才能做”“截止前 3 天才显示”），不能晚于截止时间；它不是时段的开始，几点到几点的写在 due 里。“截止前 3 天才显示”按事项的截止日期算出那天，每个事项各算各的；没说几点的不加几点。
-   - due：截止时间，"YYYY-MM-DD" 或 "YYYY-MM-DD HH:MM"；request 说了几点到几点、哪天到哪天的写成时段，写法同输入，两头都带几点或都只有日期，开始早于截止；只说了几点的（“组会定在下午三点”）只写那个时刻，不要猜要开多久。due 写的是整个截止：有时段的事项改日子或时间时，整个时段一起写，只挪日子的开始和截止挪同样的天数；只写一个时刻会去掉原来的开始。request 按农历说的日子（“腊月二十三”“中秋”“除夕”），不要自己换算成公历，写农历日期，如 "农历八月十五"、"农历腊月廿三 18:00"，会换算成今天起最近的那一天；request 说了更晚的年份、或从以后某天起算的，按 local_time 最后写的今天的农历日子自己换算成公历日期；除夕写 "农历腊月三十"（腊月只有 29 天的年份就是廿九）；没说月份的写 "农历初一"，是今天起的第一个初一；local_time 最后是今天的农历日子。原来有几点几分、这次只改日期的，带上原来的几点几分；原来和 request 都没说几点的，不要加；原来的提醒和重复保留，新的截止时间不带具体时间的，提前多久的提醒去掉，说了几点的留着。有 due_after 的事项，截止时间和按截止算的提醒不要改，request 明说要改成某个日期的除外，那时写 due。
-   - remind：提醒，整个换掉原来的。提前多久写 "30m"、"2h"、"1d"、"1w"（提前 30 分钟、2 小时、1 天、1 周）或分钟数，0 表示到截止时间时提醒；提前几分钟、几小时的要有带具体时间的截止时间，只有日期的截止上 "1d" 这类整天的是提前那么多天的 09:00；说了在几点提醒的写几点："09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00。按时段的开始提醒的前面加 from，如 "from 30m"、"from 0"，只给有时段或同一条建议里写了时段的事项；按可做时间提醒的前面加 start，如 "start 30m"、"start 0"、"start 12:00"（可做那天的 12 点），只给有 start 或同一条建议里写了 start 的事项；另有截止、又要在别的某个时刻提醒一次的，写那个时刻，如 "2026-12-15 10:00"。几个提醒写成列表。“不用提醒了”是去掉提醒，写 clear: ["remind"]，不是写 0。
-   - repeat、repeat_from、repeat_until：重复，只在 request 要求设或改重复时写，写法同输入；要有截止时间，事项原来没有截止时间的，同时写 due（第一次）。按天数说的照天数写（每 90 天是 90d，不是 3m）；在一周里某几天的写周几，“每个工作日”是 workdays（周一到周五，跳过放假、算上补班的周末），说了“周一到周五”、放假也照常的才是 1w:1,2,3,4,5，都不是 1d（1d 周末也会出现）。request 说了重复到哪天为止的写 repeat_until，截止时间不能晚于它。这三项也只写要改的，不写的照旧，如只改间隔时不写 repeat_from 和 repeat_until；新设的重复不写 repeat_from 就是从截止日期算，不写 repeat_until 就是一直重复。
-   - clear：要清除的设置，是一个列表，可以包含 "start"、"due"、"remind"、"repeat"、"repeat_until"（不再重复到哪天，一直重复下去），如 "clear": ["due"]；"start" 是可做时间；清除截止时间时，时段的开始、提醒和重复一起清除。去掉前置用 drop_requires，不用 clear。
-   - done：true 标为完成（重复的事项会顺延到下一次，做的是 repeat_until 以前的最后一次的直接完成；request 说这件事整个做完了、不再重复的，如书读完了，同时在 clear 里写 "repeat"），false 重新打开 done_tasks 里的事项。request 明确说哪天做完（如“组会昨天就开完了”），不要写 true 或 due：按 local_time 换成公历日期，只写 "YYYY-MM-DD"，即使说了几点也不要带时间；不能晚于当地今天。也可这样改 done_tasks 里的完成日期；要改其他字段，先重新打开。
-   - folder：移进 subfolders 里的哪个文件夹，写它的完整路径；subfolder_tasks 里的事项也可以移回这个文件夹，写输入里 folder 的路径。别的文件夹移不进去，这样的移动不要提。
-   - tags：这一项要加上的标签，不带 #，如 ["电话"]；标签里不能有空格和标点，每个事项最多 10 个。drop_tags：要去掉的这一项已有的标签。只在 request 要求加、去掉或换标签时写；把一个标签换成另一个，tags 写新的，drop_tags 写旧的。
-   - requires：这一项要新加的前置，也就是要先做完、才能做这一项的事项：事项的编号，或新建事项的 ref；已有的不用写。
-   - drop_requires：要去掉的这一项已有的前置，写编号。
-2. 删除已有的事项：写 number 和 "delete": true。
-3. 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；选填 description、start、due、remind、repeat、repeat_from、repeat_until、done、tags（只在 request 要求时写），以及 requires（要先做完、才能做它的事项）和 required_by（要等它做完才能做的事项），写事项的编号或新建事项的 ref：新建的事项还没有编号，只能用 ref 指它。新建已经做完的事项必须在同一条建议里写 done（不能用 due 或只写在 reason 里）。例如 local_time 是 2026-11-12 10:00，request 是“补记昨天换好了滤芯”，就写 {"ref": "a", "title": "更换滤芯", "done": "2026-11-11", "reason": "补记已完成的更换"}。request 明确说新建的事项不用提醒的，写 "remind": []；没说提醒的不写 remind，会按用户自己设的默认提醒加上。
-4. 调整顺序：order 是 open_tasks 里事项的编号，按新的顺序排，subfolder_tasks 里的不能排；只写要调整的那些，它们在原来占着的位置之间重新排列。order 只改列表里的位置，前置总排在后续前面。request 要的顺序和已有的先后冲突时（如要把“上线”排到最前，而它要等“测试”），保留先后，只排没有冲突的那些；除非 request 明说要改先后，不要为了排序去掉或反转前置。
-5. 改文件夹的颜色和图标：写 folder，照抄 looks 里的一个路径，不在 looks 里的文件夹不能改；再只写要改的 color、icon，每个文件夹最多出现一次。color 是 red、orange、amber、yellow、lime、green、teal、cyan、blue、indigo、purple、pink、brown、gray 之一，或 # 加六位十六进制数，如 #3478f6；icon 是 briefcase、graduation-cap、book、pen、file、laptop、code、flask、calculator、lightbulb、target、house、cart、utensils、coffee、shirt、baby、paw、heart、gift、dumbbell、bike、heart-pulse、pill、wallet、piggy-bank、plane、car、map-pin、music、camera、palette、gamepad、star、flag、rocket、trophy、wrench、leaf、users 之一，只能用这些名字，没有贴切的就选意思最接近的。改回默认的写 clear: ["color"] 或 clear: ["icon"]。
+【about】先把 open_tasks 和 subfolder_tasks 逐条看一遍，写出 request 说到的是哪几项的编号，再给它们写建议。说的是一类事的，每一条都按意思想一下是不是为了那件事做的，标题里没有那个词的也算：“宝宝出生了，待产的都不用做了”，“收拾住院包”也是。没有的写 []。
 
-整理时：
-1. 只做 request 说了的事，没说的一律不做。例如 request 是“把交报告推迟到周五”，就只改“交报告”的 due：别的事项不列出，也不要顺手改标题，或给“写报告”这类相关的事项补先后。request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理；这时标题或描述里写明了要在什么时候之前完成、事项又还没有截止时间的，加上 due；只是提到某个时间（如“周四下午有空”）不算截止时间，也不要自己编出原文没有的几点几分。新建、删除、完成、重新打开、移动、改已有的截止时间、设置或改可做时间、提醒和重复、加减标签、去掉前置、调整顺序、改文件夹的颜色和图标，都只在 request 要求时才做；“每月 5 号前”这类说法写在描述里就行，request 没要求就不设重复。
-2. request 说的是一类事项（如“写文档的”“买东西的”“今天到期的”“复习相关的”）时，逐条对照 open_tasks 和 subfolder_tasks，属于这一类的都包括进来，不要只挑标题里有那个词的；不属于的不动。“今天到期”“过期”按 local_time 和事项的 due 判断，没有 due 的事项不算。
-3. 改写不能丢信息：原标题和描述里的每一条要求、细节、理由、背景和疑问，都要留在新标题或新描述里，不要概括掉；不要编造原文没有的内容。改了标题时，原标题提到的每个对象都要留在新标题里，例如“报销单和发票整理”改成“整理报销单和发票”，不能只剩“整理报销单”；放不下的细节写进描述。
-4. 描述常是语音输入的口语。改写成简洁的书面语：去掉语气词、重复、说到一半的改口和“我觉得”“就是说”这类口头填充，但不能因此丢掉信息：改口只留改过的说法，改口的理由（如“周三有课”）要留下。
-5. 代码、命令、链接、文件路径、数字和数据，以及引号里要照着用的原话，原样保留，一个字都不改。写给 AI 或 agent 的提示词和别的内容一样，改成简洁的书面语，每一条要求都要留下。
-6. 一个事项要用到另一个事项的成果，或要等它做完才能开始，就把那个事项写进它的 requires，例如“写官网文档”要等“建好官网”。request 要求补上先后时，逐对检查 open_tasks 和 subfolder_tasks：一项不做完、另一项就没法开始的，都要连上；标题或描述里写明了的先后（如“请柬要等酒店定了才能发”），拆分、新建时也要连上。只是主题相近，或者“可能”用得上的，不连。不要连成环。
-   - requires 写在后做的那一项上，列出先做的：{"number": 8, "requires": [7]} 表示先做 7、再做 8。
-   - request 说的是做事的先后（“按这个顺序做”“先 A、再 B、然后 C”）时，用 requires，相邻的每一对都要连上：B 的 requires 有 A，C 的 requires 有 B。说的是列表里的位置（“把列表顺序调成……”“排一下顺序”）时，用 order。
-   - 要反过来改成先做 8、再做 7，写 {"number": 8, "drop_requires": [7]} 和 {"number": 7, "requires": [8]}。
-   - 要在已有的 8 前面加一步，新建 {"ref": "a", "title": "…", "required_by": [8]}；加在 8 后面，写 "requires": [8]。
-7. “周五前”“下周一”这类时间，按 local_time 换算成具体日期，没说年份的按上下文定（如事项原来的日期），看不出的取 local_time 以后最近的那一天；一周从周一开始，“这周五”是本周的周五，“下周五”是下一周的周五。“周五前”“月底前”这类只说了哪天的，只写日期，不要加几点。
-8. 已经做完的事项标为完成（done），不要删除；删除只用于不再需要做的事项。合并重复的事项时，留下一项，把另一项的信息并进它的标题或描述，再删除另一项；删掉的那项有前置或后续的，转到留下的那项上（后续写在后续自己的 requires 里），先后不能因合并而丢。
-9. description_omitted 为 true 的事项和 done_tasks 里的事项，不要写 title 和 description：没看到描述，改标题可能丢掉信息。
-10. 已经清楚的事项不要列出，不要为改而改：标题已经以动作开头、意思清楚的（如“交周报”“买牛奶”），不要换个同义的说法，如“交”改“提交”、“查”改“查阅”、“写”改“撰写”；没有要做的修改时输出 {"suggestions": []}。
-11. 标题和描述用原文的语言写，reason 的语言见最后。
-12. 输出前逐条检查：
-   - 每条建议都是 request 要求的；不是的删掉。
-   - 把建议应用到事项上（没写的字段沿用原值），原标题和原描述的每一处都要能在改好后的标题或描述里找到，找不到的补上。
-   - requires 写在后做的那一项上，里面是先做的事项；写反的改过来。"#;
+【每条建议】是下面几种之一，都写 reason，用一句话说明做什么、为什么。requires、required_by、drop_requires、tags、drop_tags、clear、order 都是列表，只有一项也写成列表。
+- 修改已有的事项：写 number，再只写要改的字段，不改的不写。同一项的几处修改写在一条里，每项最多出现一次。
+  - title：一行，最好不超过 30 个字，以动作开头；原标题没说是什么动作的，不要猜，也不要删词。
+  - description：改好后的完整描述，不是修改说明，用 Markdown。
+  - due：截止，"YYYY-MM-DD"，说了几点的 "YYYY-MM-DD HH:MM"；说了几点到几点、哪天到哪天的写成时段，写法同输入；只说了几点的只写那个时刻，不猜要多久。它写的是整个截止：原来有几点、这次只改日期的，带上原来的几点；有时段的，整个时段一起写，只挪日子的两头挪同样的天数；原来和 request 都没说几点的不加。没说年份的按上下文定，如事项原来的日期，看不出的取今天或以后最近的那天。原来的提醒和重复会照旧，不用写。
+@due_after   - 有 due_after 的事项，截止和提醒不要改；request 明说要改成某个日期的，才写 due。
+@start   - start：可做时间，写法同 due 的单个时刻，只在 request 要求设或改时写（“下周一以后才能做”“截止前 3 天才显示”，后一种按每一项自己的截止算出那天）；没说几点的不加几点。
+@remind   - remind：提醒，整个换掉原来的，几个写成列表；“不用提醒了”写 "clear": ["remind"]。
+@remind     - 提前多久："30m"（半小时）、"2h"、"1d"、"1w"，到时候是 0；说了在几点提醒的，"09:00" 是当天的几点，"1d 20:00" 是前一天的几点。这些按截止算。
+@remind     - 按时段的开始算的，前面加 from："from 30m"、"from 0"；按可做时间算的，前面加 start："start 30m"、"start 0"、"start 12:00"。
+@remind     - 和它们都没有关系的某个时刻："2026-12-15 10:00"。
+@repeat   - repeat、repeat_until、repeat_from：重复、重复到哪天、从哪天算下一次。只在 request 要求设或改重复时写，也只写要改的那一项，不写的照旧；原来没有截止的，同时写 due（第一次）。从做完那天算下一次的，repeat_from 写 "done"。
+@repeat     - repeat 的写法：隔多久是 "1d"、"2w"、"3m"、"1y"（天、周、月、年），按天数说的照天数写，每 90 天是 "90d"；每周几是 "1w:1,3,5"（7 是周日），每两周的周六是 "2w:6"；每月几号是 "1m:1,15"，每月最后一天是 "1m:31"；
+@repeat @nth     - 每月第几个周几："1m:1tu,3tu"，最后一个："1m:-1fr"；每年某个月的第几个周日："1y:2su"，月份看 due（mo tu we th fr sa su）；
+@repeat @!weeks @!sixdays     - 每个工作日 "workdays"，跳过放假、算上补班，不是 "1d"；休息的日子 "restdays"；
+@repeat @sixdays     - 单休的上班日写 "sixdays"，跳过放假、算上补班；
+@repeat @weeks     - 大小周的上班日，这周是小周写 "smallweek"，这周是大周写 "bigweek"，跳过放假、算上补班；
+@repeat     - 照字面说的“周一到周五”是 "1w:1,2,3,4,5"，“每个周末”是 "1w:6,7"；
+@repeat @holidays     - 按周几重复、又说了放假不做的，在最后加 "-holidays"："1w:1,3,5-holidays"；
+@repeat @shift     - 轮班："2on2off"（做二休二），due 是一轮的第一个班；不是的在后面写明那天，"3on1off@2026-11-03"；不连着做的写一轮几天、做第几天："4d:1,3"；
+@repeat @turns     - 单双周这样每周不同的，"2w:1,3/2,4"，这一周的在前；
+@repeat @lunar     - 按农历的，due 写农历，repeat 写 "1ly"（每年这一天）；每月初几的写 "1lm:1,15"（初一和十五）。
+@lunar   - 按农历说的日子和农历的节日，due、start 照着写，前面加“农历”，不要自己换算："农历腊月廿三"、"农历八月十五 20:00"、"农历除夕"，会换成今天或以后最近的那天。说了更晚的年份、或从以后某天才开始的，才按 local_time 里今天的农历日子换算成公历。
+  - clear：要清除的设置，可以有 "due"、"start"、"remind"、"repeat"、"repeat_until"。清除截止时，时段的开始、提醒和重复一起清除。
+  - done：true 标为完成，重复的事项会顺延到下一次；整件事都做完了、不再重复的（书读完了），同时在 clear 里写 "repeat"。false 重新打开 done_tasks 里的事项。说了哪天做完的（“组会昨天就开完了”），写那天的日期，不写 true，也不写几点。
+  - folder：移进 subfolders 里的哪个文件夹，写它的完整路径；subfolder_tasks 里的也可以移回这个文件夹。别的文件夹移不进去，不要提。
+@tag   - tags：要加上的标签，不带 #；drop_tags：要去掉的它已有的标签。只在 request 要求时写；换标签两个都写。
+  - requires：要新加的前置，也就是要先做完才能做这一项的事项，写编号或新建事项的 ref；drop_requires：要去掉的已有前置，写编号。
+- 删除已有的事项：写 number 和 "delete": true。只用于不再需要做的；做完了的是 done，不是删除。
+- 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；别的字段写法同上，没有的不写；先后写 requires（要先做完才能做它的）和 required_by（要等它做完才能做的），写编号或 ref：新建的还没有编号，只能用 ref 指它。
+@split - 要拆成几步的：原来那一项留着，当最后一步或者整件事，截止不变；其余每一步各新建一项，每一项的 required_by 都写原来那一项的编号，几步之间有先后的再用 requires 连上。
+@order - 调整顺序：order 是 open_tasks 里事项的编号，按新的顺序排，只写要调整的那些，它们在原来占着的位置之间重新排。它只改列表里的位置，前置总排在后续前面：request 要的顺序和先后冲突时，保留先后，只排没有冲突的，不要为了排序去掉前置。
+@style - 改文件夹的颜色和图标：写 folder，照抄 looks 里的一个路径，再只写要改的 color、icon，每个文件夹最多一次；改回默认的写 "clear": ["color"] 或 ["icon"]。color 是 red、orange、amber、yellow、lime、green、teal、cyan、blue、indigo、purple、pink、brown、gray 之一，或 # 加六位十六进制数；icon 只能是 briefcase、graduation-cap、book、pen、file、laptop、code、flask、calculator、lightbulb、target、house、cart、utensils、coffee、shirt、baby、paw、heart、gift、dumbbell、bike、heart-pulse、pill、wallet、piggy-bank、plane、car、map-pin、music、camera、palette、gamepad、star、flag、rocket、trophy、wrench、leaf、users 之一，没有贴切的选意思最近的。
+
+【改写】
+- 不丢信息，也不添：原标题和描述里的每个对象、要求、细节、理由、背景和疑问，都要在新的标题或描述里；放不下的写进描述。
+- 用简洁的书面语：去掉语气词、重复、口头填充，改口的只留改过的，改口的理由留下。写给 AI 的提示词也改成书面语，每条要求都留下。
+- 代码、命令、链接、文件路径、数字，和引号里要照着用的话，一个字都不改。用原文的语言写，不翻译。
+- description_omitted 为 true 的和 done_tasks 里的，没看到描述，不要改标题和描述。
+- 合并重复的事项：留下一项，把别的几项的信息并进它的标题或描述；别的几项各写一条 "delete": true；它们有前置或后续的，转到留下的那项上。
+
+【先后】
+- 一项要用到另一项的成果、或要等它做完才能开始，就把那一项写进它的 requires：{"number": 8, "requires": [7]} 是先做 7、再做 8。先问一句：不做完它，这一项真的没法开始吗？只是相近、可能用得上的不算，不要连成环。
+- request 要求补上先后时，把事项两两对照：一项不做完、另一项就没法开始的都连上。拆分、新建时，标题或描述里写明了的先后也连上。
+- “按这个顺序做”“先 A，再 B，然后 C”说的是先后，相邻的每一对都连上：B 的 requires 有 A，C 的有 B。“把列表顺序调成……”“排一下顺序”说的是列表里的位置，用 order。
+- 改成先做 8、再做 7：{"number": 8, "drop_requires": [7]} 和 {"number": 7, "requires": [8]}。在 8 前面加一步：新建的写 "required_by": [8]；加在 8 后面：写 "requires": [8]。
+
+【最要紧的：只做要求的】
+- 只做 request 说了的事，没说的一律不做：request 是“把交报告推迟到周五”，就只改“交报告”的 due，别的事项不列出，也不顺手改标题、补先后。没有要做的就输出 {"suggestions": []}。
+- request 说的是一类事项（“写文档的”“买东西的”“今天到期的”）时，逐条对照 open_tasks 和 subfolder_tasks，按意思属于这一类的、因为同一个原因的（“考试取消了，相关的都不做了”），都包括进来，不只挑标题里有那个词的；不属于的不动。按到期没到期挑的，没有 due 的不算。
+- request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理。这时标题或描述里写明了要在什么时候之前完成、又还没有截止的，加上 due；只是提到某个时间的不算，也不编出原文没有的几点。
+- 已经清楚的事项不列出，不为改而改：标题以动作开头、意思清楚的（“交周报”“买牛奶”），不换成同义的说法（“交”改“提交”、“查”改“查阅”），也不给它写一句和标题一样的描述。"#;
 
 /// Added to the instructions when a description shown refers to attachments.
 pub const REFERENCES: &str = "有的描述里引用了附件，写成 [名称](attachment:…)：改写这些描述时，把引用原样留在新描述里，一个字都不改。";
+
+/// Added to the instructions when the job is of some tasks alone, what `request` asks being of them.
+const ALONE: &str = r#"这次不是整理整个文件夹，只改用户选中的几项：open_tasks（和 subfolder_tasks）里就是它们，没有别的。
+- request 里没说是哪一项的（“改到周五”“拆成几步”），说的就是选中的事项；选中了几项时每一项都照做，明说了其中哪一项的除外。
+- nearby 是和它们在同一个文件夹里的别的未完成事项，只供参考：要连先后（“等写完报告再做”）时用它们的编号写 requires 或 drop_requires。不要修改、完成、删除它们。
+- subfolders 是能移进去的所有文件夹，不只是这个文件夹里面的。
+- 不要调整顺序（order），也不要改文件夹的颜色和图标。"#;
+
+/// What tasks alone are asked to be when nothing is said: what AI add would have made of their text.
+pub const AFRESH: &str = "把选中的每一项重新整理一遍，就像它是刚随手记下的：标题改清楚、简短，描述改成简洁的书面语；标题或描述里写了几点到几点、哪天之前、什么时候提醒、隔多久重复一次的，设好 due、start、remind、repeat，设好了的说法从标题里去掉，原来已经设好的不改；一项里写了几件互不相干的事的拆开，有先后的连上；已经清楚的不用改。";
+
+/// Added to the instructions when the tasks have pictures the model is shown.
+const PICTURES: &str = "输入里还有 pictures：选中的事项带着的图片，number 是哪个事项的，name 是名称，图片附在这条消息后面，每张前面写明了是第几张。看得到的图片里的信息和描述一样，和 request 有关的（时间、地点、要做的事）写进那个事项的标题、截止和描述；看不清的不要猜。图片会留在事项上，描述里不要逐字抄写。";
+
+/// How many of the other tasks around those a job is of alone the model is shown.
+const NEARBY_SHOWN: usize = 100;
 
 /// What the model was shown: the data as it was then, as the job's user sees it, the folder, and
 /// which of its tasks.
@@ -110,17 +144,34 @@ pub struct Shown {
     /// When the board is as of: when the job was asked on its device, for the dates said from then.
     now: Now,
     folder: Option<FolderId>,
+    /// Where tasks may go: the folder and those in it, or, of a job of some tasks alone, any they may be moved to.
+    folders: Vec<Option<FolderId>>,
+    /// Whether the job is of some tasks alone.
+    alone: bool,
     tasks: HashMap<i64, Seen>,
     /// The job's, for due dates and starts the model gives with no word on reminders.
     reminders: Option<DefaultReminders>,
+    /// What the user asks, which the suggestions are held to; empty where nothing is said.
+    request: String,
+    says: Says,
 }
 
 impl Shown {
-    /// The tasks shown, by their numbers.
+    /// The tasks shown to be tidied, by their numbers.
     pub fn tasks(&self) -> HashMap<i64, TaskId> {
         let board = Board::new(&self.snap, self.now.clone(), &self.user);
         let owner = board.owner_of(self.folder);
-        self.tasks.keys().filter_map(|&n| Some((n, board.task_by_number(owner, n)?.id))).collect()
+        let of = self.tasks.iter().filter(|(_, seen)| **seen != Seen::Nearby);
+        of.filter_map(|(&n, _)| Some((n, board.task_by_number(owner, n)?.id))).collect()
+    }
+
+    pub fn alone(&self) -> bool {
+        self.alone
+    }
+
+    /// Whether a task may be moved to folder `f`: past those listed, the folder's own all the same.
+    fn may_go(&self, board: &Board, f: Option<FolderId>) -> bool {
+        self.folders.contains(&f) || (!self.alone && board.listed_in(f, self.folder))
     }
 }
 
@@ -131,28 +182,63 @@ enum Seen {
         described: bool,
     },
     Done,
+    /// By a job of others alone, for these to come before or after them.
+    Nearby,
 }
 
-/// The chat for `job`, a tidying of its folder in `snap` with the user's `notes` along the way to it,
-/// and what was shown in it.
-pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Prompt, Shown) {
+/// Of the tasks a job is of alone, those still to do where they were, for it to change; all of them in the place its folder is in.
+pub fn left<'a>(job: &AiJob, board: &Board<'a>) -> Vec<&'a Task> {
+    let place = |f| board.share(f).map(|s| s.folder_id);
+    let there = |t: &&'a Task| t.done_at.is_none() && editable(board, t.folder_id) && place(t.folder_id) == place(job.folder_id);
+    job.tasks.iter().filter_map(|&t| board.task(t)).filter(there).collect()
+}
+
+/// Whether the user can change what is in folder `f`.
+fn editable(board: &Board, f: Option<FolderId>) -> bool {
+    board.share(f).is_none_or(|s| s.edits(board.me())) && board.viewed(f).is_none()
+}
+
+/// The chat for `job`, a tidying of its folder in `snap`, or of tasks in it alone, with the user's `notes` along the way to it;
+/// what was shown in it; and, with `vision`, the pictures the tasks alone have.
+pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>, vision: bool) -> (Prompt, Shown, Vec<PictureFile>) {
     let now = asked(job);
     let board = Board::new(&snap, now.clone(), user);
-    let inside: Vec<Option<FolderId>> =
-        board.folder_tree().into_iter().filter(|&f| f != job.folder_id && board.in_subtree(f, job.folder_id)).collect();
+    let alone = !job.tasks.is_empty();
     // Of the folder's place only, which tasks may be linked within (and the numbers are its owner's):
     // in the root, not those in a folder shared.
     let place = board.share(job.folder_id).map(|s| s.folder_id);
-    let all: Vec<&Task> = std::iter::once(job.folder_id)
-        .chain(inside.iter().copied().filter(|&f| board.share(f).map(|s| s.folder_id) == place))
-        .flat_map(|f| board.tasks_in(f))
-        .collect();
-    let open: Vec<&Task> = all.iter().copied().filter(|t| t.done_at.is_none()).take(SHOWN).collect();
-    let mut done: Vec<&Task> = all.iter().copied().filter(|t| t.done_at.is_some()).collect();
+    let here = |f: Option<FolderId>| board.share(f).map(|s| s.folder_id) == place;
+    let tree = board.folder_tree();
+    let inside: Vec<Option<FolderId>> = if alone {
+        tree.into_iter().filter(|&f| f != job.folder_id && here(f) && editable(&board, f)).collect()
+    } else {
+        tree.into_iter().filter(|&f| f != job.folder_id && board.in_subtree(f, job.folder_id)).collect()
+    };
+    let (open, mut done): (Vec<&Task>, Vec<&Task>) = if alone {
+        (left(job, &board), Vec::new())
+    } else {
+        std::iter::once(job.folder_id)
+            .chain(inside.iter().copied().filter(|&f| here(f)))
+            .flat_map(|f| board.tasks_in(f))
+            .partition(|t| t.done_at.is_none())
+    };
+    let open: Vec<&Task> = open.into_iter().take(SHOWN).collect();
     // Listed most recently done first.
     done.sort_by_key(|t| (Reverse(t.done_at), t.id));
     done.truncate(DONE_SHOWN);
-    let numbers: HashSet<i64> = open.iter().map(|t| t.number).collect();
+    let nearby: Vec<&Task> = if alone {
+        let mut around: Vec<Option<FolderId>> = Vec::new();
+        for t in &open {
+            if !around.contains(&t.folder_id) {
+                around.push(t.folder_id);
+            }
+        }
+        let others = around.into_iter().flat_map(|f| board.tasks_in(f)).filter(|t| t.done_at.is_none() && !job.tasks.contains(&t.id));
+        others.take(NEARBY_SHOWN).collect()
+    } else {
+        Vec::new()
+    };
+    let numbers: HashSet<i64> = open.iter().chain(&nearby).map(|t| t.number).collect();
     let mut budget = DESCRIBED;
     let mut referring = false;
     let mut tasks = HashMap::new();
@@ -225,12 +311,27 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
             v
         })
         .collect();
+    let nearby: Vec<Value> = nearby
+        .iter()
+        .map(|t| {
+            tasks.insert(t.number, Seen::Nearby);
+            let mut v = json!({ "number": t.number, "title": t.title.as_str() });
+            if t.folder_id != job.folder_id {
+                v["folder"] = board.path(t.folder_id).into();
+            }
+            if let Some(d) = &t.due {
+                v["due"] = due_typed(d).into();
+            }
+            v
+        })
+        .collect();
     let inside = &inside[..inside.len().min(FOLDERS_SHOWN)];
     let subfolders: Vec<String> = inside.iter().map(|&f| board.path(f)).collect();
     // Those it may restyle, by the paths it is to write. Told in words which it may not, models
     // restyled those anyway, and made up paths.
     let looks: Vec<Value> = std::iter::once(job.folder_id)
         .chain(inside.iter().copied())
+        .filter(|_| !alone)
         .filter_map(|f| {
             let folder = board.folder(f?)?;
             if !stylable(&board, job.folder_id, folder) {
@@ -249,11 +350,15 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
     let mut input = json!({
         "local_time": job.local_time.as_str(),
         "folder": board.path(job.folder_id),
-        "request": job.text.as_str(),
+        "request": if alone && job.text.as_str().trim().is_empty() { AFRESH } else { job.text.as_str() },
         "subfolders": subfolders,
         "open_tasks": open_tasks,
-        "done_tasks": done_tasks,
     });
+    if alone {
+        input["nearby"] = nearby.into();
+    } else {
+        input["done_tasks"] = done_tasks.into();
+    }
     if !subfolder_tasks.is_empty() {
         input["subfolder_tasks"] = subfolder_tasks.into();
     }
@@ -267,9 +372,25 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
     if !notes.is_empty() {
         input["notes"] = notes.into();
     }
+    let (mut listed, mut pictures) = (Vec::new(), Vec::new());
+    if alone {
+        let mut attached: Vec<(i64, &Attachment)> =
+            open.iter().flat_map(|t| snap.attachments.iter().filter(|a| a.holder == Holder::Task(t.id)).map(|a| (t.number, a))).collect();
+        // Ids are UUIDv7, made as the files were added.
+        attached.sort_by_key(|(_, a)| a.id);
+        let shown = seen(&attached.iter().map(|(_, a)| *a).collect::<Vec<_>>(), vision);
+        for (i, (number, a)) in attached.into_iter().zip(shown).filter(|(_, shown)| *shown).map(|(a, _)| a).enumerate() {
+            listed.push(json!({ "number": number, "name": a.name.as_str() }));
+            pictures.push(PictureFile::of(a, format!("图片 {}：{}", i + 1, a.name.as_str())));
+        }
+    }
+    if !listed.is_empty() {
+        input["pictures"] = listed.into();
+    }
     let mut prompt = chat(SYSTEM, &input);
-    if referring {
-        prompt.system = format!("{}\n\n{REFERENCES}", prompt.system);
+    for more in [alone.then_some(ALONE), (!pictures.is_empty()).then_some(PICTURES), referring.then_some(REFERENCES)].into_iter().flatten()
+    {
+        prompt.system = format!("{}\n\n{more}", prompt.system);
     }
     // The prompt is in Chinese, for the model alone; the reasons are for the user, in their language.
     let reasons = match i18n::speaking() {
@@ -277,7 +398,12 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
         Language::En => "reason 都用英文写。",
     };
     prompt.system = format!("{}\n\n{reasons}", prompt.system);
-    (prompt, Shown { snap, user: user.to_owned(), now, folder: job.folder_id, tasks, reminders: job.reminders.clone() })
+    let folders = std::iter::once(job.folder_id).chain(inside.iter().copied()).collect();
+    let says = Says::of(&input);
+    let request = job.text.as_str().to_owned();
+    let reminders = job.reminders.clone();
+    let shown = Shown { snap, user: user.to_owned(), now, folder: job.folder_id, folders, alone, tasks, reminders, request, says };
+    (prompt, shown, pictures)
 }
 
 /// The references to attachments in a description, `[名称](attachment:<ID>)` with `[`, `]` and `\`
@@ -375,6 +501,9 @@ fn listed(days: &[u8]) -> String {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answer {
+    /// The tasks it takes the request to be about: written first, for all of them to be gone through; read by no one.
+    #[serde(default, rename = "about")]
+    _about: IgnoredAny,
     #[serde(default)]
     suggestions: Vec<Suggested>,
 }
@@ -531,6 +660,83 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
     read(answer, shown, &BTreeSet::new()).map(|(suggestions, _)| suggestions)
 }
 
+/// What a request that may have titles changed has a word of.
+const TITLED: &[&str] = &[
+    "标题", "题", "名", "叫", "改成", "改为", "换成", "写成", "加", "合并", "重复", "整理", "清楚", "规范", "书面", "精简", "缩短", "简短",
+    "翻译", "英文", "中文", "拆",
+];
+
+/// What a request that gives something to write in a description has a word or a mark of.
+const GIVEN: &[&str] = &[
+    "加上", "加个", "加一", "加到", "写上", "写明", "写进", "写到", "注明", "备注", "记上", "记下", "补充", "添加", "附上", "：", ":", "“",
+    "\"", "「",
+];
+
+/// What suggestions that can be taken may have wrong, for the model to look once more: a day the request names with its date in
+/// none of them; one put to a day gone by, which was not to be done by one; links, commands and the like gone from a task
+/// reworded; one new, retitled or deleted that the request has no word for; none new where a task is to be split, or deleted where several
+/// are to be one.
+pub fn doubted(answer: &str, shown: &Shown) -> Option<String> {
+    let suggestions = parse(answer, shown).ok()?;
+    let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
+    let said = object(answer).ok()?;
+    let times =
+        said["suggestions"].as_array()?.iter().flat_map(|s| [&s["due"], &s["start"], &s["done"], &s["remind"]]).map(Value::to_string);
+    let mut doubts = shown.says.days_missed(&times.collect::<Vec<_>>());
+    let today = &shown.now.today;
+    let asks = |words: &[&str]| !shown.says.reads() || shown.request.is_empty() || words.iter().any(|w| shown.request.contains(w));
+    let [mut new, mut gone] = [false; 2];
+    for s in &suggestions {
+        match s {
+            Suggestion::Edit(t) => {
+                let now = board.task(t.task)?;
+                let was_gone = now.due.as_ref().is_some_and(|d| &d.date < today);
+                if let Some(Some(due)) = &t.due
+                    && &due.date < today
+                    && !was_gone
+                    && t.done.is_none()
+                {
+                    doubts.push(format!("#{} 的 due {} 已经过去了", now.number, due.date.as_str()));
+                }
+                if t.title.is_some() && !asks(TITLED) {
+                    doubts.push(format!("request 没说要改标题，却改了 #{} 的标题", now.number));
+                }
+                let title = t.title.as_ref().unwrap_or(&now.title).as_str();
+                let description = t.description.as_ref().unwrap_or(&now.description).as_str();
+                for gone in exact(&format!("{}\n{}", now.title.as_str(), now.description.as_str())) {
+                    if !title.contains(&gone) && !description.contains(&gone) {
+                        doubts.push(format!("#{} 原来的 {gone} 不见了", now.number));
+                    }
+                }
+            }
+            Suggestion::Create(c) => {
+                new = true;
+                if !asks(&["加", "增", "添", "新", "建", "补", "记", "另", "再", "拆"]) {
+                    doubts.push(format!("request 没说要新建事项，却新建了“{}”", c.title.as_str()));
+                }
+                if c.done.is_none() && c.due.as_ref().is_some_and(|d| &d.date < today) {
+                    doubts.push(format!("“{}”的 due 已经过去了", c.title.as_str()));
+                }
+            }
+            Suggestion::Delete(d) => {
+                gone = true;
+                if !asks(&["删", "清", "去掉", "移除", "合并", "重复", "取消", "不用", "不要", "不做", "不去", "不需要", "作废", "没必要"])
+                {
+                    doubts.push(format!("request 没说不做了，却删除了 #{}", board.task(d.delete)?.number));
+                }
+            }
+            Suggestion::Order(_) | Suggestion::Style(_) => {}
+        }
+    }
+    if shown.says.reads() && shown.request.contains('拆') && !new {
+        doubts.push("要拆成几步，却没有新建事项".to_owned());
+    }
+    if shown.says.reads() && shown.request.contains("合并") && !gone {
+        doubts.push("要合并，却没有删掉并进去的那几项".to_owned());
+    }
+    (!doubts.is_empty()).then(|| format!("对照 request 再看一遍：{}。真漏了、写错了的改过来，不是的照原样", doubts.join("；")))
+}
+
 /// The tasks to do in `input`, what the model was given, those in folders inside too.
 pub fn open_tasks(input: &str) -> Vec<Value> {
     let input: Value = serde_json::from_str(input).expect("the model is given JSON");
@@ -540,10 +746,26 @@ pub fn open_tasks(input: &str) -> Vec<Value> {
 /// As `parse`, leaving out those whose places in the answer `without` has; and the new tasks by their suggestions' places.
 pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(Vec<Suggestion>, HashMap<usize, TaskId>), String> {
     let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
-    let suggestions = merged(suggested(answer, without)?, &board)?;
+    let mut suggestions = merged(suggested(answer, without)?, &board)?;
+    if shown.alone {
+        // However it is told, a model may see to the others too.
+        let nearby = |n: i64| shown.tasks.get(&n) == Some(&Seen::Nearby);
+        suggestions.retain(|s| s.order.is_none() && !s.styles() && !s.number.is_some_and(nearby));
+        // Nor do they come to wait for a new one.
+        for s in &mut suggestions {
+            s.before.retain(|r| {
+                let n = match r {
+                    PlanRef::Number(n) => Some(*n),
+                    PlanRef::Name(s) => task_ref(s).map(|(_, n)| n),
+                };
+                !n.is_some_and(nearby)
+            });
+        }
+    }
     // New tasks get their ids first: suggestions before them may refer to them.
     let ids: Vec<Option<TaskId>> =
         suggestions.iter().map(|s| (s.number.is_none() && s.order.is_none() && !s.styles()).then(|| TaskId(Uuid::now_v7()))).collect();
+    let texts = shown.snap.tasks.iter().filter(|t| shown.tasks.contains_key(&t.number));
     let r = Reading {
         shown,
         board: &board,
@@ -551,6 +773,8 @@ pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(V
         owner: board.owner_of(shown.folder),
         refs: refs(&suggestions, &ids)?,
         edges: shown.snap.dependencies.iter().map(|d| (d.before, d.after)).collect(),
+        told: texts.flat_map(|t| [t.title.as_str(), t.description.as_str()]).chain([shown.request.as_str()]).collect(),
+        gives: !shown.says.reads() || GIVEN.iter().any(|w| shown.request.contains(w)),
     };
     let mut out = Vec::new();
     let mut order = None;
@@ -558,9 +782,6 @@ pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(V
     for (s, id) in suggestions.into_iter().zip(ids) {
         super::check_completion_mark(&s.done).map_err(|e| e.describe())?;
         if let Some(numbers) = s.order {
-            if s.number.is_some() || s.name.is_some() {
-                return Err(tr!("调整顺序的建议不能同时包含 number 或 ref"));
-            }
             if order.replace((numbers, s.reason)).is_some() {
                 return Err(tr!("结果中调整顺序的建议不止一条"));
             }
@@ -599,22 +820,93 @@ pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(V
 /// that goes with them.
 fn suggested(answer: &str, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, String> {
     let mut v = object(answer)?;
-    // An empty field is one the model has nothing for, as in organizing.
-    for s in v.get_mut("suggestions").and_then(Value::as_array_mut).into_iter().flatten() {
-        if let Some(fields) = s.as_object_mut() {
-            fields.retain(|k, f| k == "reason" || !(f.is_null() || f.as_str().is_some_and(|s| s.trim().is_empty())));
+    let mut places = Vec::new();
+    if let Some(all) = v.get_mut("suggestions").and_then(Value::as_array_mut) {
+        let mut placed: Vec<(usize, Value)> = std::mem::take(all).into_iter().enumerate().collect();
+        by_number(&mut placed);
+        let gone: Vec<Value> =
+            placed.extract_if(.., |(at, _)| without.contains(at)).map(|(_, s)| s["ref"].clone()).filter(|name| !name.is_null()).collect();
+        for refs in placed.iter_mut().flat_map(|(_, s)| links(s)) {
+            refs.retain(|r| !gone.contains(r));
+        }
+        apart(&mut placed);
+        // An empty field is one the model has nothing for, as in organizing; a reason alone a word on the whole, as models add at the end.
+        placed.retain_mut(|(_, s)| {
+            let Some(fields) = s.as_object_mut() else { return true };
+            fields.retain(|k, f| !f.is_null() && (k == "reason" || f.as_str().is_none_or(|s| !s.trim().is_empty())));
+            fields.keys().any(|k| k != "reason")
+        });
+        (places, *all) = placed.into_iter().unzip();
+    }
+    let Answer { suggestions, .. } = from_value(v).map_err(|e| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe()))?;
+    Ok(suggestions.into_iter().zip(places).map(|(s, at)| Suggested { at, ..s }).collect())
+}
+
+/// The lists of what comes before and after suggestion `s`, as a model writes them.
+fn links(s: &mut Value) -> impl Iterator<Item = &mut Vec<Value>> {
+    let fields = s.as_object_mut().into_iter().flatten();
+    fields.filter(|(field, _)| matches!(field.as_str(), "requires" | "required_by")).filter_map(|(_, refs)| refs.as_array_mut())
+}
+
+/// Has a task there is go by its number alone, though a model gave it a ref too.
+fn by_number(all: &mut [(usize, Value)]) {
+    let mut named = HashMap::new();
+    for (_, s) in all.iter_mut() {
+        if let Some(number) = s["number"].as_i64()
+            && let Some(name) = s.as_object_mut().and_then(|fields| fields.remove("ref"))
+        {
+            named.insert(name.to_string(), number);
         }
     }
-    let Answer { suggestions } = from_value(v).map_err(|e| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe()))?;
-    let (gone, mut kept): (Vec<_>, Vec<_>) =
-        suggestions.into_iter().enumerate().map(|(at, s)| Suggested { at, ..s }).partition(|s| without.contains(&s.at));
-    let gone: HashSet<String> = gone.into_iter().filter_map(|s| s.name).collect();
-    for s in &mut kept {
-        for refs in [&mut s.after, &mut s.before] {
-            refs.retain(|r| !matches!(r, PlanRef::Name(name) if gone.contains(name)));
+    for r in all.iter_mut().flat_map(|(_, s)| links(s)).flatten() {
+        if let Some(&number) = named.get(&r.to_string()) {
+            *r = number.into();
         }
     }
-    Ok(kept)
+}
+
+/// Has suggestions models write in ways of their own, each with its place, be as they are read: an order apart from what else is with
+/// it; and what comes after a task there is, `required_by` as for a new one, as the `requires` of those, unless another there has it
+/// the other way round.
+fn apart(all: &mut Vec<(usize, Value)>) {
+    let mut orders = Vec::new();
+    for (at, s) in all.iter_mut() {
+        let reason = s["reason"].clone();
+        if let Some(fields) = s.as_object_mut().filter(|fields| ["number", "ref"].iter().any(|k| fields.contains_key(*k)))
+            && let Some(order) = fields.remove("order")
+        {
+            orders.push((*at, json!({ "order": order, "reason": reason })));
+        }
+    }
+    all.extend(orders);
+    let list = |s: &Value, field: &str| s[field].as_array().cloned().unwrap_or_default();
+    // Before and after, by what each is called.
+    let mut said: HashSet<(String, String)> = HashSet::new();
+    let mut turned = Vec::new();
+    for (at, s) in all.iter() {
+        let own = if s["number"].is_null() { &s["ref"] } else { &s["number"] };
+        said.extend(list(s, "requires").iter().map(|b| (b.to_string(), own.to_string())));
+        said.extend(list(s, "required_by").iter().map(|a| (own.to_string(), a.to_string())));
+        if !s["number"].is_null() {
+            turned.extend(list(s, "required_by").into_iter().map(|a| (*at, own.clone(), a, s["reason"].clone())));
+        }
+    }
+    // Of a new one and one there, each before the other, what the new one says is meant: a step before what it is split from.
+    let contrary = |(_, before, after, _): &(usize, Value, Value, Value)| said.contains(&(after.to_string(), before.to_string()));
+    turned.retain(|t| !(t.2.is_string() && contrary(t)));
+    if turned.iter().any(contrary) {
+        return;
+    }
+    for (_, s) in all.iter_mut().filter(|(_, s)| !s["number"].is_null()) {
+        s.as_object_mut().expect("has a number").remove("required_by");
+    }
+    for (at, before, after, reason) in turned {
+        match all.iter_mut().map(|(_, s)| s).find(|s| s["ref"] == after || s["number"] == after) {
+            Some(later) if list(later, "requires").contains(&before) => {}
+            Some(later) => later["requires"] = [list(later, "requires"), vec![before]].concat().into(),
+            None => all.push((at, json!({ "number": after, "requires": [before], "reason": reason }))),
+        }
+    }
 }
 
 /// `all`, what one of them suggests for a task, or a folder's look, in one.
@@ -714,6 +1006,10 @@ struct Reading<'a> {
     owner: &'a str,
     refs: HashMap<String, TaskId>,
     edges: Vec<(TaskId, TaskId)>,
+    /// All that the tasks shown and the request say.
+    told: String,
+    /// Whether the request may give a description to write, a machine not reading it included.
+    gives: bool,
 }
 
 impl Reading<'_> {
@@ -788,9 +1084,6 @@ impl Reading<'_> {
 
     /// What suggestion `s` for task number `n` does: deletes it, or changes it.
     fn change(&self, s: Suggested, n: i64) -> Result<Suggestion, String> {
-        if s.name.is_some() {
-            return Err(tr!("修改事项 #{{n}} 的建议不能包含 ref", n = n));
-        }
         if !s.before.is_empty() {
             return Err(tr!("修改事项 #{{n}} 的建议不能包含 required_by，后续须写在后续事项自身的 requires 中", n = n));
         }
@@ -816,9 +1109,15 @@ impl Reading<'_> {
         // Not having seen the description, it would lose what the title held that this lacks.
         let described = state == Seen::Open { described: true };
         let title = s.title.filter(|_| described);
+        // One where there was none, the title over again, or of what is said nowhere where nothing is given to write: models write
+        // such for what is clear already.
+        let adds = |d: &Description| {
+            let again = says_again(d.as_str(), title.as_ref().unwrap_or(&t.title).as_str());
+            !t.description.as_str().is_empty() || !again && (self.gives || shared(d.as_str(), &self.told) >= 0.5)
+        };
         let description = s
             .description
-            .filter(|_| described)
+            .filter(|d| described && adds(d))
             .map(|d| with_references(&t.description, d))
             .transpose()
             .map_err(|e| tr!("事项 #{{number}}：{{problem}}", number = n, problem = e))?;
@@ -904,7 +1203,7 @@ impl Reading<'_> {
         let folder = match s.folder.as_deref().map(|p| (p, self.board.find_folder(p))) {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
-            Some((_, Some(f))) if self.board.listed_in(f, self.shown.folder) => Some(f),
+            Some((_, Some(f))) if self.shown.may_go(self.board, f) => Some(f),
             Some((p, _)) => return Err(tr!("建议将 #{{n}} 移到 {{p}}，但它不是该文件夹，也不在该文件夹中", n = n, p = p)),
         };
         let after: Vec<TaskId> =
@@ -1083,6 +1382,12 @@ mod tests {
     use super::*;
     use nexttodo_core::model::{ColorPreset, Dependency, Person, Share};
 
+    /// `prompt`, no pictures shown.
+    fn asked_for(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Prompt, Shown) {
+        let (prompt, shown, _) = prompt(job, snap, user, notes, false);
+        (prompt, shown)
+    }
+
     fn id(n: i64) -> String {
         format!("00000000-0000-7000-8000-{n:012}")
     }
@@ -1136,13 +1441,13 @@ mod tests {
 
     #[test]
     fn null_is_nothing_to_suggest() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         assert!(parse(r#"{"suggestions": null}"#, &shown).unwrap().is_empty());
     }
 
     #[test]
     fn an_answer_of_another_shape_is_an_error() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         for answer in ["[]", r#"[{"number": 5, "title": "开会"}]"#, "42", "true", r#""没有要改的""#, r#"{"suggestions": {"number": 5}}"#]
         {
             assert!(parse(answer, &shown).unwrap_err().contains("不符合格式"), "{answer}");
@@ -1151,7 +1456,7 @@ mod tests {
 
     #[test]
     fn only_calendar_dates_can_backdate_completions() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         for invalid in ["2026-11-06 14:00", "2026-11-08"] {
             let out = json!({"suggestions": [{"number": 5, "done": invalid}]}).to_string();
             assert!(parse(&out, &shown).is_err());
@@ -1165,8 +1470,120 @@ mod tests {
     }
 
     #[test]
+    fn what_a_request_has_no_word_for_or_missed_is_doubted() {
+        let doubts = |request: &str, answer: Value| {
+            let job = AiJob { text: request.to_owned().try_into().unwrap(), ..job() };
+            let (_, shown) = asked_for(&job, snap(), "me", vec![]);
+            doubted(&json!({ "suggestions": answer }).to_string(), &shown)
+        };
+        for (request, wrong, right) in [
+            ("官网改到周三", json!([{ "number": 1, "due": "2026-11-12" }]), json!([{ "number": 1, "due": "2026-11-11" }])),
+            ("官网 1 月 15 号上线", json!([{ "number": 1, "due": "2026-01-15" }]), json!([{ "number": 1, "due": "2027-01-15" }])),
+            (
+                "官网定在周三",
+                json!([{ "ref": "a", "title": "看竞品", "due": "2026-11-11" }]),
+                json!([{ "number": 1, "due": "2026-11-11" }]),
+            ),
+            (
+                "把官网推迟到周三",
+                json!([{ "number": 1, "delete": true }, { "number": 2, "due": "2026-11-11" }]),
+                json!([{ "number": 1, "due": "2026-11-11" }]),
+            ),
+            ("把官网拆成几步", json!([{ "number": 1, "title": "做官网" }]), json!([{ "ref": "a", "title": "看竞品", "required_by": [1] }])),
+            ("合并重复的", json!([{ "number": 1, "title": "做官网" }]), json!([{ "number": 3, "delete": true }])),
+        ] {
+            assert!(doubts(request, wrong).is_some(), "{request}");
+            assert_eq!(doubts(request, right), None, "{request}");
+        }
+        // Reworded, a link in it is gone.
+        let linked = Snapshot { tasks: vec![task(1, "部署", json!({ "description": "照 https://example.com/deploy 做" }))], ..snap() };
+        let (_, shown) = asked_for(&job(), Snapshot { dependencies: vec![], ..linked }, "me", vec![]);
+        let reworded = |text: &str| doubted(&json!({ "suggestions": [{ "number": 1, "description": text }] }).to_string(), &shown);
+        assert!(reworded("照部署指南做").is_some());
+        assert_eq!(reworded("步骤见 https://example.com/deploy"), None);
+    }
+
+    #[test]
+    fn a_description_made_up_or_the_title_again_is_left_out() {
+        let job = |text: &str| AiJob { text: text.to_owned().try_into().unwrap(), ..job() };
+        let described = |request: &str, description: &str| {
+            let (_, shown) = asked_for(&job(request), snap(), "me", vec![]);
+            let answer = json!({ "suggestions": [{ "number": 2, "description": description }] }).to_string();
+            !parse(&answer, &shown).unwrap().is_empty()
+        };
+        assert!(described("写官网文档那项再加上：接口部分先不写", "接口部分先不写"));
+        assert!(described("写官网文档的描述加上：去找老王问问钱什么时候能打过来", "向老王确认到账时间。"));
+        assert!(!described("把描述写清楚", "编写产品说明与使用教程，便于用户查阅。"));
+        assert!(!described("把描述写清楚", "写官网文档。"));
+    }
+
+    #[test]
+    fn a_description_of_what_a_title_says_already_is_left_out() {
+        let titled = |title: &str| {
+            let mut snap = snap();
+            let t = snap.tasks.iter_mut().find(|t| t.id == tid(3)).unwrap();
+            (t.title, t.description) = (title.to_owned().try_into().unwrap(), Description::default());
+            snap
+        };
+        for (title, description, kept) in [
+            ("Deploy", "https://example.com/deploy", true),
+            ("Deploy", "Run `deploy --prod`", true),
+            ("Deploy the site", "Deploy the site.", false),
+            ("采购办公用品", "采购办公用品。", false),
+            ("采购办公用品", "采购办公用品：https://example.com/a", true),
+        ] {
+            let job = AiJob { text: "描述写上怎么做".to_owned().try_into().unwrap(), ..job() };
+            let (_, shown) = asked_for(&job, titled(title), "me", vec![]);
+            let got = parse(&json!({ "suggestions": [{ "number": 3, "description": description }] }).to_string(), &shown).unwrap();
+            assert_eq!(!got.is_empty(), kept, "{title}: {description}");
+        }
+    }
+
+    #[test]
+    fn suggestions_written_in_ways_of_their_own_are_taken_as_meant() {
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
+        // One there is given a ref, and gone by it; an order with a change; no reason.
+        let answer = r#"{"suggestions": [{"number": 1, "ref": "a", "title": "建好官网", "order": [4, 3], "reason": null}, {"ref": "b", "title": "看竞品", "requires": ["a"]}]}"#;
+        let got = parse(answer, &shown).unwrap();
+        let [Suggestion::Edit(one), Suggestion::Create(new), Suggestion::Order(order)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!((one.task, &*new.after, &*order.order), (tid(1), &[tid(1)][..], &[tid(4), tid(3)][..]));
+        // What comes after one there is, as theirs, said twice or not; but not where another has it the other way round.
+        let answer = r#"{"suggestions": [{"number": 1, "required_by": [3, 4, "a"], "reason": "先做"}, {"number": 3, "requires": [1]}, {"ref": "a", "title": "看竞品", "requires": [2]}]}"#;
+        let got = parse(answer, &shown).unwrap();
+        let [Suggestion::Edit(three), Suggestion::Create(new), Suggestion::Edit(four)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!((three.task, &*three.after, &*new.after), (tid(3), &[tid(1)][..], &[tid(2), tid(1)][..]));
+        assert_eq!((four.task, &*four.after, four.reason.as_str()), (tid(4), &[tid(1)][..], "先做"));
+        // Split into a step that comes before it, whatever is said of it too; and a word of the whole.
+        let answer = r#"{"suggestions": [{"number": 1, "required_by": ["a"]}, {"ref": "a", "title": "看竞品", "required_by": [1]}, {"reason": "先看再做"}]}"#;
+        let got = parse(answer, &shown).unwrap();
+        let [Suggestion::Create(new)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!((&*new.after, &*new.before), (&[][..], &[tid(1)][..]));
+        // Nothing comes of one that goes: not its order, nor what comes after it, nor a word of it in another's.
+        for answer in [
+            r#"[{"number": 1, "required_by": [3]}, {"number": 3, "title": "采购"}]"#,
+            r#"[{"ref": "a", "title": "看竞品", "order": [4, 3]}, {"number": 3, "title": "采购", "requires": ["a"]}]"#,
+            r#"[{"ref": "a", "title": "看竞品"}, {"number": 3, "title": "采购", "required_by": ["a"]}]"#,
+        ] {
+            let (got, _) = read(&format!(r#"{{"suggestions": {answer}}}"#), &shown, &BTreeSet::from([0])).unwrap();
+            let [Suggestion::Edit(three)] = got.as_slice() else { panic!("{answer}: {got:?}") };
+            assert_eq!((three.task, three.title.as_ref().map(Title::as_str), three.after.len()), (tid(3), Some("采购"), 0), "{answer}");
+        }
+        let other = r#"{"suggestions": [{"number": 1, "required_by": [3]}, {"number": 1, "requires": [3]}]}"#;
+        assert_eq!(parse(other, &shown).unwrap_err(), "修改事项 #1 的建议不能包含 required_by，后续须写在后续事项自身的 requires 中");
+    }
+
+    #[test]
+    fn of_tasks_alone_the_others_are_only_for_these_to_come_after() {
+        let (_, shown) = asked_for(&AiJob { tasks: vec![tid(1)], ..job() }, snap(), "me", vec![]);
+        let answer = r##"{"suggestions": [{"ref": "a", "title": "看竞品", "requires": [3], "required_by": [1, 2, "#4"]}, {"number": 2, "done": true}]}"##;
+        let got = parse(answer, &shown).unwrap();
+        let [Suggestion::Create(new)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!((&*new.after, &*new.before), (&[tid(3)][..], &[tid(1)][..]));
+    }
+
+    #[test]
     fn a_repeat_can_be_backdated_to_the_epoch_but_not_before() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         let answer = |date| json!({"suggestions": [{"number": 4, "done": date}]}).to_string();
         assert_eq!(parse(&answer("1969-12-31"), &shown).unwrap_err(), "完成日期不能早于 1970-01-01（done）");
         let got = parse(&answer("1970-01-01"), &shown).unwrap();
@@ -1176,7 +1593,7 @@ mod tests {
 
     #[test]
     fn shows_the_folder() {
-        let (prompt, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (prompt, shown) = asked_for(&job(), snap(), "me", vec![]);
         let input: Value = serde_json::from_str(&prompt.user).unwrap();
         assert_eq!(input["folder"], "/官网");
         assert_eq!(input["request"], "整理一下");
@@ -1194,7 +1611,7 @@ mod tests {
         assert_eq!(input["open_tasks"].as_array().unwrap().len(), 4);
         assert!(shown.tasks[&3] == Seen::Open { described: true } && shown.tasks[&4] == Seen::Open { described: false });
         assert!(
-            input.get("notes").is_none() && prompt.system == format!("{SYSTEM}\n\nreason 都用简体中文写。"),
+            input.get("notes").is_none() && prompt.system == format!("{}\n\nreason 都用简体中文写。", shown.says.fit(SYSTEM)),
             "no notes, no word of them"
         );
         assert!(input.get("subfolder_tasks").is_none(), "none in its folders");
@@ -1203,21 +1620,22 @@ mod tests {
     #[test]
     fn gives_the_notes_with_what_to_make_of_them() {
         let notes = vec![json!({ "folder": "/", "text": "标题用英文" }), json!({ "folder": "/官网", "text": "按页面拆开" })];
-        let (prompt, _) = prompt(&job(), snap(), "me", notes.clone());
+        let (prompt, shown) = asked_for(&job(), snap(), "me", notes.clone());
         let input: Value = serde_json::from_str(&prompt.user).unwrap();
         assert_eq!(input["notes"], json!(notes));
-        assert_eq!(prompt.system, format!("{SYSTEM}\n\n{}\n\nreason 都用简体中文写。", super::super::organize::NOTES));
+        let system = shown.says.fit(SYSTEM);
+        assert_eq!(prompt.system, format!("{system}\n\n{}\n\nreason 都用简体中文写。", super::super::organize::NOTES));
     }
 
     #[test]
     fn asks_for_the_reasons_in_the_users_language() {
-        let (prompt, _) = i18n::answering_blocking(Language::En, || prompt(&job(), snap(), "me", vec![]));
+        let (prompt, _) = i18n::answering_blocking(Language::En, || asked_for(&job(), snap(), "me", vec![]));
         assert!(prompt.system.ends_with("\n\nreason 都用英文写。"), "{}", prompt.system);
     }
 
     #[test]
     fn reads_each_kind() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         let ok = r#"{"suggestions": [
             {"number": 1, "title": "建好官网", "description": "做一个官网。", "due": "2026-11-20", "requires": ["a"], "reason": "标题以动作开头"},
             {"number": 2, "due": "2026-11-21 09:00", "folder": "/官网/文档", "requires": [1], "drop_requires": [4], "reason": "推迟一天"},
@@ -1292,7 +1710,7 @@ mod tests {
         let both = r#"{"suggestions": [{"number": NUMBER, "repeat": "2d", "repeat_until": "2026-12-19", "clear": ["repeat_until"], "reason": ""}]}"#;
         assert_eq!(repeat(&both.replace("NUMBER", "4"), &shown), (2, RepeatFrom::Done, None));
         let (_, nothing) =
-            prompt(&job(), Snapshot { tasks: vec![task(1, "x", json!({ "due": { "date": "2026-11-09" } }))], ..snap() }, "me", vec![]);
+            asked_for(&job(), Snapshot { tasks: vec![task(1, "x", json!({ "due": { "date": "2026-11-09" } }))], ..snap() }, "me", vec![]);
         assert_eq!(repeat(&both.replace("NUMBER", "1"), &nothing), (2, RepeatFrom::Due, None));
         // A last day cleared where there is none changes nothing.
         assert!(parse(r#"{"suggestions": [{"number": 1, "clear": ["repeat_until"], "reason": ""}]}"#, &nothing).unwrap().is_empty());
@@ -1309,8 +1727,8 @@ mod tests {
             "[表格.csv](attachment:00000000-0000-7000-8000-000000000202)",
         );
         s.tasks[0].description = Description::try_from(format!("看 {picture}，还有 {sheet} 和 {picture}")).unwrap();
-        let (prompt, shown) = prompt(&job(), s, "me", vec![]);
-        assert_eq!(prompt.system, format!("{SYSTEM}\n\n{REFERENCES}\n\nreason 都用简体中文写。"));
+        let (prompt, shown) = asked_for(&job(), s, "me", vec![]);
+        assert_eq!(prompt.system, format!("{}\n\n{REFERENCES}\n\nreason 都用简体中文写。", shown.says.fit(SYSTEM)));
         // What is left of the picture's is no reference.
         let rewritten = format!("做官网，见 {sheet}，图见 (attachment:00000000-0000-7000-8000-000000000201)");
         let answer = format!(r#"{{"suggestions": [{{"number": 1, "description": "{rewritten}", "reason": ""}}]}}"#);
@@ -1331,7 +1749,7 @@ mod tests {
             serde_json::from_value(json!({ "timed": [{ "before": 60 }], "dated": [], "dated_start": [{ "days": 1, "time": "20:00" }] }))
                 .unwrap(),
         );
-        let (_, shown) = prompt(&job, snap, "me", vec![]);
+        let (_, shown) = asked_for(&job, snap, "me", vec![]);
         let s = parse(
             r#"{"suggestions": [{"number": 1, "due": "2026-11-20 18:00", "reason": ""}, {"number": 3, "due": "2026-11-20 18:00", "reason": ""}, {"number": 2, "start": "2026-11-13", "reason": ""}]}"#,
             &shown,
@@ -1351,7 +1769,7 @@ mod tests {
     fn sets_and_clears_start_dates() {
         let mut snap = snap();
         snap.tasks[0] = task(1, "官网", json!({ "start": "2026-11-10", "start_time": "09:00", "start_reminders": [{ "before": 30 }] }));
-        let (_, shown) = prompt(&job(), snap, "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap, "me", vec![]);
         let s = parse(
             r#"{"suggestions": [
                 {"number": 2, "start": "2026-11-13", "remind": "start 12:00", "reason": ""},
@@ -1379,7 +1797,7 @@ mod tests {
     fn adds_and_removes_tags() {
         let mut snap = snap();
         snap.tasks[0] = task(1, "官网", json!({ "tags": ["早上", "电话"] }));
-        let (prompt, shown) = prompt(&job(), snap, "me", vec![]);
+        let (prompt, shown) = asked_for(&job(), snap, "me", vec![]);
         let input: Value = serde_json::from_str(&prompt.user).unwrap();
         assert_eq!(input["open_tasks"][0]["tags"], json!(["早上", "电话"]));
         fn tags(v: &[Tag]) -> Vec<&str> {
@@ -1408,7 +1826,7 @@ mod tests {
 
     #[test]
     fn what_waits_for_a_new_task_left_out_no_longer_does() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         let answer = r#"{"suggestions": [{"ref": "h", "title": "每天喝水", "reason": ""}, {"ref": "w", "title": "写周报", "requires": ["h", 1], "reason": ""}]}"#;
         let (left, created) = read(answer, &shown, &BTreeSet::from([0])).unwrap();
         let [Suggestion::Create(week)] = left.as_slice() else { panic!("{left:?}") };
@@ -1418,12 +1836,12 @@ mod tests {
 
     #[test]
     fn refuses_what_could_not_be_applied() {
-        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let (_, shown) = asked_for(&job(), snap(), "me", vec![]);
         let err = |s: &str| parse(&format!(r#"{{"suggestions": [{s}]}}"#), &shown).err().unwrap();
         assert_eq!(err(r#"{"number": 6, "title": "x", "reason": ""}"#), "结果引用了不在该文件夹中的事项 #6");
         let mut dated = snap();
         dated.tasks[0] = task(1, "官网", json!({ "start": "2026-11-10" }));
-        let (_, on_a_day) = prompt(&job(), dated, "me", vec![]);
+        let (_, on_a_day) = asked_for(&job(), dated, "me", vec![]);
         assert_eq!(
             parse(r#"{"suggestions": [{"number": 1, "remind": "start 30m", "reason": ""}]}"#, &on_a_day).err().unwrap(),
             "事项 #1：提前多久的提醒需要具体的可做时间（remind）"
@@ -1458,10 +1876,6 @@ mod tests {
             "新事项“新的”：重复到不能早于截止日期（due）"
         );
         assert_eq!(err(r#"{"title": "新的", "requires": ["b"], "reason": ""}"#), "结果中无 ref 为“b”的新事项");
-        assert_eq!(
-            err(r#"{"number": 1, "required_by": [2], "reason": ""}"#),
-            "修改事项 #1 的建议不能包含 required_by，后续须写在后续事项自身的 requires 中"
-        );
         assert_eq!(err(r#"{"order": [1, 5], "reason": ""}"#), "调整顺序只能排未完成的事项，#5 已完成");
         assert!(err(r#"{"number": 1, "title": "a", "note": "x"}"#).starts_with("模型返回的结果不符合格式"));
     }
@@ -1471,7 +1885,7 @@ mod tests {
         let blue = FolderColor::try_from("blue".to_owned()).unwrap();
         let mut s = snap();
         s.folders[1].color = Some(blue);
-        let (chat, shown) = prompt(&job(), s.clone(), "me", vec![]);
+        let (chat, shown) = asked_for(&job(), s.clone(), "me", vec![]);
         let input: Value = serde_json::from_str(&chat.user).unwrap();
         assert_eq!(input["looks"], json!([{ "folder": "/官网" }, { "folder": "/官网/文档", "color": "blue" }]));
         let styles = |s: &str| parse(&format!(r#"{{"suggestions": [{s}]}}"#), &shown);
@@ -1511,7 +1925,7 @@ mod tests {
         // is inside it is the user's too. Suggested all the same, it is left out, and the rest kept.
         s.shares = vec![Share { folder_id: s.folders[0].id, owner: "alice".into(), members: vec!["me".into()], viewers: vec![] }];
         s.people = vec![Person { id: "alice".into(), username: "alice".into(), display_name: "Alice".into() }];
-        let (chat, shown) = prompt(&job(), s.clone(), "me", vec![]);
+        let (chat, shown) = asked_for(&job(), s.clone(), "me", vec![]);
         let input: Value = serde_json::from_str(&chat.user).unwrap();
         assert_eq!(input["looks"], json!([{ "folder": "@alice/官网/文档", "color": "blue" }]));
         let styles = |s: &str| parse(&format!(r#"{{"suggestions": [{s}]}}"#), &shown);
@@ -1521,7 +1935,7 @@ mod tests {
         assert!(matches!(got.unwrap().as_slice(), [Suggestion::Style(r)] if r.style == s.folders[1].id));
         assert!(styles(r#"{"folder": "/", "icon": "book", "reason": ""}"#).unwrap().is_empty(), "the root has none");
         // Tidying the root, not what is inside it either: only the user's own.
-        let (chat, shown) = prompt(&AiJob { folder_id: None, ..job() }, s.clone(), "me", vec![]);
+        let (chat, shown) = asked_for(&AiJob { folder_id: None, ..job() }, s.clone(), "me", vec![]);
         let input: Value = serde_json::from_str(&chat.user).unwrap();
         assert_eq!(input["looks"], json!([{ "folder": "/别处" }]));
         let got = parse(
@@ -1531,7 +1945,7 @@ mod tests {
         assert!(matches!(got.unwrap().as_slice(), [Suggestion::Style(r)] if r.style == s.folders[2].id));
         // The user's own, shared with others, is theirs.
         s.shares[0] = Share { folder_id: s.folders[0].id, owner: "me".into(), members: vec!["alice".into()], viewers: vec![] };
-        let (_, shown) = prompt(&job(), s, "me", vec![]);
+        let (_, shown) = asked_for(&job(), s, "me", vec![]);
         assert_eq!(parse(r#"{"suggestions": [{"folder": "/官网", "icon": "book", "reason": ""}]}"#, &shown).unwrap().len(), 1);
     }
 
@@ -1540,7 +1954,7 @@ mod tests {
         let mut s = snap();
         s.tasks.push(task(7, "写安装说明", json!({ "folder_id": id(101) })));
         s.folders.iter_mut().find(|f| f.name.as_str() == "文档").unwrap().archived_at = Some(1);
-        let (chat, shown) = prompt(&job(), s, "me", vec![]);
+        let (chat, shown) = asked_for(&job(), s, "me", vec![]);
         assert!(!chat.user.contains("写安装说明"), "{}", chat.user);
         for suggested in
             [r#"{"number": 1, "folder": "/官网/文档", "reason": ""}"#, r#"{"folder": "/官网/文档", "icon": "book", "reason": ""}"#]
@@ -1576,7 +1990,7 @@ mod tests {
         ];
         s.people = vec![Person { id: "alice".into(), username: "alice".into(), display_name: "Alice".into() }];
         let root = AiJob { folder_id: None, ..job() };
-        let (chat, shown) = prompt(&root, s.clone(), "me", vec![]);
+        let (chat, shown) = asked_for(&root, s.clone(), "me", vec![]);
         let input: Value = serde_json::from_str(&chat.user).unwrap();
         let listed = |key: &str| -> Vec<(i64, String)> {
             let folder = |t: &Value| t["folder"].as_str().unwrap_or_default().to_owned();
@@ -1598,7 +2012,7 @@ mod tests {
             )
             .unwrap()
         }));
-        let (chat, _) = prompt(&root, many, "me", vec![]);
+        let (chat, _) = asked_for(&root, many, "me", vec![]);
         let input: Value = serde_json::from_str(&chat.user).unwrap();
         assert_eq!(input["subfolder_tasks"].as_array().unwrap().len(), 5);
 
@@ -1611,7 +2025,7 @@ mod tests {
             "调整顺序只能排列该文件夹自身的事项，#7 在 /官网/文档"
         );
         // Tidying a folder, up out of one inside it.
-        let (_, shown) = prompt(&job(), s, "me", vec![]);
+        let (_, shown) = asked_for(&job(), s, "me", vec![]);
         let got = parse(r#"{"suggestions": [{"number": 7, "folder": "/官网", "reason": ""}]}"#, &shown).unwrap();
         let [Suggestion::Edit(e)] = got.as_slice() else { panic!("{got:?}") };
         assert_eq!(e.folder, Some(Some(FolderId(id(100).parse().unwrap()))));
@@ -1624,7 +2038,7 @@ mod tests {
             rest[..rest.find(" 之一").unwrap()].split('、').map(str::to_owned).collect::<Vec<_>>()
         };
         assert_eq!(listed("color 是 "), ColorPreset::ALL.iter().map(|c| c.as_str()).collect::<Vec<_>>());
-        assert_eq!(listed("icon 是 "), FolderIcon::ALL.iter().map(|i| i.as_str()).collect::<Vec<_>>());
+        assert_eq!(listed("icon 只能是 "), FolderIcon::ALL.iter().map(|i| i.as_str()).collect::<Vec<_>>());
     }
 
     #[test]
@@ -1635,7 +2049,7 @@ mod tests {
             task(3, "复诊", json!({ "due_after": { "days": 7 }, "unlocked_on": "2026-11-25", "due": { "date": "2026-12-02" } })),
         ];
         let dependencies = vec![Dependency { before: tasks[0].id, after: tasks[1].id, created_at: 0 }];
-        let (_, shown) = prompt(&job(), Snapshot { tasks, dependencies, folders: snap().folders, ..Default::default() }, "me", vec![]);
+        let (_, shown) = asked_for(&job(), Snapshot { tasks, dependencies, folders: snap().folders, ..Default::default() }, "me", vec![]);
         let answer = json!({ "suggestions": [
             { "number": 2, "clear": ["due"], "reason": "" },
             { "number": 3, "due": "2026-12-02", "reason": "" },
@@ -1654,7 +2068,7 @@ mod tests {
     #[test]
     fn suggests_no_more_than_one_change_takes() {
         let tasks: Vec<Task> = (1..=50).map(|n| task(n, &format!("t{n}"), json!({}))).collect();
-        let (_, shown) = prompt(&job(), Snapshot { tasks, folders: snap().folders, ..Default::default() }, "me", vec![]);
+        let (_, shown) = asked_for(&job(), Snapshot { tasks, folders: snap().folders, ..Default::default() }, "me", vec![]);
         // Each task after every one before it: 1225 links, a DAG still.
         let all: Vec<Value> = (2..=50).map(|n| json!({ "number": n, "requires": (1..n).collect::<Vec<_>>(), "reason": "" })).collect();
         assert_eq!(

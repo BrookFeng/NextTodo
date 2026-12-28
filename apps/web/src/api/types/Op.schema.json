@@ -663,7 +663,7 @@
       ]
     },
     {
-      "description": "Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task\nto the job it goes back to AI add as (docs/ai.md#重新添加); to one of the two.",
+      "description": "Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task\nto a job, as older apps hand a task back to AI add; to one of the two.",
       "type": "object",
       "properties": {
         "id": {
@@ -782,6 +782,13 @@
         "reminders": {
           "description": "The device's own (docs/ai.md#提示词和结果).",
           "$ref": "#/$defs/DefaultReminders"
+        },
+        "tasks": {
+          "description": "Only a tidying's: of these tasks alone, up to `MAX_JOB_TASKS`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskId"
+          }
         },
         "text": {
           "$ref": "#/$defs/JobText"

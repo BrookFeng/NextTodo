@@ -10,6 +10,7 @@ import type { JobText } from "./JobText.js";
 import type { LocalTime } from "./LocalTime.js";
 import type { RecapOf } from "./RecapOf.js";
 import type { Suggestion } from "./Suggestion.js";
+import type { TaskId } from "./TaskId.js";
 import type { Time } from "./Time.js";
 
 /**
@@ -50,10 +51,9 @@ from_time?: Time,
  */
 apply?: boolean, 
 /**
- * Organizing left what of the text asks to change tasks there are, which it doesn't do: that is
- * the text now, failed with why, for tidying the folder (docs/ai.md#添加).
+ * Only a tidying's, of these tasks alone, which its folder has in it (docs/ai.md#ai-修改); none for all the folder's.
  */
-to_tidy?: boolean, 
+tasks?: Array<TaskId>, 
 /**
  * Only a recap's.
  */

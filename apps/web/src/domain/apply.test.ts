@@ -216,7 +216,7 @@ test("attachments go with their task, folder or AI job, and come back with undo"
   run(d, 132, [{ op: "undo", mutation: id(129) }]);
   run(d, 133, [{ op: "undo", mutation: id(131) }]);
   expect([d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([id(2), null]);
-  // A task handed back to AI add (docs/ai.md#重新添加): its files go with the job, and come back with undo.
+  // A task handed back to AI add, as apps did before they had AI change it: its files go with the job, and come back with undo.
   expect(() => apply(d, [{ op: "attachment.update", id: id(5), task_id: id(2), job_id: id(4) }], cx)).toThrow(Rejected);
   run(d, 134, [
     { op: "ai_job.create", id: id(7), text: "交发票", local_time: "2026-11-17 09:00 星期二" },
@@ -666,38 +666,6 @@ test("AI jobs: only a failed one is retried, they go with their folder, and one 
   expect(d.ai_jobs.size).toBe(0);
   run(d, 114, [{ op: "undo", mutation: id(113) }]);
   expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", folder_id: id(1) });
-});
-
-test("AI jobs: undoing what organizing added brings one it left for tidying back as asked, also once gone, and undoing that leaves it as it was left; a retry is not undone", () => {
-  const d = empty();
-  run(d, 150, [{ op: "ai_job.create", id: id(2), text: "周报已经交了，另外把发票寄给财务", local_time: "2026-11-04 16:30 星期三" }]);
-  const asked = { ...d.ai_jobs.get(id(2))!, state: "running" as const };
-  // Left before now, so that bringing it back stamps it anew.
-  const left = { ...asked, text: "周报已经交了", state: "failed" as const, error: "此处只能新建事项，修改已有事项请用 AI 整理事项", to_tidy: true, updated_at: 500 };
-  // As the server did it: the task added, and the job left, in one change.
-  const added = run(d, 151, [{ op: "task.create", id: id(3), title: "寄发票" }]);
-  d.ai_jobs.set(id(2), left);
-  log.set(id(152), [...added, { kind: "ai_job", before: asked, after: left }]);
-  const back = () => {
-    expect(d.tasks.has(id(3))).toBe(false);
-    expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", text: "周报已经交了，另外把发票寄给财务" });
-    expect(d.ai_jobs.get(id(2))!.to_tidy).toBeUndefined();
-  };
-  // Deleted and brought back meanwhile, it is still as it was left.
-  run(d, 153, [{ op: "ai_job.delete", id: id(2) }]);
-  run(d, 154, [{ op: "undo", mutation: id(153) }]);
-  run(d, 155, [{ op: "undo", mutation: id(152) }]);
-  back();
-  run(d, 156, [{ op: "undo", mutation: id(155) }]);
-  expect([d.tasks.has(id(3)), d.ai_jobs.get(id(2))]).toEqual([true, expect.objectContaining({ text: "周报已经交了", to_tidy: true })]);
-  // Its retry is its own course.
-  run(d, 157, [{ op: "ai_job.retry", id: id(2) }]);
-  run(d, 158, [{ op: "undo", mutation: id(157) }]);
-  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "waiting", text: "周报已经交了" });
-  // Handed to tidying, it comes back all the same.
-  run(d, 159, [{ op: "ai_job.delete", id: id(2) }]);
-  run(d, 160, [{ op: "undo", mutation: id(156) }]);
-  back();
 });
 
 test("AI jobs: a tidying with suggestions is tidied again from scratch, and comes back as it was once taken and undone, to be looked at", () => {

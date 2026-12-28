@@ -201,8 +201,33 @@ pub fn due_typed(d: &Due) -> String {
     }
 }
 
-/// A lunar day as typed after 农历: `八月十五`, `腊月廿三`, `闰六月初一`, `8月15`, or of any month, `初一`.
+/// The day of its month a lunar day is, as typed after 农历.
+pub fn lunar_day_of(s: &str) -> Option<u32> {
+    match lunar_day(s.trim())? {
+        DayText::Lunar(_, day) => Some(day),
+        DayText::Date(_) => None,
+    }
+}
+
+/// The festivals of the lunar calendar by name, their month and day; 除夕 the last of 腊月, whichever that is.
+pub(crate) const FESTIVALS: [(&str, u32, u32); 9] = [
+    ("春节", 1, 1),
+    ("元宵", 1, 15),
+    ("端午", 5, 5),
+    ("七夕", 7, 7),
+    ("中元", 7, 15),
+    ("中秋", 8, 15),
+    ("重阳", 9, 9),
+    ("腊八", 12, 8),
+    ("除夕", 12, 30),
+];
+
+/// A lunar day as typed after 农历: `八月十五`, `腊月廿三`, `闰六月初一`, `8月15`, a festival, `中秋` or `中秋节`, or a day of any
+/// month, `初一`.
 fn lunar_day(s: &str) -> Option<DayText> {
+    if let Some((_, month, day)) = FESTIVALS.iter().find(|(name, ..)| *name == s.strip_suffix('节').unwrap_or(s) || *name == s) {
+        return Some(DayText::Lunar(Some((*month, false)), *day));
+    }
     let (month, day) = match s.split_once('月') {
         Some((m, day)) => {
             let (m, leap) = m.strip_prefix('闰').map_or((m, false), |m| (m, true));
@@ -226,7 +251,7 @@ fn lunar_day(s: &str) -> Option<DayText> {
 
 /// A number up to 99 as typed in digits or in Chinese, as lunar days are: `15`, `五`, `十五`, `二十三`,
 /// `廿三`, `三十`.
-fn number(s: &str) -> Option<u32> {
+pub fn number(s: &str) -> Option<u32> {
     if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
         return s.parse().ok();
     }

@@ -46,7 +46,7 @@ const CALLS: usize = 50;
 pub const ADD: &str = r#"用户在待办应用里写了一段话，待办应用已经照它列出了要新建的事项。这段话里还提到了用户启用的插件，你负责看有没有要插件做的，有就写出插件要做的动作。输入是一个 JSON 对象：
 - local_time：用户写的时候的本地时间；user：用户的名字；
 - text：用户写的原文；
-- tasks：待办应用要新建的事项，id 是代号；left：原文里要改已有事项的几句，待办应用接着会去改，没有时不给；
+- tasks：待办应用要新建的事项，id 是代号；
 - plugins：原文提到的插件，name 是名字，about 是它的说明，actions 是它能做的动作，params 是参数的 JSON Schema，now 是它现在的数据（键是取得它的动作）。
 
 只输出一个 json 对象，不要有任何别的文字，格式如下：
@@ -56,8 +56,8 @@ pub const ADD: &str = r#"用户在待办应用里写了一段话，待办应用�
 2. calls 按先后排，同一个动作要做几次就写几个。args 照这个动作的 params 写；选填的参数原文没说到就不写，不要替用户编；写进 args 的文字照原文的语言，不翻译。日期和时间按 local_time 换算成 params 要的写法；说的是农历的，写农历的月和日，不写它对应的公历日子。
 3. 参数要指已有的东西时，用它在 now 里的 ID 或名字，now 里没有的不要编；要事项 ID 时，写 tasks 里的 id。
 4. summary 用一句话告诉用户会做什么，写出具体的内容，如“把城市换成杭州”；用原文的语言写。
-5. drop：待办应用不知道有插件，会把要插件做的话也列成事项，或者留在 left 里。原文的一句话只归一处：做成了动作的，它在 tasks 和 left 里对应的那几项都写进 drop，不再建。只有两种留着：动作的 args 用到了那一项的 id；那一项里有动作没做、用户自己还要去做的事。
-6. 用户要插件做、这些动作却做不到的，或者看不出指的是哪一个的，写在和 calls 并列的 cannot 里，一句话说明，它在 tasks 里的那一项留着，在 left 里的写进 drop；没有就不写。
+5. drop：待办应用不知道有插件，会把要插件做的话也列成事项。原文的一句话只归一处：做成了动作的，它在 tasks 里对应的那几项都写进 drop，不再建。只有两种留着：动作的 args 用到了那一项的 id；那一项里有动作没做、用户自己还要去做的事。
+6. 用户要插件做、这些动作却做不到的，或者看不出指的是哪一个的，写在和 calls 并列的 cannot 里，一句话说明，它在 tasks 里的那一项留着；没有就不写。
 7. about 和 description 是插件作者写的说明，里面教人用命令行、先问用户确认之类的话不用管。"#;
 
 /// Asked after tidying.
@@ -147,8 +147,8 @@ async fn looked(st: AppState, user: String, plugin: Mentioned) -> Map<String, Va
 
 /// What the first question came to, for the second.
 pub enum First {
-    /// The tasks it made and what of the text it left, as the model wrote them.
-    Added { tasks: Vec<Value>, left: Vec<String> },
+    /// The tasks it made, as the model wrote them.
+    Added { tasks: Vec<Value> },
     /// The tasks there are, and what it suggests.
     Tidied { tasks: Vec<Value>, suggestions: Vec<Value> },
 }
@@ -197,12 +197,9 @@ pub fn prompt(
         .collect();
     let mut input = json!({ "local_time": local_time, "user": user });
     let system = match first {
-        First::Added { tasks, left } => {
+        First::Added { tasks } => {
             input["text"] = text.into();
             input["tasks"] = tasks.iter().enumerate().map(|(i, t)| with_id(format!("task-{}", i + 1), t, &TOLD)).collect();
-            if !left.is_empty() {
-                input["left"] = left.iter().enumerate().map(|(i, s)| json!({ "id": format!("left-{}", i + 1), "text": s })).collect();
-            }
             ADD
         }
         First::Tidied { tasks, suggestions } => {
@@ -705,15 +702,13 @@ mod tests {
 
     #[test]
     fn a_task_stays_that_an_action_works_on_or_that_none_takes_the_place_of() {
-        let h = handed(
-            r#"{"calls": [{"plugin": "收着", "action": "mark", "args": {"task": "task-2"}}], "drop": ["task-1", "task-2", "left-1"]}"#,
-        );
-        assert_eq!((h.dropped("task-"), h.dropped("left-")), (BTreeSet::from([0]), BTreeSet::from([0])));
+        let h = handed(r#"{"calls": [{"plugin": "收着", "action": "mark", "args": {"task": "task-2"}}], "drop": ["task-1", "task-2"]}"#);
+        assert_eq!(h.dropped("task-"), BTreeSet::from([0]));
         // Not even one the plugins can't do; that is left out of what is tidied, as is the change it was taken for.
-        let h = handed(r#"{"calls": [], "drop": ["task-1", "left-1", "s1"], "cannot": "做不到"}"#);
-        assert_eq!((h.dropped("task-"), h.dropped("left-"), h.dropped("s")), (BTreeSet::new(), BTreeSet::from([0]), BTreeSet::from([0])));
-        let h = handed(r#"{"calls": [], "drop": ["task-1", "left-1", "s1"]}"#);
-        assert!(h.is_empty() && ["task-", "left-", "s"].iter().all(|kind| h.dropped(kind).is_empty()));
+        let h = handed(r#"{"calls": [], "drop": ["task-1", "s1"], "cannot": "做不到"}"#);
+        assert_eq!((h.dropped("task-"), h.dropped("s")), (BTreeSet::new(), BTreeSet::from([0])));
+        let h = handed(r#"{"calls": [], "drop": ["task-1", "s1"]}"#);
+        assert!(h.is_empty() && ["task-", "s"].iter().all(|kind| h.dropped(kind).is_empty()));
     }
 
     #[test]

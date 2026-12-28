@@ -40,6 +40,7 @@ import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
 import { DetailBar } from "./detail-bar";
 import { Adders, Links } from "./detail-links";
+import { JobRows } from "./jobs";
 
 const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), archived: tr("已归档"), done: tr("已完成"), dropped: tr("已放弃") };
 
@@ -86,6 +87,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
   const t = board.task(id);
   const { pop, was, leaving } = useMarks();
   const actions = useTaskActions();
+  const asked = board.snapshot.ai_jobs.filter((j) => j.tasks?.includes(id));
   const color = useTaskColor();
   const commit = useCommit();
   const { snack } = useFeedback();
@@ -247,6 +249,12 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
         </div>
       </div>
       <Links dir="succ" task={t} list={after} board={board} now={now} onOpen={(o) => onGo(o, "succ")} onRemove={viewing ? undefined : (o) => actions.unlink(t.id, o.id)} />
+      {/* AI at work on it (docs/ai.md#ai-修改). */}
+      {asked.length > 0 && (
+        <div className="group d-jobs">
+          <JobRows jobs={asked} board={board} within />
+        </div>
+      )}
 
       {viewing ? (
         <DescriptionView text={t.description} attachments={board.attachments(t.id)} onAttachment={attachments.open} />

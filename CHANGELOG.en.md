@@ -10,6 +10,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The timeline zooms: pinch on phones, turn the wheel with Ctrl held (⌘ on a Mac) or pinch the trackpad on computers; zoomed out, a whole day fits the screen.
 
+#### AI and agents
+
+- "Edit with AI", in place of "Re-add with AI": write "move to Friday 3 pm" or "split into steps" from a task's menu or "More" in its details, and AI changes that task directly, with undo; leave it empty to have the task redone from what it says. In batch mode it works on several at once.
+
 #### Apps
 
 - On macOS and Windows, a global shortcut can open the main window too, set in "Settings → System" beside the one for the mini window.
@@ -40,6 +44,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Reminders of several tasks at one moment ring once and are kept together rather than popping up one after another; email, QQ, group bots and webhooks send them as one message.
 
+#### AI and agents
+
+- AI add and AI organize get more right: which day "Friday" or "next Wednesday" is gets looked up rather than worked out by the AI; when a date, a time, a reminder or a link in the text is left out, it is checked once more; and the AI is only told what the text calls for, which takes fewer tokens.
+
 #### Accounts and sync
 
 - When a cloud drive turns a request down, the message says why where the drive does: Nutstore's data allowance used up, too many requests, or the device's clock being off.
@@ -57,6 +65,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### AI and agents
 
+- Fixed AI add taking text about an existing task for a change to it, and adding nothing: it always adds tasks now; "AI edit" is for changing those there are.
 - Fixed an error when opening "Calls" in the AI settings after using AI summary.
 
 #### Apps

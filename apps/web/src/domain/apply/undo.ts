@@ -218,10 +218,9 @@ function undoEffects(cx: Cx, id: MutationId) {
           if (stood.has(c.id) && !same(stood.get(c.id), c.state)) for (const m of [...madeBy(c.state)].reverse()) undoWhole(cx, m);
         }
         undoCalls(cx, e.before, e.after);
-      } else if ((e.after.plugins || (e.after.state === "failed" && (e.before.to_tidy || e.after.to_tidy))) && e.before.folder_id === e.after.folder_id) {
-        // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
-        // retry), or with what plugins are to do: as it was, while as it was left, if brought back since; back if gone,
-        // deleted or handed to tidying (docs/ai.md#添加).
+      } else if (e.after.plugins && e.before.folder_id === e.after.folder_id) {
+        // Kept with what plugins are to do, the tasks organizing added in the same change: as it was, while as it was
+        // left; back if gone (docs/ai.md#用插件的功能).
         const cur = cx.d.ai_jobs.get(e.after.id);
         if (cur?.plugins) checkCallsRest(cx, cur.id);
         if (!cur) jobBack(cx, e.before);

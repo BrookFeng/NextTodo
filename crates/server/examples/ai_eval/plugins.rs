@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use nexttodo_core::model::{Plugin, PluginId, Suggestion, TaskId};
 use nexttodo_server::ai::actions::{self, First, Mentioned};
 use nexttodo_server::ai::llm::Config;
+use nexttodo_server::ai::says::Says;
 use nexttodo_server::ai::{organize, tidy};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -62,13 +63,10 @@ pub struct Expect {
     /// Whether something is said that the plugins can't do.
     #[serde(default)]
     cannot: bool,
-    /// Of an adding, how many tasks are left to add: at least, at most; each of `facts` in some of them, in one of its wordings; and what
-    /// is left for tidying, each by a word in it, empty unless said.
+    /// Of an adding, how many tasks are left to add: at least, at most; each of `facts` in some of them, in one of its wordings.
     tasks: Option<(usize, usize)>,
     #[serde(default)]
     facts: Vec<Vec<String>>,
-    #[serde(default)]
-    edits: Vec<String>,
     /// Of a tidying, the tasks that go, with an action or not, exactly these; and those that may change otherwise, `"new"` for new ones.
     #[serde(default)]
     moved: BTreeSet<i64>,
@@ -99,10 +97,17 @@ struct Came {
     problems: Vec<String>,
 }
 
+/// What a model answered, one after the other, how long that took, and what it was asked again for.
+#[derive(Default)]
+struct Talk {
+    said: String,
+    seconds: f64,
+    again: Option<String>,
+}
+
 pub fn ask(config: &Config, system: Option<&str>, e: &Expect, plugins: &Plugins, input: &Value, case: usize, run: usize) -> Outcome {
-    let mut answer = String::new();
-    let mut seconds = 0.0;
-    let problems = match asked(config, system, e, plugins, input, &mut answer, &mut seconds) {
+    let mut talk = Talk::default();
+    let problems = match asked(config, system, e, plugins, input, &mut talk) {
         Err(why) => vec![format!("出错：{why}")],
         Ok(came) => {
             let mut problems = came.problems;
@@ -120,31 +125,23 @@ pub fn ask(config: &Config, system: Option<&str>, e: &Expect, plugins: &Plugins,
             problems
         }
     };
-    Outcome { case, run, answer, problems, facts: (0, 0), seconds }
+    Outcome { case, run, answer: talk.said, problems, facts: (0, 0), seconds: talk.seconds, again: talk.again }
 }
 
-fn asked(
-    config: &Config,
-    system: Option<&str>,
-    e: &Expect,
-    plugins: &Plugins,
-    input: &Value,
-    said: &mut String,
-    seconds: &mut f64,
-) -> Result<Came, String> {
+fn asked(config: &Config, system: Option<&str>, e: &Expect, plugins: &Plugins, input: &Value, talk: &mut Talk) -> Result<Came, String> {
     let text = input["text"].as_str().or(input["request"].as_str()).expect("a case's text");
     let mentioned = actions::mentioned(&plugins.installed, text);
     let held: Vec<Map<String, Value>> = mentioned.iter().map(|m| plugins.held.get(&m.id).cloned().unwrap_or_default()).collect();
-    let hand = |first: First, said: &mut String, seconds: &mut f64| {
+    let hand = |first: First, talk: &mut Talk| {
         let (mut prompt, known) =
             actions::prompt(text, input["local_time"].as_str().expect("a local time"), "小周", &first, &mentioned, &held);
         if let Some(system) = system {
             prompt.system = system.to_owned();
         }
         let (answer, took) = chat(config, &prompt);
-        *seconds += took;
+        talk.seconds += took;
         let answer = answer?;
-        *said += &format!("{answer}\n");
+        talk.said += &format!("{answer}\n");
         actions::parse(&answer, &mentioned, known)
     };
     let name = |m: &[Mentioned], id: &PluginId| m.iter().find(|m| m.id == *id).map(|m| m.name.clone()).expect("one named");
@@ -156,25 +153,26 @@ fn asked(
             attachments: Vec::new(),
             pictures: Vec::new(),
             kept: Default::default(),
+            says: Says::of(input),
         };
-        let (first, took) = super::chat(config, &organize::chat(organize::SYSTEM, input));
+        let (first, took, more) =
+            super::chat_right(config, organize::chat(organize::SYSTEM, input), |text| organize::parse(text, &shown).err(), |_| None);
+        (talk.again, talk.seconds) = (more, took);
         let first = first?;
-        *said += &format!("{first}\n");
-        let organized = organize::parse(&first, &shown)?;
+        talk.said += &format!("{first}\n");
+        organize::parse(&first, &shown)?;
         let tasks = actions::listed(&first, "tasks");
-        let (mut kept, mut edits) = (tasks.clone(), organized.edits.clone());
+        let mut kept = tasks.clone();
         let (mut calls, mut cannot) = (Vec::new(), Vec::new());
         if !mentioned.is_empty() {
-            let handed = hand(First::Added { tasks: tasks.clone(), left: organized.edits.clone() }, said, seconds)?;
-            let (dropped, gone) = (handed.dropped("task-"), handed.dropped("left-"));
+            let handed = hand(First::Added { tasks: tasks.clone() }, talk)?;
+            let dropped = handed.dropped("task-");
             kept = tasks.iter().enumerate().filter(|(i, _)| !dropped.contains(i)).map(|(_, t)| t.clone()).collect();
-            edits = organized.edits.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, e)| e.clone()).collect();
             // The tasks' ids as the question has them.
             calls =
                 handed.calls(false, |_| None).into_iter().map(|c| (name(&mentioned, &c.plugin), String::from(c.action), c.args)).collect();
             cannot = handed.cannot.clone();
         }
-        *seconds += took;
         let titles: Vec<&str> = kept.iter().filter_map(|t| t["title"].as_str()).collect();
         if let Some((least, most)) = e.tasks
             && !(least..=most).contains(&kept.len())
@@ -183,29 +181,25 @@ fn asked(
         }
         let all = kept.iter().map(Value::to_string).collect::<String>();
         problems.extend(e.facts.iter().filter(|f| !f.iter().any(|w| all.contains(w.as_str()))).map(|f| format!("事项里没有：{}", f[0])));
-        if e.edits.is_empty() && !edits.is_empty() {
-            problems.push(format!("不该留下要修改的：{}", edits.join("；")));
-        }
-        problems.extend(e.edits.iter().filter(|w| !edits.iter().any(|e| e.contains(w.as_str()))).map(|w| format!("没有留下要修改的：{w}")));
         return Ok(Came { calls, cannot, problems });
     }
     let (snap, job) = tidy_data(input);
-    let (prompt, shown) = tidy::prompt(&job, snap, ME, notes(input));
+    let (prompt, shown, _) = tidy::prompt(&job, snap, ME, notes(input), false);
     let given = prompt.user.clone();
     let (first, took) = super::chat(config, &prompt);
+    talk.seconds += took;
     let first = first?;
-    *said += &format!("{first}\n");
+    talk.said += &format!("{first}\n");
     let (suggestions, moved, mut calls, cannot) = if mentioned.is_empty() {
         (tidy::parse(&first, &shown)?, Vec::new(), Vec::new(), Vec::new())
     } else {
         let suggested = actions::listed(&first, "suggestions");
-        let handed = hand(First::Tidied { tasks: tidy::open_tasks(&given), suggestions: suggested.clone() }, said, seconds)?;
+        let handed = hand(First::Tidied { tasks: tidy::open_tasks(&given), suggestions: suggested.clone() }, talk)?;
         let (left, plugins) = handed.over_tidying(&first, &suggested, &shown)?;
         let moved: Vec<TaskId> = plugins.calls.iter().flat_map(|c| c.moved.clone()).collect();
         let calls: Vec<_> = plugins.calls.into_iter().map(|c| (name(&mentioned, &c.plugin), String::from(c.action), c.args)).collect();
         (left, moved, calls, plugins.cannot)
     };
-    *seconds += took;
     let numbers: HashMap<TaskId, i64> = shown.tasks().into_iter().map(|(n, id)| (id, n)).collect();
     // The ids of tasks there are back as the case has them.
     for (_, _, args) in &mut calls {

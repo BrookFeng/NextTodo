@@ -2,7 +2,7 @@
 // at the top of their folder and of what is next; and what can be done with each. See
 // docs/ai.md#整理请求.
 
-import { CircleAlert, FilePlus, Lightbulb, LoaderCircle, Play, RotateCw, Sparkles, WandSparkles } from "lucide-react";
+import { CircleAlert, FilePlus, Lightbulb, LoaderCircle, Play, RotateCw, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useAiVision } from "../ai";
@@ -18,7 +18,6 @@ import { Modal, useFeedback } from "../ui/feedback";
 import { Icon, Puzzle, Trash2 } from "../ui/icons";
 import { ContextMenu, type MenuItem } from "../ui/menu";
 import { Calls, pluginNamed, useCallActions, useRunCalls } from "./calls";
-import { useTidy } from "./FolderMenu";
 import { Suggestions } from "./suggestions";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
@@ -26,6 +25,7 @@ import { tr } from "../i18n";
 /** A job's row's title: its text's first line; with none, what its files are (docs/ai.md#附件); for a
  * tidying, what it is; for one plugins are to do something of, what. */
 function heading(j: AiJob, board: Board): string {
+  if (j.tasks) return j.tasks.length > 1 ? tr("修改 {{count}} 项", { count: j.tasks.length }) : tr("修改“{{title}}”", { title: board.task(j.tasks[0])?.title ?? tr("已删除的事项") });
   if (j.kind === "tidy") return tr("整理已有事项");
   if (j.plugins) {
     const calls = callsLeft(j);
@@ -40,8 +40,8 @@ function heading(j: AiJob, board: Board): string {
 }
 
 function status(j: AiJob, board: Board): string {
-  if (j.state === "waiting") return tr("等待整理");
-  if (j.state === "running") return j.plugins ? tr("正在执行") : tr("正在整理");
+  if (j.state === "waiting") return j.tasks ? tr("等待修改") : tr("等待整理");
+  if (j.state === "running") return j.plugins ? tr("正在执行") : j.tasks ? tr("正在修改") : tr("正在整理");
   if (j.state === "ready") {
     const calls = callsLeft(j);
     const failed = calls.map(failureOf).find((f) => f !== null);
@@ -52,8 +52,7 @@ function status(j: AiJob, board: Board): string {
     if (asked) return tr("{{count}} 个插件动作，待确认", { count: asked });
     return suggested ? tr("{{count}} 条建议，待确认", { count: suggested }) : (j.plugins?.cannot?.[0] ?? tr("无需修改"));
   }
-  // Not a failure: what was left for tidying the folder says so.
-  return j.to_tidy ? `${j.error}` : tr("整理失败：{{error}}", { error: j.error });
+  return j.tasks ? tr("修改失败：{{error}}", { error: j.error }) : tr("整理失败：{{error}}", { error: j.error });
 }
 
 const STATE_ICONS = { waiting: Sparkles, running: LoaderCircle, failed: CircleAlert, ready: Lightbulb };
@@ -83,10 +82,10 @@ function useJobActions() {
   };
 }
 
-/** Rows for `jobs`, inside a group; `path` shows each one's folder. */
-export function JobRows({ jobs, board, path }: { jobs: AiJob[]; board: Board; path?: boolean }) {
+/** Rows for `jobs`, inside a group; `path` shows each one's folder, and `within` that they are in the details of the task they
+ * are to change. */
+export function JobRows({ jobs, board, path, within }: { jobs: AiJob[]; board: Board; path?: boolean; within?: boolean }) {
   const actions = useJobActions();
-  const tidy = useTidy();
   const [open, setOpen] = useState<AiJob | null>(null);
   // The job as it is now, or gone.
   const shown = open && board.snapshot.ai_jobs.find((j) => j.id === open.id);
@@ -94,7 +93,7 @@ export function JobRows({ jobs, board, path }: { jobs: AiJob[]; board: Board; pa
   return (
     <>
       {jobs.map((j) => (
-        <JobRow key={j.id} job={j} board={board} path={path} onOpen={() => setOpen(j)} onTidy={() => tidy.start(j.folder_id, j)} />
+        <JobRow key={j.id} job={j} board={board} path={path} within={within} onOpen={() => setOpen(j)} />
       ))}
       {shown &&
         (shown.plugins && shown.kind === "organize" ? (
@@ -102,29 +101,18 @@ export function JobRows({ jobs, board, path }: { jobs: AiJob[]; board: Board; pa
         ) : shown.state === "ready" ? (
           <Suggestions job={shown} board={board} onRetry={() => actions.retry(shown)} onClose={close} />
         ) : (
-          // Afresh once left for tidying, with what was taken out of its text.
-          <JobDetails
-            key={String(!!shown.to_tidy)}
-            job={shown}
-            board={board}
-            onTidy={(text) => tidy.start(shown.folder_id, { ...shown, text })}
-            onClose={close}
-          />
+          <JobDetails job={shown} board={board} onClose={close} />
         ))}
-      {tidy.panel}
     </>
   );
 }
 
-/** The button that hands what an organizing job left to tidying the folder. */
-const TO_TIDY = tr("交给 AI 整理事项");
-
-function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Board; path?: boolean; onOpen(): void; onTidy(): void }) {
+function JobRow({ job: j, board, path, within, onOpen }: { job: AiJob; board: Board; path?: boolean; within?: boolean; onOpen(): void }) {
   const actions = useJobActions();
   const run = useRunCalls();
   const { asTasks } = useCallActions();
   const paths = useFolderPaths();
-  const retries = j.state === "failed" && !j.to_tidy;
+  const failed = j.state === "failed";
   // What is for plugins alone, but for what they can't do.
   const calls = j.kind === "organize" && j.plugins && j.state === "ready" ? callsLeft(j) : null;
   // One that may have been done is looked at first.
@@ -133,9 +121,8 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
   const menu: MenuItem[] = [
     ...(one ? [{ icon: Play, label: again, onSelect: () => void run(j, [one]) }] : calls?.length ? [{ icon: Puzzle, label: tr("查看"), onSelect: onOpen }] : []),
     ...(calls && hasInstead(j) ? [{ icon: FilePlus, label: tr("改为事项"), onSelect: () => asTasks(j) }] : []),
-    ...(j.to_tidy ? [{ icon: WandSparkles, label: TO_TIDY, onSelect: onTidy }] : []),
-    ...(retries ? [{ icon: RotateCw, label: tr("重试"), onSelect: () => actions.retry(j) }] : []),
-    ...(retries && j.kind === "organize" && asIs(j, board) ? [{ icon: FilePlus, label: tr("按原文添加"), onSelect: () => actions.addAsIs(j, board) }] : []),
+    ...(failed ? [{ icon: RotateCw, label: tr("重试"), onSelect: () => actions.retry(j) }] : []),
+    ...(failed && j.kind === "organize" && asIs(j, board) ? [{ icon: FilePlus, label: tr("按原文添加"), onSelect: () => actions.addAsIs(j, board) }] : []),
     ...(j.state === "ready" && !calls
       ? [
           { icon: Lightbulb, label: tr("查看建议"), onSelect: onOpen },
@@ -152,23 +139,22 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
             <Icon of={calls ? Puzzle : STATE_ICONS[j.state]} size={20} />
           </span>
           <button type="button" className="task-main">
-            <span className="task-title">{heading(j, board)}</span>
+            <span className="task-title">{within ? tr("AI 修改") : heading(j, board)}</span>
             <span className="task-meta">
               {path && paths && j.folder_id && <span className="m-path">{board.place(j.folder_id)}</span>}
               <span className="job-status">{status(j, board)}</span>
             </span>
           </button>
-          {j.state === "failed" && (
+          {failed && (
             <button
               type="button"
               className="text-btn"
               onClick={(e) => {
                 e.stopPropagation();
-                if (j.to_tidy) onTidy();
-                else actions.retry(j);
+                actions.retry(j);
               }}
             >
-              {j.to_tidy ? TO_TIDY : tr("重试")}
+              {tr("重试")}
             </button>
           )}
           {j.state === "ready" && (
@@ -192,8 +178,8 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
 }
 
 /** The whole text, or what a tidying asks for, and how the job stands; a failed one's text can be
- * changed before retrying, or what was left for tidying before handing it there (`onTidy`). */
-function JobDetails({ job: j, board, onTidy, onClose }: { job: AiJob; board: Board; onTidy(text: string): void; onClose(): void }) {
+ * changed before retrying. */
+function JobDetails({ job: j, board, onClose }: { job: AiJob; board: Board; onClose(): void }) {
   const actions = useJobActions();
   const { snack } = useFeedback();
   const { user } = useSession();
@@ -217,30 +203,24 @@ function JobDetails({ job: j, board, onTidy, onClose }: { job: AiJob; board: Boa
   };
   return (
     <Modal
-      title={tr("AI 整理")}
+      title={j.tasks ? tr("AI 修改") : tr("AI 整理")}
       onClose={onClose}
       footer={
         <>
           <button className="text-btn danger-text" onClick={() => (actions.remove(j), onClose())}>
             {tr("删除")}
           </button>
-          {j.to_tidy ? (
-            <button className="filled-btn" onClick={withText(onTidy, false)}>
-              {TO_TIDY}
-            </button>
-          ) : (
-            failed && (
-              <>
-                {!tidy && (!blank(text) || named) && (
-                  <button className="tonal-btn" onClick={withText((text) => actions.addAsIs({ ...j, text }, board), named)}>
-                    {tr("按原文添加")}
-                  </button>
-                )}
-                <button className="filled-btn" onClick={withText((text) => actions.retry(j, text), pictures && vision !== undefined && seesAny(files, vision))}>
-                  {tr("重试")}
+          {failed && (
+            <>
+              {!tidy && (!blank(text) || named) && (
+                <button className="tonal-btn" onClick={withText((text) => actions.addAsIs({ ...j, text }, board), named)}>
+                  {tr("按原文添加")}
                 </button>
-              </>
-            )
+              )}
+              <button className="filled-btn" onClick={withText((text) => actions.retry(j, text), !!j.tasks || (pictures && vision !== undefined && seesAny(files, vision)))}>
+                {tr("重试")}
+              </button>
+            </>
           )}
         </>
       }
@@ -250,7 +230,7 @@ function JobDetails({ job: j, board, onTidy, onClose }: { job: AiJob; board: Boa
         {tidy ? tr("要求") : tr("原文")}
         <textarea className="job-text" value={text} readOnly={!failed} onChange={(e) => setText(e.target.value)} rows={8} />
       </label>
-      {!failed && <p className="empty">{j.state === "running" ? tr("正在整理，完成后可修改。") : tidy ? tr("等待整理；整理失败后可修改要求并重试。") : tr("等待整理；整理失败后可修改原文并重试。")}</p>}
+      {!failed && <p className="empty">{j.tasks ? tr("失败后可以改了要求再试。") : j.state === "running" ? tr("正在整理，完成后可修改。") : tidy ? tr("等待整理；整理失败后可修改要求并重试。") : tr("等待整理；整理失败后可修改原文并重试。")}</p>}
     </Modal>
   );
 }

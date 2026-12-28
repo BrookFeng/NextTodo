@@ -7,6 +7,7 @@ pub mod notes;
 pub mod organize;
 pub mod plugin;
 pub mod recap;
+pub mod says;
 pub mod secret;
 pub mod settings;
 pub mod tidy;
@@ -22,8 +23,8 @@ use nexttodo_core::board::{Board, Now};
 use nexttodo_core::filter;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, CallState, CompletionMark, ForPlugins, Holder, JobKind, JobState, JobText, MutationId, PluginId, RunId,
-    Suggestion, Tag, TaskId,
+    AiJob, AiJobId, Attachment, CallState, CompletionMark, ForPlugins, Holder, JobKind, JobState, MutationId, PluginId, RunId, Suggestion,
+    Tag, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tags;
@@ -43,6 +44,7 @@ use crate::{AppState, Hub};
 use actions::{First, Handed, Mentioned};
 use llm::{Api, Config};
 use notes::notes_along;
+use organize::OrganizedTask;
 use secret::SecretKey;
 use settings::{checked, kept, unopened};
 
@@ -458,7 +460,7 @@ enum Ended {
 
 /// What a job's model was shown, to read its answer by.
 enum Shown {
-    Organize(organize::Shown),
+    Organize(Box<organize::Shown>),
     Tidy(Box<tidy::Shown>),
     Recap,
 }
@@ -466,7 +468,7 @@ enum Shown {
 /// What a job's model answered: tasks, with the refs of the attachments each lists; or suggestions; and with either what plugins
 /// are to do.
 enum Answer {
-    Tasks(organize::Organized, organize::Shown, Option<Handed>),
+    Tasks(Vec<OrganizedTask>, Box<organize::Shown>, Option<Handed>),
     Suggestions(Vec<Suggestion>, Option<ForPlugins>),
     Report(String),
 }
@@ -520,11 +522,14 @@ async fn asking(st: &AppState, owner: &str, job: AiJobId, vision: bool) -> Resul
                     if j.text.as_str().trim().is_empty() && pictures.is_empty() {
                         return Ok(Some(Err(tr!("无原文，且模型无法识别图片"))));
                     }
-                    (prompt, Shown::Organize(shown), pictures)
+                    (prompt, Shown::Organize(Box::new(shown)), pictures)
                 }
                 JobKind::Tidy => {
-                    let (prompt, shown) = tidy::prompt(&j, snap, &owner, notes);
-                    (prompt, Shown::Tidy(Box::new(shown)), Vec::new())
+                    if !j.tasks.is_empty() && tidy::left(&j, &board).is_empty() {
+                        return Ok(Some(Err(tr!("所选事项已不在或已结束"))));
+                    }
+                    let (prompt, shown, pictures) = tidy::prompt(&j, snap, &owner, notes, vision);
+                    (prompt, Shown::Tidy(Box::new(shown)), pictures)
                 }
                 JobKind::Recap => {
                     // Rather than show the model all there is.
@@ -546,10 +551,11 @@ struct Asked {
     calls: Vec<usage::Call>,
 }
 
-/// Asks the model, and about the plugins the job's text names once more.
+/// Asks the model, and about the plugins the job's text names once more, while the job is in `round`.
 async fn answer(
     st: &AppState,
     owner: &str,
+    round: MutationId,
     config: Config,
     asking: Asking,
     asked: &mut Asked,
@@ -574,23 +580,74 @@ async fn answer(
     let again = (!plugins.is_empty()).then(|| (config.clone(), pictures.clone()));
     let input = prompt.user.clone();
     prompt.pictures = pictures;
-    let at = st.clock.now();
     // A report is Markdown.
     let json = !matches!(shown, Shown::Recap);
-    let (answer, took) = timed(st.ai.api.chat(config, prompt, json, TIMEOUT)).await;
+    let wrong = |text: &str| match &shown {
+        // One a plugin is to do may not hold as a task.
+        Shown::Organize(shown) => organize::parse(text, shown).err(),
+        Shown::Tidy(shown) if plugins.is_empty() => tidy::parse(text, shown).err(),
+        // What plugins do of it may be what wouldn't hold: read once that is known.
+        Shown::Tidy(_) => organize::object(text).err(),
+        Shown::Recap => recap::parse(text).err(),
+    };
+    let on = async || {
+        let id = job.id;
+        st.db.call(move |c| Ok(store::in_round(c, id, round)?)).await.map_err(|e| e.describe())
+    };
+    let mut doubted = None;
+    let reply = loop {
+        let at = st.clock.now();
+        let (answer, took) = timed(st.ai.api.chat(config.clone(), prompt.clone(), json, TIMEOUT)).await;
+        let problem = match (&answer, &shown) {
+            (Ok(r), Shown::Organize(shown)) if plugins.is_empty() => {
+                let user = owner.to_owned();
+                let snap = st.db.call(move |c| Ok(store::shown(c, &user)?)).await.map_err(|e| e.describe())?;
+                organize::refused(&Board::new(&snap, mutate::asked(&job), owner), job.folder_id, &r.text, shown, job.created_at)
+            }
+            (Ok(r), _) => wrong(&r.text),
+            (Err(_), _) => None,
+        };
+        let (spent, error) = match &answer {
+            Ok(r) => (r.spent, problem.is_some().then(unusable)),
+            Err(f) => (f.spent, Some(f.message.clone())),
+        };
+        asked.calls.push(usage::Call { at, kind, plugin: None, model: model.clone(), spent, took, error });
+        let reply = match (answer, doubted.take()) {
+            (Ok(reply), None) => reply,
+            (Ok(reply), Some(_)) if problem.is_none() => break reply,
+            // Asking once more came to nothing: the first does.
+            (_, Some(first)) => break first,
+            (Err(f), None) => {
+                asked.status = f.status;
+                return Err(f.message);
+            }
+        };
+        // Deleted meanwhile, nothing comes of the job: no more is spent on it.
+        if asked.calls.len() > 1 || !on().await? {
+            break reply;
+        }
+        if let Some(problem) = problem {
+            prompt = organize::again(&prompt, &reply.text, &format!("这个结果用不了：{problem}"));
+            continue;
+        }
+        let doubt = match &shown {
+            // What plugins are to do of it isn't told apart yet.
+            _ if !plugins.is_empty() => None,
+            Shown::Organize(shown) => organize::doubted(&reply.text, shown),
+            Shown::Tidy(shown) => tidy::doubted(&reply.text, shown),
+            Shown::Recap => None,
+        };
+        let Some(doubt) = doubt else { break reply };
+        prompt = organize::again(&prompt, &reply.text, &doubt);
+        doubted = Some(reply);
+    };
     // Not held as plugins are at work: they may ask a model too.
     drop(slot);
-    let (spent, error) = match &answer {
-        Ok(r) => (r.spent, None),
-        Err(f) => (f.spent, Some(f.message.clone())),
-    };
-    asked.calls.push(usage::Call { at, kind, plugin: None, model, spent, took, error });
-    let reply = answer.map_err(|f| {
-        asked.status = f.status;
-        f.message
-    })?;
     let hand = async |first: First| -> Result<Option<Handed>, String> {
         let Some((config, pictures)) = again else { return Ok(None) };
+        if !on().await? {
+            return Ok(None);
+        }
         let held = actions::held(st, owner, &plugins).await;
         let question = actions::prompt(job.text.as_str(), job.local_time.as_str(), &user, &first, &plugins, &held);
         let _slot = st.ai.slots.acquire().await.expect("the semaphore stays open");
@@ -603,10 +660,9 @@ async fn answer(
     };
     match shown {
         Shown::Organize(shown) => {
-            let organized = organize::parse(&reply.text, &shown)?;
-            let first = First::Added { tasks: actions::listed(&reply.text, "tasks"), left: organized.edits.clone() };
-            let handed = hand(first).await?;
-            Ok(Answer::Tasks(organized, shown, handed))
+            let tasks = organize::parse(&reply.text, &shown)?;
+            let handed = hand(First::Added { tasks: actions::listed(&reply.text, "tasks") }).await?;
+            Ok(Answer::Tasks(tasks, shown, handed))
         }
         Shown::Tidy(shown) => {
             let said = actions::listed(&reply.text, "suggestions");
@@ -632,24 +688,24 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
     let outcome = match asking(&st, &turn.owner, job, config.vision).await {
         Ok(None) => return,
         Ok(Some(Err(message))) => Err(message),
-        Ok(Some(Ok(asking))) => answer(&st, &turn.owner, config, asking, &mut asked, slot).await,
+        Ok(Some(Ok(asking))) => answer(&st, &turn.owner, round.run, config, asking, &mut asked, slot).await,
         Err(e) => Err(e.describe()),
     };
     let status = if outcome.is_ok() { Some(200) } else { asked.status };
     let begun = outcome.as_ref().is_ok_and(Answer::begins);
+    // Before the job ends, for the calls of one that has to be there. A failure to keep them is logged as it is made: the job goes on.
+    let fine = asked.calls.iter().all(|c| c.error.is_none());
+    let (owner, now) = (turn.owner.clone(), st.clock.now());
+    let keep = move |c: &mut _| Ok(asked.calls.iter().map(|call| usage::record(c, &owner, call, now)).collect::<Result<Vec<_>, _>>()?);
+    let kept = st.db.call(keep).await.unwrap_or_default();
     let ended = finish(&st, &turn.owner, job, outcome, &round).await;
     // Answered, the job failed for the answer: unreadable, or not to be added, its plan making a cycle
     // say. Not with the job's reason, which may name the tasks in it.
     if matches!(ended, Ok(Ended::Failed))
-        && asked.calls.iter().all(|c| c.error.is_none())
-        && let Some(call) = asked.calls.first_mut()
+        && fine
+        && let Some(&id) = kept.first()
     {
-        call.error = Some(unusable());
-    }
-    for call in asked.calls {
-        // A failure to keep it is logged as it is made: the job has ended.
-        let (owner, now) = (turn.owner.clone(), st.clock.now());
-        let _ = st.db.call(move |c| Ok(usage::record(c, &owner, &call, now)?)).await;
+        let _ = st.db.call(move |c| Ok(usage::failed(c, id, &unusable())?)).await;
     }
     let went = ended.ok();
     tracing::info!(job = %job, ended = ?went, status, ms = began.elapsed().as_millis(), "ai job");
@@ -690,8 +746,8 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
             });
             return Ok(if change(st, owner, job, round, id, ready).await? { Ended::Done } else { Ended::Dropped });
         }
-        Ok(Answer::Tasks(organized, shown, handed)) => {
-            let add: StepFn = Box::new(move |c, actor, now| added(c, actor, job, &organized, handed.as_ref(), &shown, now));
+        Ok(Answer::Tasks(tasks, shown, handed)) => {
+            let add: StepFn = Box::new(move |c, actor, now| added(c, actor, job, &tasks, handed.as_ref(), &shown, now));
             match change(st, owner, job, round, id, add).await {
                 Ok(added) => return Ok(if added { Ended::Done } else { Ended::Dropped }),
                 Err(e) if e.code() == "internal" => return Err(e),
@@ -704,20 +760,14 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
     Ok(if failed { Ended::Failed } else { Ended::Dropped })
 }
 
-/// What job `job`'s text asks of tasks there are, left to it: organizing only adds tasks.
-fn to_tidy() -> String {
-    tr!("此处只能新建事项，修改已有事项请用 AI 整理事项")
-}
-
-/// The tasks job `job`'s model answered added, the job's attachments put under them, and the job deleted. When the answer left
-/// what the text asks of tasks there are, the job failed with that as its text, for tidying the folder; when plugins are to do
-/// some of it, the job with that, and with the tasks that would be in its place, a job of its own for what is left to tidying.
-/// Nothing when it is gone or no longer being organized.
+/// The tasks job `job`'s model answered added, the job's attachments put under them, and the job deleted; when plugins are to do
+/// some of it, the job with that, and with the tasks that would be in its place. Nothing when it is gone or no longer being
+/// organized.
 fn added(
     c: &Connection,
     actor: &Actor,
     job: AiJobId,
-    answer: &organize::Organized,
+    answer: &[OrganizedTask],
     handed: Option<&Handed>,
     shown: &organize::Shown,
     now: i64,
@@ -729,15 +779,15 @@ fn added(
     let mut ops = Vec::new();
     let mut instead = Vec::new();
     // The tasks made, by their places in the answer.
-    let mut ids: Vec<Option<TaskId>> = vec![None; answer.tasks.len()];
+    let mut ids: Vec<Option<TaskId>> = vec![None; answer.len()];
     let dropped = handed.map(|h| h.dropped("task-")).unwrap_or_default();
     let board = Board::new(&snap, local.clone(), owner);
     let plan = |at: Vec<usize>| {
         if at.is_empty() {
             return Ok(None);
         }
-        let gone: Vec<_> = (0..ids.len()).filter(|i| !at.contains(i)).map(|i| &answer.tasks[i]).collect();
-        let tasks: Vec<_> = at.iter().map(|&i| answer.tasks[i].without(&gone)).collect();
+        let gone: Vec<_> = (0..ids.len()).filter(|i| !at.contains(i)).map(|i| &answer[i]).collect();
+        let tasks: Vec<_> = at.iter().map(|&i| answer[i].without(&gone)).collect();
         organize::plan(&board, j.folder_id, &tasks, shown, j.created_at, j.reminders.as_ref()).map(|plan| Some((at, plan)))
     };
     let kept: Vec<usize> = (0..ids.len()).filter(|i| !dropped.contains(i)).collect();
@@ -768,8 +818,6 @@ fn added(
             _ => false,
         });
     }
-    let gone = handed.map(|h| h.dropped("left-")).unwrap_or_default();
-    let edits: Vec<&str> = answer.edits.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, e)| e.as_str()).collect();
     let mut steps = Vec::new();
     if let Some(h) = handed {
         let calls =
@@ -781,19 +829,9 @@ fn added(
             plugins: Some(ForPlugins { calls, instead, cannot: h.cannot.clone() }),
             ..j.clone()
         };
-        steps.push(JobStep::Changed { before: Box::new(j.clone()), after: Box::new(after) });
-    }
-    if edits.is_empty() {
-        if handed.is_none() {
-            ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
-        }
+        steps.push(JobStep::Changed { before: Box::new(j), after: Box::new(after) });
     } else {
-        let text = JobText::try_from(edits.join("\n")).map_err(|e| ApiError::invalid(tr!("模型摘出的待修改部分：{{e}}", e = e), None))?;
-        let left = AiJob { text, state: JobState::Failed, error: Some(to_tidy()), to_tidy: true, updated_at: now, ..j.clone() };
-        steps.push(match handed {
-            None => JobStep::Changed { before: Box::new(j), after: Box::new(left) },
-            Some(_) => JobStep::Created(Box::new(AiJob { id: AiJobId(Uuid::now_v7()), created_at: now, ..left })),
-        });
+        ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
     }
     let done = mutate::run_then(c, actor, &ops, steps, now, &local)?;
     Ok(Some((ops, done)))

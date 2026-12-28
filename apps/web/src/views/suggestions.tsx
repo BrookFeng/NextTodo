@@ -49,10 +49,18 @@ export function Tidied() {
       }
       const taking = ops(parts, j, board).map((o) => (o.op === "ai_job.delete" ? { ...o, if_updated_at: updated_at } : o));
       const r = commit(taking);
-      if (r) snack({ text: parts.length ? tr("AI 整理已应用 {{count}} 处修改", { count: parts.length }) : tr("AI 整理完成，无需修改"), action: tr("撤销"), onAction: () => undo(r.id), news: true });
+      if (r) snack({ text: applied(j, parts, board), action: tr("撤销"), onAction: () => undo(r.id), news: true });
     }
   });
   return null;
+}
+
+/** What has been done: of a task alone, which and what of it (docs/ai.md#ai-修改). */
+function applied(j: AiJob, parts: Part[], board: Board): string {
+  const one = j.tasks?.length === 1 ? board.task(j.tasks[0]) : undefined;
+  if (one && !parts.length) return tr("“{{title}}”无需修改", { title: one.title });
+  if (one) return tr("AI 已修改“{{title}}”：{{what}}", { title: one.title, what: [...new Set(parts.map((p) => p.label))].join(tr("、")) });
+  return parts.length ? tr("AI 整理已应用 {{count}} 处修改", { count: parts.length }) : tr("AI 整理完成，无需修改");
 }
 
 const onVisibility = (l: () => void) => {

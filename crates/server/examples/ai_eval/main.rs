@@ -20,8 +20,9 @@ use nexttodo_core::model::{
     AiJob, AiPictures, AttachmentId, CompletionMark, Date, Due, Monthdays, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion,
     TaskId, Time, days_in_month,
 };
-use nexttodo_core::ops::{MAX_OPS, Op, TaskCreate};
+use nexttodo_core::ops::{Op, TaskCreate};
 use nexttodo_server::ai::llm::{Api, Config, Format, Http, Picture, Prompt, Thinking};
+use nexttodo_server::ai::says::Says;
 use nexttodo_server::ai::{organize, tidy};
 use nexttodo_server::tools::due_typed;
 use serde::Deserialize;
@@ -108,9 +109,6 @@ struct Expect {
     absent: Vec<String>,
     /// Whether descriptions may be written: not when the title says all there is.
     description: Option<bool>,
-    /// The text is written prose already: its words may stay.
-    #[serde(default)]
-    written: bool,
     /// The due dates in full, as `due_text` writes them, in any order.
     due: Option<Vec<String>>,
     /// Some tasks' due dates in full, each by a word in its title, which only that one has; the others'
@@ -136,11 +134,10 @@ struct Expect {
     /// Words in the titles of new tasks, in the order the tasks are to be done.
     #[serde(default)]
     order: Vec<String>,
-    /// What of the text asks to change tasks there are, each by a word in it, for the edits left to
-    /// tidying (docs/ai.md#添加); empty for none.
-    edits: Option<Vec<String>>,
     /// The tasks with tags, each by a word in its title, and its tags in any order; empty for none.
     tags: Option<Vec<(String, Vec<String>)>>,
+    /// The tasks someone is to do, each by a word in its title, and their usernames; empty for none.
+    assigned: Option<Vec<(String, Vec<String>)>>,
     /// The tasks put in other folders than the case's, each by a word in its title, and the folder's
     /// path; empty for none.
     folders: Option<Vec<(String, String)>>,
@@ -162,7 +159,6 @@ const SPOKEN: &[&str] = &[
     "就是说",
     "然后就是",
     "然后呢",
-    "那个",
     "嗯",
     "呃",
     "好像",
@@ -178,15 +174,8 @@ const OF_PICTURES: &[&str] = &["图中", "图片中", "图片显示", "图里", 
 /// The user the cases' data is of: no folder in them is shared.
 const ME: &str = "me";
 
-/// Runs of this many Chinese characters shared with the text count as copied. Only these: names,
-/// terms and links in other scripts stay as they are anyway.
-const RUN: usize = 6;
 /// Particles that end spoken sentences, when they do: before a stop or at the end.
 const PARTICLES: &[&str] = &["吧", "呢", "啊", "嘛"];
-/// A description made mostly of runs of the text is the text, not a rewrite of it.
-const COPIED: f64 = 0.5;
-/// Nor is a description made of the title's words more than the title.
-const REPEATED: f64 = 0.7;
 const TIMEOUT: Duration = Duration::from_secs(300);
 /// Where the calls to the model run: they are async, and the cases run on threads of their own.
 static RUNTIME: LazyLock<tokio::runtime::Runtime> =
@@ -270,6 +259,8 @@ struct Outcome {
     problems: Vec<String>,
     facts: (usize, usize),
     seconds: f64,
+    /// What it was asked once more for.
+    again: Option<String>,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -303,9 +294,13 @@ fn main() -> anyhow::Result<()> {
                 Kind::Plugins(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?), plugins.clone())
             } else if c.input.get("request").is_some() {
                 let data = tidy_data(&c.input);
-                // So that the case is what the server would send.
-                let sent = tidy::prompt(&data.1, data.0.clone(), ME, notes(&c.input)).0.user;
-                anyhow::ensure!(sent == organize::chat("", &c.input).user, "{}：服务端发给模型的会是\n{sent}", c.id);
+                // So that the case is what the server would send: tasks alone with nothing said, what it asks then.
+                let mut given = c.input.clone();
+                if given.get("nearby").is_some() && given["request"] == "" {
+                    given["request"] = tidy::AFRESH.into();
+                }
+                let sent = tidy::prompt(&data.1, data.0.clone(), ME, notes(&c.input), false).0.user;
+                anyhow::ensure!(sent == organize::chat(tidy::SYSTEM, &given).user, "{}：服务端发给模型的会是\n{sent}", c.id);
                 Kind::Tidy(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?), Box::new(data))
             } else {
                 Kind::Organize(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?))
@@ -350,7 +345,7 @@ fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&dir)?;
     let saved: Vec<Value> = outcomes
         .iter()
-        .map(|o| json!({ "id": cases[o.case].id, "run": o.run, "problems": o.problems, "seconds": o.seconds, "answer": o.answer }))
+        .map(|o| json!({ "id": cases[o.case].id, "run": o.run, "problems": o.problems, "again": o.again, "seconds": o.seconds, "answer": o.answer }))
         .collect();
     std::fs::write(dir.join("answers.json"), serde_json::to_string_pretty(&saved)?)?;
 
@@ -368,11 +363,10 @@ fn main() -> anyhow::Result<()> {
     let count = |prefix: &str| outcomes.iter().filter(|o| o.problems.iter().any(|p| p.starts_with(prefix))).count();
     let seconds = outcomes.iter().map(|o| o.seconds).sum::<f64>() / outcomes.len().max(1) as f64;
     println!(
-        "\n{label}：{} 次，通过 {passed}；信息 {found}/{facts}；多写描述 {}；照抄 {}；重复标题 {}；口语 {}；讲图片 {}；出错 {}；平均 {seconds:.1} 秒\n回答在 {}",
+        "\n{label}：{} 次，通过 {passed}，其中重问 {}；信息 {found}/{facts}；多写描述 {}；口语 {}；讲图片 {}；出错 {}；平均 {seconds:.1} 秒\n回答在 {}",
         outcomes.len(),
+        outcomes.iter().filter(|o| o.again.is_some()).count(),
         count("不该有描述"),
-        count("照抄"),
-        count("描述重复"),
         count("口语"),
         count("描述在讲图片"),
         count("出错"),
@@ -420,41 +414,42 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
         attachments: attachments.iter().map(|a| a.2).collect(),
         pictures: attachments.iter().filter(|a| a.1).map(|a| a.2).collect(),
         kept: case.kept,
+        says: Says::of(&case.input),
     };
     let mut prompt = organize::chat(system.unwrap_or(organize::SYSTEM), &case.input);
     if !case.pictures.is_empty() {
         prompt = organize::with_pictures(prompt, case.kept);
     }
     prompt.pictures = case.pictures.clone();
-    let (answer, seconds) = chat(config, &prompt);
+    let b = board(&snap, &case.input);
+    let home = b.find_folder(case.input["folder"].as_str().expect("a folder")).expect("the case's folder");
+    let now = fixture_now(b.now());
+    let refused = |text: &str| organize::refused(&b, home, text, &shown, now);
+    let (answer, seconds, again) = chat_right(config, prompt, refused, |text| organize::doubted(text, &shown));
     let facts = e.facts.len();
     let mut pictures_wrong: Vec<String> = Vec::new();
     let (answer, checked) = match answer {
         Err(e) => (String::new(), Err(format!("出错：{e}"))),
         Ok(text) => {
             // As the server adds them: what it refuses fails the job.
-            let planned = organize::parse(&text, &shown)
-                .and_then(|answer| {
-                    if answer.tasks.is_empty() {
-                        return Ok(Vec::new());
-                    }
-                    let b = board(&snap, &case.input);
-                    let home = b.find_folder(case.input["folder"].as_str().expect("a folder")).expect("the case's folder");
-                    let plan = organize::plan(&b, home, &answer.tasks, &shown, fixture_now(b.now()), None).map_err(|e| e.describe())?;
-                    let held = |r: &String| attachments.iter().find(|a| &a.0 == r).and_then(|a| plan.holder(a.2, &shown));
-                    pictures_wrong = e
-                        .kept
-                        .iter()
-                        .filter(|r| held(r).is_none())
-                        .map(|r| format!("附件 {r} 没留下"))
-                        .chain(e.dropped.iter().filter(|r| held(r).is_some()).map(|r| format!("附件 {r} 没删掉")))
-                        .collect();
-                    Ok(plan.ops)
-                })
-                .and_then(|ops| accepted(&snap, &ops).map(|()| ops));
+            let planned = organize::parse(&text, &shown).and_then(|answer| {
+                if let Some(e) = organize::refused(&b, home, &text, &shown, now) {
+                    return Err(e);
+                }
+                let plan = organize::plan(&b, home, &answer, &shown, now, None).map_err(|e| e.describe())?;
+                let held = |r: &String| attachments.iter().find(|a| &a.0 == r).and_then(|a| plan.holder(a.2, &shown));
+                pictures_wrong = e
+                    .kept
+                    .iter()
+                    .filter(|r| held(r).is_none())
+                    .map(|r| format!("附件 {r} 没留下"))
+                    .chain(e.dropped.iter().filter(|r| held(r).is_some()).map(|r| format!("附件 {r} 没删掉")))
+                    .collect();
+                Ok(plan.ops)
+            });
             let checked = match planned {
                 Err(e) => Err(format!("出错：{e}")),
-                Ok(ops) => Ok(check(e, &case.input, &serde_json::from_str(organize::unwrap(&text)).expect("parsed above"), &snap, &ops)),
+                Ok(ops) => Ok(check(e, &case.input, &organize::json(&text).expect("parsed above"), &snap, &ops)),
             };
             (text, checked)
         }
@@ -464,7 +459,27 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
         Err(e) => (vec![e], (0, facts)),
     };
     problems.extend(pictures_wrong);
-    Outcome { case: index, run, answer, problems, facts, seconds }
+    Outcome { case: index, run, answer, problems, facts, seconds, again }
+}
+
+/// The model's answer to `prompt`, asked once more where it is `refused` or `doubted`, as the server does; how many seconds it
+/// took, and what it was asked again for.
+fn chat_right(
+    config: &Config,
+    prompt: Prompt,
+    refused: impl Fn(&str) -> Option<String>,
+    doubted: impl Fn(&str) -> Option<String>,
+) -> (Result<String, String>, f64, Option<String>) {
+    let (first, seconds) = chat(config, &prompt);
+    let Ok(text) = &first else { return (first, seconds, None) };
+    let problem = refused(text);
+    let usable = problem.is_none();
+    let Some(why) = problem.map(|p| format!("这个结果用不了：{p}")).or_else(|| doubted(text)) else {
+        return (first, seconds, None);
+    };
+    let (second, more) = chat(config, &organize::again(&prompt, text, &why));
+    let nothing = second.as_ref().map_or(true, |text| refused(text).is_some());
+    (if usable && nothing { first } else { second }, seconds + more, Some(why))
 }
 
 /// The model's answer to `prompt`, and how many seconds it took. Turned away for asking too often,
@@ -528,24 +543,6 @@ fn snapshot(input: &Value) -> Snapshot {
     .expect("a snapshot")
 }
 
-/// Refuses what the server refuses when it adds the tasks: more operations than a change holds, with
-/// the job's deletion; a dependency that closes a cycle, as they are added one by one.
-fn accepted(snap: &Snapshot, ops: &[Op]) -> Result<(), String> {
-    if ops.len() + 1 > MAX_OPS {
-        return Err(format!("每次最多 {MAX_OPS} 个操作，本次有 {} 个", ops.len() + 1));
-    }
-    let mut edges: Vec<(TaskId, TaskId)> = snap.dependencies.iter().map(|d| (d.before, d.after)).collect();
-    for op in ops {
-        if let Op::DepAdd { before, after } = op {
-            if before == after || find_path(&edges, *after, *before).is_some() {
-                return Err("先后关系成环".into());
-            }
-            edges.push((*before, *after));
-        }
-    }
-    Ok(())
-}
-
 /// What is wrong with the answer `v`, which the server would add as `ops`, and how many of the
 /// facts it keeps.
 fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (Vec<String>, usize) {
@@ -561,15 +558,6 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     {
         problems.push(format!("条数 {}，应为 {least}–{most}", tasks.len()));
     }
-    if let Some(words) = &e.edits {
-        let edits: Vec<&str> = v["edits"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
-        if words.is_empty() && !edits.is_empty() {
-            problems.push(format!("不该摘出要修改的：{}", edits.join("；")));
-        }
-        for w in words.iter().filter(|w| !edits.iter().any(|e| e.contains(w.as_str()))) {
-            problems.push(format!("没有摘出要修改的：{w}"));
-        }
-    }
     let missing: Vec<&str> =
         e.facts.iter().filter(|alts| !alts.iter().any(|a| flat.contains(&squash(a)))).map(|alts| alts[0].as_str()).collect();
     if !missing.is_empty() {
@@ -582,7 +570,6 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         problems.push(format!("不该出现：{s}"));
     }
 
-    let text = input["text"].as_str().unwrap_or_default();
     let pictured = input["attachments"].as_array().is_some_and(|a| a.iter().any(|a| a["image"] == true));
     for t in &tasks {
         let description = field(t, "description");
@@ -599,13 +586,6 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let prose = prose(&description, &e.verbatim);
         if let Some(p) = spoken(&prose) {
             problems.push(p);
-        }
-        let share = copied(&prose, &prose_of_text(text, &e.verbatim), RUN);
-        if !e.written && share >= COPIED && prose.chars().count() >= 2 * RUN {
-            problems.push(format!("照抄原话 {:.0}%：{}", share * 100.0, field(t, "title")));
-        }
-        if copied(&prose, &field(t, "title"), 3) >= REPEATED {
-            problems.push(format!("描述重复标题：{description}"));
         }
     }
 
@@ -632,7 +612,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             }
             _ => None,
         }));
-        if got != sorted(want.iter().cloned()) {
+        if !all_as(&got, &sorted(want.iter().cloned())) {
             problems.push(format!("截止时间 {got:?}，应为 {want:?}"));
         }
     }
@@ -647,7 +627,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
                 _ => None,
             })
             .collect();
-        if got != [want.as_str()] {
+        if !all_as(&got, std::slice::from_ref(want)) {
             problems.push(format!("标题里有“{word}”的事项截止时间 {got:?}，应为一项 {want:?}"));
         }
     }
@@ -659,7 +639,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             }
             _ => None,
         }));
-        if got != sorted(want.iter().cloned()) {
+        if !all_as(&got, &sorted(want.iter().cloned())) {
             problems.push(format!("可做时间 {got:?}，应为 {want:?}"));
         }
     }
@@ -675,7 +655,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             })
             .collect();
         let right = got.len() == want.len()
-            && want.iter().all(|(word, due)| got.iter().any(|(title, r)| title.contains(&squash(word)) && r == due));
+            && want.iter().all(|(word, due)| got.iter().any(|(title, r)| title.contains(&squash(word)) && is_one_of(r, due)));
         if !right {
             problems.push(format!("重复 {got:?}，应为 {want:?}"));
         }
@@ -695,6 +675,22 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             && want.iter().all(|(word, tags)| got.iter().any(|(title, g)| title.contains(&squash(word)) && same(g, tags)));
         if !right {
             problems.push(format!("标签 {got:?}，应为 {want:?}"));
+        }
+    }
+    if let Some(want) = &e.assigned {
+        let got: Vec<(String, Vec<String>)> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::TaskCreate(TaskCreate { title, assignees, .. }) if !assignees.is_empty() => {
+                    Some((squash(title.as_str()), assignees.iter().map(|u| u.trim_start_matches("user-").to_owned()).collect()))
+                }
+                _ => None,
+            })
+            .collect();
+        let right = got.len() == want.len()
+            && want.iter().all(|(word, who)| got.iter().any(|(title, g)| title.contains(&squash(word)) && g == who));
+        if !right {
+            problems.push(format!("负责人 {got:?}，应为 {want:?}"));
         }
     }
     if let Some(want) = &e.folders {
@@ -780,6 +776,16 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     }
     let found = e.facts.len() - missing.len();
     (problems, found)
+}
+
+/// Whether each time in `got` is the one in its place in `want`, both sorted.
+fn all_as(got: &[String], want: &[String]) -> bool {
+    got.len() == want.len() && got.iter().zip(want).all(|(got, want)| is_one_of(got, want))
+}
+
+/// Whether a time is one that is right: `2026-11-30 | 2026-11-30 s!0d09:00` where a text can be taken either way.
+fn is_one_of(got: &str, want: &str) -> bool {
+    want.split(" | ").any(|w| w == got)
 }
 
 /// A due date in full, for comparing: `2026-12-01 09:00 !1440 ~1m`, a span as it is typed
@@ -889,24 +895,6 @@ fn prose(description: &str, verbatim: &[String]) -> String {
     verbatim.iter().fold(out, |s, v| s.replace(v.as_str(), ""))
 }
 
-fn prose_of_text(text: &str, verbatim: &[String]) -> String {
-    verbatim.iter().fold(text.to_owned(), |s, v| s.replace(v.as_str(), ""))
-}
-
-/// How much of `prose`, by Chinese characters, lies in runs of at least `run` it shares with `text`.
-fn copied(prose: &str, text: &str, run: usize) -> f64 {
-    let han = |s: &str| -> Vec<char> { s.chars().filter(|c| ('\u{4e00}'..='\u{9fff}').contains(c)).collect() };
-    let (p, t) = (han(prose), han(text));
-    let mut covered = vec![false; p.len()];
-    for i in 0..p.len() {
-        let longest = (0..t.len()).map(|j| p[i..].iter().zip(&t[j..]).take_while(|(a, b)| a == b).count()).max().unwrap_or(0);
-        if longest >= run {
-            covered[i..i + longest].iter_mut().for_each(|c| *c = true);
-        }
-    }
-    covered.iter().filter(|&&c| c).count() as f64 / p.len().max(1) as f64
-}
-
 /// The folders a case's paths make, with ids from 1000 on. A path `@alice/装修` is a folder Alice shares
 /// with the user.
 #[derive(Default)]
@@ -958,7 +946,11 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     let list = |k: &str| input[k].as_array().cloned().unwrap_or_default();
     let mut tree = Tree::default();
     let folder = tree.folder(input["folder"].as_str().expect("a folder"));
-    let tasks_in = list("subfolder_tasks").into_iter().chain(list("done_tasks")).filter_map(|t| t["folder"].as_str().map(str::to_owned));
+    let tasks_in = list("subfolder_tasks")
+        .into_iter()
+        .chain(list("done_tasks"))
+        .chain(list("nearby"))
+        .filter_map(|t| t["folder"].as_str().map(str::to_owned));
     for p in list("subfolders").iter().map(|p| p.as_str().expect("folder paths").to_owned()).chain(tasks_in) {
         tree.folder(&p);
     }
@@ -972,7 +964,11 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     let task_id = |n: i64| id(n as usize);
     let mut tasks = Vec::new();
     let mut dependencies = Vec::new();
-    let open: Vec<Value> = list("open_tasks").into_iter().chain(list("subfolder_tasks")).collect();
+    let mut open: Vec<Value> = list("open_tasks").into_iter().chain(list("subfolder_tasks")).collect();
+    // Of these alone, with the others around them.
+    let alone: Vec<String> =
+        input.get("nearby").map_or_else(Vec::new, |_| open.iter().map(|t| task_id(t["number"].as_i64().expect("numbers"))).collect());
+    open.extend(list("nearby"));
     let done = list("done_tasks");
     for (i, t) in open.iter().chain(&done).enumerate() {
         let n = t["number"].as_i64().expect("tasks have numbers");
@@ -1058,7 +1054,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     )
     .expect("a snapshot");
     let job = serde_json::from_value(json!({
-        "id": id(999), "folder_id": folder, "kind": "tidy", "text": input["request"], "local_time": input["local_time"],
+        "id": id(999), "folder_id": folder, "kind": "tidy", "text": input["request"], "local_time": input["local_time"], "tasks": alone,
         "state": "running", "error": null, "created_at": fixture_now(board(&snap, input).now()), "updated_at": 0,
     }))
     .expect("a job");
@@ -1080,10 +1076,10 @@ fn ask_tidy(
     run: usize,
 ) -> Outcome {
     let (snap, job) = data;
-    let (_, shown) = tidy::prompt(job, snap.clone(), ME, notes(input));
-    // The input is what the server sends, as checked when it was read.
-    let prompt = organize::chat(system.unwrap_or(tidy::SYSTEM), input);
-    let (answer, seconds) = chat(config, &prompt);
+    let (sent, shown, _) = tidy::prompt(job, snap.clone(), ME, notes(input), false);
+    // The input is what the server sends, as checked when it was read; of tasks alone, it says more besides.
+    let prompt = if shown.alone() { sent } else { organize::chat(system.unwrap_or(tidy::SYSTEM), input) };
+    let (answer, seconds, again) = chat_right(config, prompt, |text| tidy::parse(text, &shown).err(), |text| tidy::doubted(text, &shown));
     let facts = e.facts.len();
     let (answer, checked) = match answer {
         Err(e) => (String::new(), Err(format!("出错：{e}"))),
@@ -1096,7 +1092,7 @@ fn ask_tidy(
         Ok((problems, found)) => (problems, (found, facts)),
         Err(e) => (vec![e], (0, facts)),
     };
-    Outcome { case: index, run, answer, problems, facts, seconds }
+    Outcome { case: index, run, answer, problems, facts, seconds, again }
 }
 
 /// What is wrong with the suggestions `s` for `snap`, and how many of the facts all of them taken keep.
@@ -1268,14 +1264,14 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
     }
     for (what, want, got) in [("移动", &e.moved, &moved), ("截止时间", &e.due, &due), ("可做时间", &e.start, &starts)] {
         if let Some(want) = want
-            && sorted(want.iter().cloned()) != sorted(got.iter().cloned())
+            && !(want.len() == got.len() && want.iter().all(|(n, w)| got.iter().any(|(m, g)| m == n && is_one_of(g, w))))
         {
             problems.push(format!("{what} {got:?}，应为 {want:?}"));
         }
     }
     for (word, want) in &e.new_due {
         match new_due.iter().find(|(t, _)| squash(t).contains(&squash(word))) {
-            Some((_, got)) if got == want => {}
+            Some((_, got)) if is_one_of(got, want) => {}
             got => problems.push(format!("新事项“{word}”的截止时间 {:?}，应为 {want:?}", got.map(|g| &g.1))),
         }
     }

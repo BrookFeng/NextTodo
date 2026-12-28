@@ -200,8 +200,8 @@ fn kept(snap: &Value) -> Vec<&str> {
 /// A job with a call to add each of the habits `names`, to be confirmed.
 async fn adding_habits(t: &TestApp, fake: &Fake, s: &str, names: &[&str]) -> String {
     let call = |name: &&str| json!({ "plugin": "习惯打卡", "action": "add_habit", "args": { "name": name }, "summary": name });
-    fake.answer(Ok(r#"{"tasks": [], "edits": ["加几个习惯"]}"#));
-    fake.answer(Ok(&json!({ "calls": names.iter().map(call).collect::<Vec<_>>(), "drop": ["left-1"] }).to_string()));
+    fake.answer(Ok(r#"{"tasks": [{"title": "加几个习惯"}]}"#));
+    fake.answer(Ok(&json!({ "calls": names.iter().map(call).collect::<Vec<_>>(), "drop": ["task-1"] }).to_string()));
     let job = id();
     t.mutate(s, json!([create(&job, "加几个习惯", None)])).await;
     until(t, s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "ready")).await;
@@ -333,8 +333,8 @@ async fn a_plugin_named_is_asked_about_only_while_it_may_be_used() {
         until(&t, &s, |s| job_state(s, &job).is_none()).await;
         fake.asked().len() - before
     };
-    let task = r#"{"tasks": [{"title": "写文章"}]}"#;
-    fake.answer(Ok(task));
+    let task = r#"{"tasks": [{"title": "写文章", "requires": []}]}"#;
+    fake.answer(Ok(r#"{"tasks": [{"title": "写完文章", "due": "2026-11-13"}]}"#));
     assert_eq!(organized("下周五前写完文章").await, 1, "no plugin is named");
     // Named in passing, there is nothing for it to do; no device says what it holds.
     fake.answer(Ok(task));
@@ -360,10 +360,10 @@ async fn a_plugin_trusted_acts_at_once_the_others_wait() {
     t.mutate(&s, json!([{ "op": "plugin.ai", "plugin": "file/habits", "use": "run" }])).await;
     // It says what it holds, and takes its time with what it is to do.
     device.hold(1);
-    fake.answer(Ok(r#"{"tasks": [{"title": "喝水 8 杯"}], "edits": ["把周报改到周五"]}"#));
+    fake.answer(Ok(r#"{"tasks": [{"title": "喝水 8 杯"}]}"#));
     fake.answer(Ok(WATER));
     let job = id();
-    t.mutate(&s, json!([create(&job, "加个习惯，喝水 8 杯；把周报改到周五", None)])).await;
+    t.mutate(&s, json!([create(&job, "加个习惯，喝水 8 杯", None)])).await;
     device.at(2).await;
     // The model is done with by then.
     until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "running")).await;
@@ -371,9 +371,6 @@ async fn a_plugin_trusted_acts_at_once_the_others_wait() {
     device.go_on();
     let snap = until(&t, &s, |s| job_state(s, &job).is_none() && !kept(s).is_empty()).await;
     assert!(titles(&snap).is_empty());
-    // What is left for tidying has a request of its own.
-    let left = &snap["ai_jobs"][0];
-    assert_eq!((&left["text"], &left["to_tidy"], &left["state"]), (&json!("把周报改到周五"), &json!(true), &json!("failed")));
 }
 
 #[tokio::test]
@@ -426,7 +423,7 @@ async fn a_tidying_moves_tasks_into_a_plugin_along_with_its_suggestions() {
     t.mutate(&s, json!([op])).await;
     let snap = until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "ready")).await;
     assert!(fake.systems().pop().unwrap() == TIDY);
-    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    let shown: Value = fake.shown();
     assert_eq!(shown["tasks"], json!([{ "id": "task-2", "title": "交报告" }, { "id": "task-1", "title": "晨跑" }]));
     assert_eq!(shown["suggestions"][0], json!({ "id": "s1", "task": "task-1", "title": "每天晨跑" }));
     let j = &snap["ai_jobs"][0];
@@ -471,9 +468,9 @@ async fn an_answer_about_plugins_that_cannot_be_read_is_asked_for_again_and_then
     let failed: Vec<bool> = usage["calls"].as_array().unwrap().iter().map(|c| !c["error"].is_null()).collect();
     assert_eq!(failed, [true, true, false], "{usage}");
 
-    // What it can't do is said, and is a task all the same, but not left for tidying too.
-    fake.answer(Ok(r#"{"tasks": [{"title": "删掉喝水的习惯"}], "edits": ["把喝水的习惯删掉"]}"#));
-    fake.answer(Ok(r#"{"calls": [], "drop": ["task-1", "left-1"], "cannot": "不能删除习惯"}"#));
+    // What it can't do is said, and is a task all the same.
+    fake.answer(Ok(r#"{"tasks": [{"title": "删掉喝水的习惯"}]}"#));
+    fake.answer(Ok(r#"{"calls": [], "drop": ["task-1"], "cannot": "不能删除习惯"}"#));
     let job = id();
     t.mutate(&s, json!([create(&job, "把喝水的习惯删掉", None)])).await;
     let snap = until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "ready")).await;

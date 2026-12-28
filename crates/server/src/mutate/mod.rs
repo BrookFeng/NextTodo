@@ -167,7 +167,6 @@ pub fn run(c: &Connection, actor: &Actor, ops: &[Op], now: i64, local: &Now) -> 
 
 /// What becomes of an AI job along with other changes.
 pub enum JobStep {
-    Created(Box<AiJob>),
     Changed { before: Box<AiJob>, after: Box<AiJob> },
     Deleted(AiJobId),
 }

@@ -16,7 +16,7 @@ import { type Board, type Dated, makes } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { lateness } from "../domain/calendar";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
-import { readdable } from "../domain/jobs";
+import { aiEdits } from "../domain/jobs";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
 import { movesAmong } from "../domain/folds";
@@ -33,6 +33,7 @@ import { AttachmentChip } from "../ui/attachment-chip";
 import { type MenuItem, OpenMenu, type Rect, useRightClick } from "../ui/menu";
 import type { SwipeAction } from "../plugins/api";
 import { useBadgeSorts } from "./badge-sort";
+import { useAiEdit } from "./ai-edit";
 import { useChoice } from "./batch";
 import { type Drag, inPlace, nearest, useRowDrag } from "./drag";
 import { FolderContextMenu } from "./FolderMenu";
@@ -89,8 +90,6 @@ export interface RowActions {
   copy(t: Task): void;
   /** Puts its title on the clipboard. */
   copyTitle(t: Task): void;
-  /** Hands it back to AI add, as a job (docs/ai.md#重新添加). */
-  readd(t: Task): void;
   remove(t: Task): void;
 }
 
@@ -490,6 +489,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const plugins = usePluginMenu({ task: t.id });
   const remind = useLater(board, t, now, (until) => actions.remindLater(t, until));
   const later = useNotNow(t, now, actions, remind.items);
+  const edit = useAiEdit();
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
@@ -501,6 +501,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     <>
       {remind.dialog}
       {plugins.dialog}
+      {edit.panel}
     </>
   );
   const title: MenuItem = { icon: Copy, label: tr("复制标题"), onSelect: () => actions.copyTitle(t) };
@@ -523,7 +524,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const rest: MenuItem[] = [
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
-    ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
+    ...(ai && aiEdits(board, t) ? [{ icon: Sparkles, label: tr("AI 修改"), onSelect: () => edit.start([t]) }] : []),
     title,
     // It goes beside it: not in an archived folder, which takes nothing more.
     ...(board.archived(t.folder_id) ? [] : [{ icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) }]),

@@ -10,9 +10,7 @@ import { useLocation } from "wouter";
 import { inWidget } from "../desktop";
 import { newTaskKeys } from "../domain/keys";
 import { copyTasks } from "../domain/copy";
-import { readdOps, readdText, readdable } from "../domain/jobs";
-import { checkJobText, checkPauseNote } from "../domain/text";
-import { aiReady } from "../ai";
+import { checkPauseNote } from "../domain/text";
 import { daysText, follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import { occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
@@ -20,7 +18,7 @@ import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { useMarking } from "./marks";
-import { folderUrl, settingsUrl, useSelection } from "./nav";
+import { folderUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
 import { momentLabel, remindLater, toCome } from "../domain/reminders";
 import { pastUntil, putOff, rescheduled } from "../domain/reschedule";
@@ -41,7 +39,7 @@ export function useTaskActions(): RowActions & {
   resize(t: Task, start: string | undefined, due: string): void;
   putOn(t: Task, to: PagedFilter): void;
 } {
-  const { store, user } = useSession();
+  const { store } = useSession();
   const commit = useCommit();
   const commitCopy = useCommitCopy();
   const undo = useUndo();
@@ -398,21 +396,6 @@ export function useTaskActions(): RowActions & {
     },
 
     copyTitle: (t) => void copyText(t.title, tr("标题")),
-
-    async readd(task) {
-      if (!(await aiReady(user.id))) {
-        snack(tr("请先选择 AI 整理使用的模型"));
-        return navigate(settingsUrl("ai"));
-      }
-      const t = board().task(task.id);
-      if (!t || !readdable(board(), t)) return;
-      const text = checkJobText(readdText(t, isoDate(new Date())));
-      if (!text.ok) return snack(text.error);
-      const r = commit(readdOps(board(), t, uuidv7(), text.value, new Date()));
-      if (!r) return;
-      if (selected === t.id) close();
-      snack({ text: tr("已交给 AI 重新添加"), action: tr("撤销"), onAction: () => undo(r.id) });
-    },
 
     remove(t) {
       const r = commit([{ op: "task.delete", id: t.id }]);
