@@ -15,7 +15,7 @@ import { checkJobText, checkPauseNote } from "../domain/text";
 import { aiReady } from "../ai";
 import { daysText, follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
-import { occurrence, resumeOp, skipOp } from "../domain/repeat";
+import { occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -168,6 +168,24 @@ export function useTaskActions(): RowActions & {
     snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
+  /** Moves a repeating task on to its next time, this one not counted as done (docs/design/repeat.md#重复). */
+  const skip = (task: Task) => {
+    const t = board().task(task.id);
+    const op = t && skipOp(t, isoDate(new Date()));
+    if (!op?.due) return;
+    const moved = op.due;
+    const readyBefore = new Set(board().next().map((x) => x.id));
+    const r = commit([op]);
+    if (!r) return;
+    // Skipped while its time had begun, the tasks after it can start, as when it is done.
+    const unlocked = board()
+      .next()
+      .filter((x) => !readyBefore.has(x.id));
+    marking.flash(unlocked.map((x) => x.id));
+    const text = [tr("已跳过，下一次：{{v1}}", { v1: formatSpan(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+    snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+  };
+
   return {
     // Opening the open task again closes it.
     open: (t) => (selected === t.id ? close() : select(t.id)),
@@ -222,21 +240,31 @@ export function useTaskActions(): RowActions & {
     },
     undoLastDone,
 
-    /** Gives the task up, asking first whether those after it still open go too: one change
-     * (docs/design.md#放弃). */
+    /** Gives the task up, asking first whether those after it still open go too: one change; and of one that repeats,
+     * whether it is only not done this time, as giving it up ends it for good (docs/design.md#放弃). */
     async drop(task) {
       const t = board().task(task.id);
       if (!t || t.done_at !== null) return;
       const after = board().openAfter(t);
+      const skips = !t.paused && skippable(t, isoDate(new Date()));
       let along = false;
-      if (after.length) {
+      if (after.length || skips) {
         const chosen = await choose({
           title: tr("放弃“{{title}}”？", { title: t.title }),
-          body: tr("该事项尚有 {{count}} 项后续未结束。", { count: after.length }),
-          options: [tr("仅放弃此项"), tr("连同 {{count}} 项后续一并放弃", { count: after.length })],
+          body: [skips && tr("放弃后不再重复。只是这次不做，请选“跳过这一次”。"), after.length > 0 && tr("该事项尚有 {{count}} 项后续未结束。", { count: after.length })].filter(Boolean).join(""),
+          options: [
+            ...(skips ? [tr("跳过这一次")] : []),
+            after.length ? tr("仅放弃此项") : tr("放弃，不再重复"),
+            ...(after.length ? [tr("连同 {{count}} 项后续一并放弃", { count: after.length })] : []),
+          ],
         });
         if (chosen === null) return;
-        along = chosen === 1;
+        if (skips && chosen === 0) {
+          // Its time moved on elsewhere while this was asked, that one is not this one.
+          const now = board().task(t.id);
+          return now && sameDue(now, t) ? skip(now) : undefined;
+        }
+        along = chosen === (skips ? 2 : 1);
       }
       // As things are once answered: done meanwhile elsewhere, it or one after it is left as it is.
       const now = board().task(t.id);
@@ -254,7 +282,12 @@ export function useTaskActions(): RowActions & {
         unlocked.map((x) => x.id),
         by,
       );
-      const text = [going.length > 1 ? tr("已放弃 {{count}} 项", { count: going.length }) : tr("已放弃“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      const text = [
+        going.length > 1 ? tr("已放弃 {{count}} 项", { count: going.length }) : t.due?.repeat ? tr("已放弃“{{title}}”，不再重复", { title: t.title }) : tr("已放弃“{{title}}”", { title: t.title }),
+        unlocking(unlocked),
+      ]
+        .filter(Boolean)
+        .join(tr("，"));
       snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
@@ -323,22 +356,7 @@ export function useTaskActions(): RowActions & {
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
-    skip(task) {
-      const t = board().task(task.id);
-      const op = t && skipOp(t, isoDate(new Date()));
-      if (!op?.due) return;
-      const moved = op.due;
-      const readyBefore = new Set(board().next().map((x) => x.id));
-      const r = commit([op]);
-      if (!r) return;
-      // Skipped while its time had begun, the tasks after it can start, as when it is done.
-      const unlocked = board()
-        .next()
-        .filter((x) => !readyBefore.has(x.id));
-      marking.flash(unlocked.map((x) => x.id));
-      const text = [tr("已跳过，下一次：{{v1}}", { v1: formatSpan(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
-    },
+    skip,
 
     /** Moves `t` into `folder`, where new tasks go there. */
     move(t: Task, folder: FolderId | null) {

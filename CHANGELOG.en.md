@@ -7,6 +7,9 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- Dropping a repeating task first asks whether to skip only this time or to stop it for good.
 
 #### Accounts and sync
 

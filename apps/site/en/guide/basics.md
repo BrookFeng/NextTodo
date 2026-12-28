@@ -150,7 +150,7 @@ For things that didn't happen and won't, tap "Drop" under "[Later](#later)". Unl
 
 - It's no longer in Next, widgets or reminders, nor overdue; tasks after it no longer wait for it.
 - When it has follow-ups not yet done, it asks whether to "Drop only this one" or drop the follow-ups with it.
-- Dropping a repeating task ends it altogether, with no next time; to skip only this time, use "Skip this time", see [Repeating tasks](#repeating-tasks).
+- Dropping a repeating task ends it altogether, with no next time, so it first asks whether to "Skip this time" or "Drop, stop repeating", see [Repeating tasks](#repeating-tasks).
 - Tap the circle to make it open again.
 
 ## Batch actions
