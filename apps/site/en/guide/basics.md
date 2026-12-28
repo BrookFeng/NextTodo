@@ -226,7 +226,7 @@ Reminders you often use can be set as defaults in "Settings → Reminders", pick
 - **Daily digest**: there once "Daily digest" is turned on in [Plugins](./using-plugins). Each day at the time you pick (like 23:30 before bed), notifies you once of the open tasks due today and overdue, staying quiet when they're all done.
 - **Remind again if not handled**: a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. On HarmonyOS it comes at most 3 more times, even once seen, and stops once the task is completed.
 
-The phone and computer apps pop up reminders on time (the computer app must be running; with its window closed counts). On the computer, those due while it was off or the app wasn't running pop up when the app next starts, if within the last 72 hours. Tasks past their due time and not done turn red.
+The phone and computer apps pop up reminders on time (the computer app must be running; with its window closed counts). On the computer, those due while it was off or the app wasn't running pop up when the app next starts, if within the last 72 hours. Reminders of several tasks at one moment ring once and are kept together, to expand and handle one by one. Tasks past their due time and not done turn red.
 
 On Android, reminders pop up at the top of the screen:
 
@@ -258,7 +258,7 @@ If you use only the web version, have no app on your phone, or the system keeps 
 
 <img src="../../../../docs/images/en/guide-email.webp" width="560" alt="Settings → Reminders → Email: Email reminders on, with the email, the daily digest, quiet hours and other settings below; the Verify email dialog has the email and a 6-digit code filled in">
 
-From then on, each reminder also sends an email when it's due, with the task's title, when, and its folder, without the description. On the same page you can also:
+From then on, each reminder also sends an email when it's due (several at one moment send one), with the task's title, when, and its folder, without the description. On the same page you can also:
 
 - Turn on "Daily digest" to get one email a day of the tasks due today or overdue; for the digest alone, turn off "Reminders on time".
 - Pick in "Folders and tags" which tasks' reminders are sent.

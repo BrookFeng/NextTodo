@@ -124,6 +124,14 @@
         <item quantity="one">%d task still open today</item>
         <item quantity="other">%d tasks still open today</item>
     </plurals>
+    <plurals name="reminders_together">
+        <item quantity="one">%d reminder</item>
+        <item quantity="other">%d reminders</item>
+    </plurals>
+    <plurals name="notices_together">
+        <item quantity="one">%d plugin notification</item>
+        <item quantity="other">%d plugin notifications</item>
+    </plurals>
     <!-- Between the items of a list in a sentence. -->
     <string name="list_separator">", "</string>
     <string name="complete">Done</string>

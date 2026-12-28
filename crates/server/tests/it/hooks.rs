@@ -129,9 +129,9 @@ async fn a_way_leaves_out_the_folders_and_tags_its_filter_takes_out() {
     assert_eq!(t.call("PUT", "/me/channels/webhook", Some(&alice), Some(on)).await.status, StatusCode::OK);
     t.advance(4 * 60_000);
     send_due(&t.state).await;
-    let mut titles: Vec<Value> = bodies.try_iter().map(|b| b["title"].clone()).collect();
-    titles.sort_by_key(|t| t.to_string());
-    assert_eq!(titles, [json!("交周报"), json!("雷雨预警")], "by the nearest folder ticked or taken out");
+    let texts: Vec<Value> = bodies.try_iter().map(|b| b["text"].clone()).collect();
+    let both = "交周报 · 今天 20:30 截止 · 工作\n雷雨预警 · 今天 20:30 截止 · 天气 / 预警";
+    assert_eq!(texts, [json!(both)], "by the nearest folder ticked or taken out; one message, being of one moment");
 }
 
 #[tokio::test]

@@ -36,6 +36,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - When starred tasks have no page of their own yet, Next offers to add one with a tap; "Settings → Pages" leads to the pages plugins add.
 - On computers, tasks can be dropped on filter pages in the sidebar, like "Today" and "Tomorrow": they become due that day, or get the star, the tag or the folder the page is for.
 
+#### Reminders
+
+- Reminders of several tasks at one moment ring once and are kept together rather than popping up one after another; email, QQ, group bots and webhooks send them as one message.
+
 #### Accounts and sync
 
 - When a cloud drive turns a request down, the message says why where the drive does: Nutstore's data allowance used up, too many requests, or the device's clock being off.

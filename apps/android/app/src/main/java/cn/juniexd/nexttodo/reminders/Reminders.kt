@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.service.notification.StatusBarNotification
 import androidx.compose.ui.graphics.toArgb
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Channels
@@ -196,6 +197,10 @@ object Reminders {
 
     /** The daily digest's notification: one at a time, the next day's in place of the one before. */
     private const val DIGEST_TAG = "digest"
+
+    /** What the group of several that came due at once starts with, which is the tag of the notification they are under too
+     * (docs/android/reminders.md#通知). */
+    private const val TOGETHER = "together"
 
     /** The times of tasks done here, as JSON `[{id, task, occurrence, seq}]`: `id` the change, `seq`
      * what it became, none while not sent. A list handed over behind one leaves it out
@@ -490,6 +495,7 @@ object Reminders {
         for ((task, a) in again.entries()) if ((task to a.getLong("at")) !in wanted) again.remove(task)
         prefs(context).edit().putString(LIST, list).putString(SNOOZED, snoozed.toString()).putString(SHOWN, shown.toString()).putString(AGAIN, again.toString()).commit()
         val manager = context.getSystemService(NotificationManager::class.java)
+        val gone = mutableSetOf<String>()
         for (shown in manager.activeNotifications) {
             // Reminders only, as in `withdraw`.
             val extras = shown.notification.extras
@@ -500,10 +506,11 @@ object Reminders {
             // Put off, here or elsewhere, it shows again then; one before it, its place taken, goes.
             if (r == null || snoozed.puts(r) || snoozed.passes(r) || !occurrence(extras).covers(r.occurrence)) {
                 manager.cancel(shown.tag, shown.id)
+                gone += task
             } else if (shown.tag != task) {
                 // Shown by an earlier version, by the task's number: again by its id, without a sound.
                 manager.cancel(shown.tag, shown.id)
-                post(context, r, quiet = true, again = true, ongoing = shown.isOngoing)
+                post(context, r, quiet = true, again = true, ongoing = shown.isOngoing, group = null)
             } else if (
                 extras.getCharSequence(Notification.EXTRA_TITLE).toString() != r.title ||
                 extras.getCharSequence(Notification.EXTRA_TEXT).toString() != r.body ||
@@ -512,9 +519,10 @@ object Reminders {
                 occurrence(extras) != r.occurrence ||
                 extras.getString(LANGUAGE) != Language.of(context)
             ) {
-                post(context, r, quiet = shown.notification.channelId == Channels.DUE_QUIET, again = true, ongoing = shown.isOngoing)
+                post(context, r, quiet = shown.notification.channelId == Channels.DUE_QUIET, again = true, ongoing = shown.isOngoing, group = shown.notification.group)
             }
         }
+        regroup(context, gone)
         schedule(context)
     }
 
@@ -525,12 +533,14 @@ object Reminders {
         noticed(context, made)
         val wanted = notices(context).associateBy { it.key to it.at }
         val manager = context.getSystemService(NotificationManager::class.java)
+        val gone = mutableSetOf<String>()
         for (shown in manager.activeNotifications) {
             val extras = shown.notification.extras
             val key = extras.getString(NOTICE) ?: continue
             val n = wanted[key to extras.getLong(AT)]
             if (n == null) {
                 manager.cancel(shown.tag, shown.id)
+                gone += shown.tag
             } else if (
                 extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() != n.title ||
                 extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty() != n.body ||
@@ -538,9 +548,10 @@ object Reminders {
                 extras.getString(OPEN) != n.open ||
                 extras.getString(ACTIONS) != n.actions?.toString()
             ) {
-                post(context, n, quiet = shown.notification.channelId == Channels.PLUGINS_QUIET, again = true)
+                post(context, n, quiet = shown.notification.channelId == Channels.PLUGINS_QUIET, again = true, group = shown.notification.group)
             }
         }
+        regroup(context, gone)
     }
 
     /** Shows everything that came due since the last time: the alarm went off, the phone started, or the
@@ -581,7 +592,12 @@ object Reminders {
         schedule(context)
         val card = card(context)
         val present = present(context)
-        for (r in due) post(context, r, quiet = card && present, again = false, ongoing = ongoingOn(context))
+        val ongoing = ongoingOn(context)
+        // Several at once sound once, by the one they are under; the plugins' apart, by their own channel.
+        val together = if (due.size > 1) "$TOGETHER $now" else null
+        // It first: the most an app may show reached, the system turns down those after.
+        together?.let { postTogether(context, it, if (card && present) Channels.DUE_QUIET else Channels.DUE, due.map { r -> r.title }, due.maxOf { r -> r.at }, ongoing, again = false) }
+        for (r in due) post(context, r, quiet = card && present, again = false, ongoing = ongoing, group = together)
         val pluginsDue = notices(context).filter { it.at <= now && noticed(it, mark) }
         if (due.isNotEmpty() || digest != null || pluginsDue.isNotEmpty()) {
             val late = (came.map { it.second } + listOfNotNull(digest?.at) + pluginsDue.map { it.at }).minOf { it }.let { (now - it) / 1000 }
@@ -591,14 +607,22 @@ object Reminders {
             )
         }
         digest?.let { post(context, it, digest(context).getBoolean("hide")) }
-        for (n in pluginsDue) post(context, n, quiet = card && present && n.card, again = false)
+        val groups = mutableSetOf<String>()
+        for ((quiet, notices) in pluginsDue.groupBy { card && present && it.card }) {
+            val group = if (notices.size > 1) "$TOGETHER plugins $quiet $now" else null
+            group?.let { postTogether(context, it, if (quiet) Channels.PLUGINS_QUIET else Channels.PLUGINS, notices.map { n -> n.title }, notices.maxOf { n -> n.at }, ongoing = false, again = false) }
+            for (n in notices) post(context, n, quiet, again = false, group = group)
+            groups += listOfNotNull(group)
+        }
+        // Those come again are no longer under what they were.
+        regroup(context, (due.map { it.task } + pluginsDue.map(::tag)).toSet(), groups + listOfNotNull(together))
         if (pluginsDue.isNotEmpty()) CardRefreshWorker.enqueue(context, pluginsDue.map { it.plugin }.toSet())
         val carded = pluginsDue.filter { it.card }
         if (!card) return emptyList()
         if (present) return unlocked(context) + due + carded
         val locked = locked(context)
         for (r in due) locked.put(r.task, r.at)
-        for (n in carded) locked.put(lockedKey(n), n.at)
+        for (n in carded) locked.put(tag(n), n.at)
         prefs(context).edit().putString(LOCKED, locked.toString()).commit()
         return emptyList()
     }
@@ -624,8 +648,6 @@ object Reminders {
         if (!stopped) prefs(context).edit().putLong(STARTED, System.currentTimeMillis()).apply()
     }
 
-    /** Which plugin's notification it is among the reminders come due while the phone was locked, which are by task. */
-    private fun lockedKey(n: Notice) = "$NOTICE ${n.key}"
 
     /** The phone has been unlocked: the reminders and plugins' notifications that came due while it was locked, for
      * the card. Only those still in a notification, and not done, deleted, moved, put off, cancelled or scheduled
@@ -640,7 +662,7 @@ object Reminders {
         val reminders = shown.mapNotNull { e -> e.getString(TASK)?.let { it to e.getLong(AT) } }.toSet()
         val posted = shown.mapNotNull { e -> e.getString(NOTICE)?.let { it to e.getLong(AT) } }.toSet()
         return current(context).filter { locked.optLong(it.task) == it.at && (it.task to it.at) in reminders } +
-            notices(context).filter { it.card && locked.optLong(lockedKey(it)) == it.at && (it.key to it.at) in posted }
+            notices(context).filter { it.card && locked.optLong(tag(it)) == it.at && (it.key to it.at) in posted }
     }
 
     /** Plugin notification `key` scheduled as `made`, as it is now, for the card; none once cancelled, scheduled anew
@@ -649,7 +671,13 @@ object Reminders {
     fun notice(context: Context, key: String, made: Long): Notice? = notices(context).find { it.key == key && it.made == made }
 
     /** Plugin notification `n` seen and let go on the card (“知道了”): its notification goes; the plugin is not told. */
-    fun dismiss(context: Context, n: Notice) = context.getSystemService(NotificationManager::class.java).cancel("$NOTICE ${n.key}", 0)
+    fun dismiss(context: Context, n: Notice) {
+        context.getSystemService(NotificationManager::class.java).cancel(tag(n), 0)
+        regroup(context, setOf(tag(n)))
+    }
+
+    /** The tag of plugin notification `n`. */
+    private fun tag(n: Notice) = "$NOTICE ${n.key}"
 
     private fun locked(context: Context) = JSONObject(prefs(context).getString(LOCKED, "{}"))
 
@@ -723,7 +751,7 @@ object Reminders {
         withdraw(context) { true }
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(DIGEST_TAG, 0)
-        for (shown in manager.activeNotifications) if (shown.notification.extras.getString(NOTICE) != null) manager.cancel(shown.tag, shown.id)
+        for (shown in manager.activeNotifications) if (shown.notification.extras.containsKey(NOTICE) || isTogether(shown)) manager.cancel(shown.tag, shown.id)
     }
 
     /** Takes back the reminders shown of `task`, as when it is done from one. */
@@ -732,11 +760,44 @@ object Reminders {
     /** Takes back the reminders shown of the tasks `which` picks. */
     private fun withdraw(context: Context, which: (task: String) -> Boolean) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        val gone = mutableSetOf<String>()
         for (shown in manager.activeNotifications) {
             // Only reminders carry a task. The summary the system groups several under has none:
             // cancelling it would take them all, and it goes with the last of them anyway.
             val task = shown.notification.extras.getString(TASK) ?: continue
-            if (which(task)) manager.cancel(shown.tag, shown.id)
+            if (!which(task)) continue
+            manager.cancel(shown.tag, shown.id)
+            gone += shown.tag
+        }
+        regroup(context, gone)
+    }
+
+    /** The user swiped one of several away in the shade: those left are fewer. */
+    @Synchronized
+    fun swiped(context: Context) = regroup(context, emptySet())
+
+    /** Whether `shown` is one that several are under (`postTogether`). */
+    private fun isTogether(shown: StatusBarNotification) = shown.tag?.startsWith(TOGETHER) == true
+
+    /** Takes away the notification several were under (`postTogether`) once the last of them is gone, and otherwise has it say
+     * those left as they are now, silently. `gone`, by their tags, have just been cancelled, or posted again in one of the
+     * groups `now`, which the system may not have done yet. */
+    private fun regroup(context: Context, gone: Set<String>, now: Set<String> = emptySet()) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val shown = manager.activeNotifications
+        val over = shown.filter { isTogether(it) && it.tag !in now }
+        if (over.isEmpty()) return
+        // By the lists: one just posted again, called otherwise now, the system may still have as it was.
+        val titles = list(context).associate { (it.task to it.at) to it.title } + notices(context).associate { (it.key to it.at) to it.title }
+        for (o in over) {
+            val left = shown.filter { it.notification.group == o.tag && it.tag != o.tag && it.tag !in gone }.map { it.notification.extras }
+                .map { titles[(it.getString(TASK) ?: it.getString(NOTICE)) to it.getLong(AT)] ?: it.getCharSequence(Notification.EXTRA_TITLE).toString() }
+            val said = o.notification.extras.run { getCharSequence(Notification.EXTRA_TITLE).toString() to getCharSequenceArray(Notification.EXTRA_TEXT_LINES).orEmpty().map { it.toString() } }
+            if (left.isEmpty()) {
+                manager.cancel(o.tag, o.id)
+            } else if (words(context, o.notification.channelId, left) != said) {
+                postTogether(context, o.tag, o.notification.channelId, left, o.notification.`when`, o.isOngoing, again = true)
+            }
         }
     }
 
@@ -904,11 +965,47 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java).notify(DIGEST_TAG, 0, notification)
     }
 
+    /** The title and lines of the one those called `titles` are under on `channel`: how many they are, and each of them, none
+     * with their content hidden. */
+    private fun words(context: Context, channel: String, titles: List<String>): Pair<String, List<String>> {
+        val name = if (channel == Channels.DUE || channel == Channels.DUE_QUIET) R.plurals.reminders_together else R.plurals.notices_together
+        return Language.speaking(context).resources.getQuantityString(name, titles.size, titles.size) to if (digest(context).getBoolean("hide")) emptyList() else titles
+    }
+
+    /** Puts those come due at once, all in `group` and called `titles`, under one notification, which alone sounds and has a
+     * banner (docs/android/reminders.md#通知): on `channel`, theirs, the last of them due `at`. Tapping it opens 接下来. */
+    private fun postTogether(context: Context, group: String, channel: String, titles: List<String>, at: Long, ongoing: Boolean, again: Boolean) {
+        val (title, lines) = words(context, channel, titles)
+        val notification = Notification.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_nexttodo)
+            .setColor(Widget.palettes(context).light.primary.toArgb())
+            .setContentTitle(title)
+            .setContentText(lines.joinToString(Language.speaking(context).getString(R.string.list_separator)))
+            .setStyle(Notification.InboxStyle().also { for (line in lines) it.addLine(line) })
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setWhen(at)
+            .setShowWhen(true)
+            .setContentIntent(PendingIntent.getActivity(context, 0, home(context), PendingIntent.FLAG_IMMUTABLE))
+            .setAutoCancel(true)
+            .setOngoing(ongoing)
+            .setOnlyAlertOnce(again)
+            .setGroup(group)
+            .setGroupSummary(true)
+            .setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+            .build()
+        if (channel == Channels.DUE && !again && insistentOn(context)) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        context.getSystemService(NotificationManager::class.java).notify(group, 0, notification)
+    }
+
+    /** One of several in `group`, silent under theirs, which is to say those left once this is swiped away. */
+    private fun Notification.Builder.under(context: Context, group: String) = setGroup(group).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        .setDeleteIntent(PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.SWIPED), PendingIntent.FLAG_IMMUTABLE))
+
     /** Shows `r`; `quiet` while the card shows it, without a banner; `again`, shown already and only
-     * brought up to date, without a sound. Its tag is the task's id: numbers are each owner's, and those
+     * brought up to date, without a sound; in `group`, under one with those come due at once, which sounds for them. Its tag is the task's id: numbers are each owner's, and those
      * in shared folders may be the same as the user's own. So a task's next reminder takes the place of
      * the one shown before, and sounds. */
-    private fun post(context: Context, r: Reminder, quiet: Boolean, again: Boolean, ongoing: Boolean) {
+    private fun post(context: Context, r: Reminder, quiet: Boolean, again: Boolean, ongoing: Boolean, group: String?) {
         val uri = Uri.parse("nexttodo://task/${r.task}")
         val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, uri, context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(context, if (quiet) Channels.DUE_QUIET else Channels.DUE)
@@ -924,6 +1021,7 @@ object Reminders {
             .setAutoCancel(true)
             .setOngoing(ongoing)
             .setOnlyAlertOnce(again)
+        group?.let { builder.under(context, it) }
         val ready = r.ready(LocalDateTime.now())
         val speaking = Language.speaking(context)
         builder.addExtras(Bundle().apply { putString(TASK, r.task); putLong(AT, r.at); putString(OCCURRENCE, r.occurrence?.json()?.toString()); putBoolean(READY, ready); putString(LANGUAGE, Language.of(context)) })
@@ -938,13 +1036,13 @@ object Reminders {
         // Sounding over and over till the notification is opened, tapped, cleared or handled; not while the
         // card, on the screen in use, shows it.
         // Only as it comes: shown again as it is now, it stays silent.
-        if (!quiet && !again && insistentOn(context)) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        if (!quiet && !again && group == null && insistentOn(context)) notification.flags = notification.flags or Notification.FLAG_INSISTENT
         context.getSystemService(NotificationManager::class.java).notify(r.task, 0, notification)
     }
 
     /** Shows plugin notification `n`, in place of one shown before; `quiet` while the card shows it, without a banner;
-     * `again`, shown already and only brought up to date, without a sound. */
-    private fun post(context: Context, n: Notice, quiet: Boolean, again: Boolean) {
+     * `again`, shown already and only brought up to date, without a sound; in `group`, as a reminder. */
+    private fun post(context: Context, n: Notice, quiet: Boolean, again: Boolean, group: String?) {
         // The intents differ by their address, so one request code does for all. Opened from a button, the page takes the
         // notification off the list it hands over, which takes it away here.
         val opening = { url: String -> PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE) }
@@ -961,12 +1059,13 @@ object Reminders {
             .setAutoCancel(true)
             .setOnlyAlertOnce(again)
             .addExtras(Bundle().apply { putString(NOTICE, n.key); putLong(AT, n.at); putString(OPEN, n.open); putString(ACTIONS, n.actions?.toString()) })
+        group?.let { builder.under(context, it) }
         n.actions?.let { actions ->
             for (i in 0 until actions.length()) {
                 val a = actions.getJSONObject(i)
                 builder.addAction(Notification.Action.Builder(null, a.getString("title"), opening(a.getString("open"))).build())
             }
         }
-        context.getSystemService(NotificationManager::class.java).notify("$NOTICE ${n.key}", 0, builder.build())
+        context.getSystemService(NotificationManager::class.java).notify(tag(n), 0, builder.build())
     }
 }

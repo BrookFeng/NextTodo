@@ -533,7 +533,7 @@ pub fn run() {
             widget::start(app.handle());
             log::started(app.handle());
             tray(app.handle())?;
-            // A click on a reminder, or on its button, opens its task; on a daily digest, 接下来.
+            // A click on a reminder, or on its button, opens its task; on several come at once, or a daily digest, 接下来.
             #[cfg(not(windows))]
             {
                 actions(app.handle())?;
@@ -547,9 +547,10 @@ pub fn run() {
                         open_main(handle.clone(), page.to_owned());
                         return;
                     }
-                    let task = action.notification().and_then(|n| n.extra().get("task")).and_then(|t| t.as_str());
-                    reminders::opened(&handle, task);
-                    open_main(handle.clone(), reminders::page(task));
+                    let tasks = action.notification().and_then(|n| n.extra().get("tasks")).and_then(|t| t.as_array());
+                    let tasks: Vec<String> = tasks.into_iter().flatten().filter_map(|t| t.as_str()).map(str::to_owned).collect();
+                    reminders::opened(&handle, &tasks);
+                    open_main(handle.clone(), reminders::page(&tasks));
                 })?;
             }
             // A plugin's sign-in on another site coming back to the main window, where plugins sign in
@@ -566,7 +567,7 @@ pub fn run() {
                     }
                     #[cfg(windows)]
                     _ => {
-                        reminders::opened(&handle, urls.first().and_then(reminders::task_of));
+                        reminders::opened(&handle, &urls.first().map(reminders::tasks_of).unwrap_or_default());
                         if let Some(page) = linked(&urls) {
                             open_main(handle.clone(), page);
                         }

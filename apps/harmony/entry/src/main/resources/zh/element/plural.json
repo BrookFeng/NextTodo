@@ -10,6 +10,15 @@
       ]
     },
     {
+      "name": "reminders_together",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "%d 项提醒"
+        }
+      ]
+    },
+    {
       "name": "days",
       "value": [
         {

@@ -103,6 +103,12 @@
     <plurals name="digest_title">
         <item quantity="other">今天仍有 %d 项未完成</item>
     </plurals>
+    <plurals name="reminders_together">
+        <item quantity="other">%d 项提醒</item>
+    </plurals>
+    <plurals name="notices_together">
+        <item quantity="other">%d 条插件通知</item>
+    </plurals>
     <string name="list_separator">、</string>
     <string name="complete">完成</string>
     <string name="snooze">稍后提醒</string>
