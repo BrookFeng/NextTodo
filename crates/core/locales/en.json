@@ -429,7 +429,7 @@
   "以下附件或插件的文件未上传成功：{{names}} 等 {{count}} 个_other": "The files of these attachments or plugins weren't uploaded: {{names}} and others, {{count}} in all",
   "休息日": "Every day off",
   "位置_log": "Location",
-  "使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费": "Use AI: what the plugin hands it, tasks perhaps among it, goes to the AI service you set up, billed by your provider",
+  "使用 AI：插件交给它的内容（可能包括事项）将发送给已设置的 AI 服务，按其服务商计费": "Use AI: what the plugin hands it, tasks perhaps among it, goes to the AI service you set up, billed by your provider",
   "使用麦克风录音": "Record with the microphone",
   "保存 App 图标的设置": "Saving the app icon setting",
   "保存到的文件或目录，默认为当前目录，使用附件的名称": "The file or directory to save to, by default the current directory, with the attachment's name",

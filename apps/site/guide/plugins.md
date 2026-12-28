@@ -537,7 +537,7 @@ document.querySelector("#sign-in").addEventListener("click", async () => {
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete`（移到别的事项的，要读得到这个附件），1.2 起 | 添加和删除附件 |
 | `settings` | `nt.apply` 里的 `prefs.set`，1.2 起 | 修改设置 |
 | `share` | `nt.apply` 里的 `share.*`，要同时要 `read` 或 `write`，1.2 起 | 管理共享：把文件夹共享给别人、移除成员 |
-| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.*`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`），这两样要同时要 `write`，1.2 起 | 使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费 |
+| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.*`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`），这两样要同时要 `write`，1.2 起 | 使用 AI：插件交给它的内容（可能包括事项）将发送给已设置的 AI 服务，按其服务商计费 |
 | `clipboard` | `nt.device.paste`，1.2 起 | 读取剪贴板里的文字 |
 | `backup` | `nt.backup`，1.3 起 | 读取完整的备份：所有事项、附件、设置和其他插件的数据 |
 | `location` | `nt.device.location`，1.3 起 | 获取大致位置 |

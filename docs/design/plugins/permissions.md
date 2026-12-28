@@ -11,7 +11,7 @@
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete` | 添加和删除附件 |
 | `settings` | `nt.apply` 里的 `prefs.set` | 修改设置 |
 | `share` | `nt.apply` 里的 `share.add`、`share.remove`、`share.role` | 管理共享：把文件夹共享给别人、移除成员 |
-| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.create`、`ai_job.retry`、`ai_job.delete`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`） | 使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费 |
+| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.create`、`ai_job.retry`、`ai_job.delete`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`） | 使用 AI：插件交给它的内容（可能包括事项）将发送给已设置的 AI 服务，按其服务商计费 |
 | `clipboard` | `nt.device.paste` | 读取剪贴板里的文字 |
 | `backup` | `nt.backup` | 读取完整的备份：所有事项、附件、设置和其他插件的数据 |
 | `location` | `nt.device.location` | 获取大致位置 |

@@ -201,7 +201,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // This device's entry on the list, kept up by the app itself, and a reminder handled here, which the other
         // devices don't follow on an older server: the user did nothing to be told about. One asked for is.
         if (m.ops.every((op) => op.op === "device.set" || (op.op === "reminder.handle" && !op.asked))) return;
-        if (unshared) return snack(tr("“{{folder}}”已不再共享给你，这些改动没保存", { folder: unshared }));
+        if (unshared) return snack(tr("“{{folder}}”已不再共享，这些改动未保存", { folder: unshared }));
         if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
         if (session.user.local) snack(tr("电脑上的 NextTodo 版本较旧，无法保存，请更新电脑上的 NextTodo"));
         else if (session.user.is_admin) snack({ text: tr("服务器版本较旧，无法保存，请先升级服务器"), action: tr("查看"), onAction: () => navigate(settingsUrl("server")) });
