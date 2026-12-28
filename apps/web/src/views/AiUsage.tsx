@@ -19,13 +19,13 @@ import { language, tr } from "../i18n";
 import { useView } from "../session";
 import { said } from "./plugin-switches";
 
-const KINDS: [AiUsageKind, string][] = [
-  ["organize", tr("AI 添加")],
-  ["tidy", tr("AI 整理事项")],
-  ["test", tr("测试")],
-  ["plugin", tr("插件")],
-];
-const kindName = (k: AiUsageKind) => KINDS.find(([v]) => v === k)![1];
+const KINDS: Record<AiUsageKind, string> = {
+  organize: tr("AI 添加"),
+  tidy: tr("AI 整理事项"),
+  recap: tr("AI 总结"),
+  test: tr("测试"),
+  plugin: tr("插件"),
+};
 
 /** A count of tokens as read in Chinese, `9500`, `31.2 万`, `1.5 亿`; in other languages as CLDR has it,
  * `9.5K`, `1.5B`. */
@@ -175,7 +175,7 @@ function Calls({ of, onClose }: { of: Filter; onClose(): void }) {
         />
       </div>
       <div className="group">
-        <Select<AiUsageKind | ""> look="row" label={tr("种类")} items={[["", tr("全部")], ...KINDS]} value={filter.kind} onChange={(kind) => set({ kind, plugin: "" })} />
+        <Select<AiUsageKind | ""> look="row" label={tr("种类")} items={[["", tr("全部")], ...(Object.entries(KINDS) as [AiUsageKind, string][])]} value={filter.kind} onChange={(kind) => set({ kind, plugin: "" })} />
         {filter.kind === "plugin" && <Select<PluginId | ""> look="row" label={tr("插件")} items={[["", tr("全部")], ...plugins]} value={filter.plugin} onChange={(plugin) => set({ plugin })} />}
         <Select look="row" label={tr("模型")} items={[["", tr("全部")], ...models.map((m): [string, string] => [m, m])]} value={filter.model} onChange={(model) => set({ model })} />
       </div>
@@ -191,7 +191,7 @@ function Calls({ of, onClose }: { of: Filter; onClose(): void }) {
               <button className="row-inner" aria-expanded={opened === c.id} onClick={() => setOpened(opened === c.id ? null : c.id)}>
                 <span className="folder-main">
                   <span>
-                    {c.plugin ? tr("插件“{{name}}”", { name: pluginName(c.plugin) }) : kindName(c.kind)} · {c.model}
+                    {c.plugin ? tr("插件“{{name}}”", { name: pluginName(c.plugin) }) : KINDS[c.kind]} · {c.model}
                   </span>
                   <span className="folder-sub">
                     {formatMoment(c.at, now)}

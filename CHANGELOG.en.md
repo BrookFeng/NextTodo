@@ -55,6 +55,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed everything written being lost when the details were closed with a description over 20,000 characters: text too long for it is kept as an attachment.
 
+#### AI and agents
+
+- Fixed an error when opening "Calls" in the AI settings after using AI summary.
+
 #### Apps
 
 - Fixed the window on Windows freezing again and again, for seconds to a minute or two, at times the whole computer with it, and in local mode saying "Can't reach the app's built-in server"; twenty or thirty tasks were enough, and more made it worse.
