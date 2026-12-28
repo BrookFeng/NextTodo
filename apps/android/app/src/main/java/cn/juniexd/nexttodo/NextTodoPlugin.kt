@@ -391,7 +391,7 @@ open class NextTodoPlugin : Plugin() {
     fun widgets(call: PluginCall) {
         // 自用：日历清单小组件与月历同属 "month" 类，单独并入已放置列表，避免覆盖 WIDGETS 里的月历接收器。
         val placed = (WIDGETS.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } } +
-            Widget.ids(context, CalListWidgetReceiver).map { it to "month" }).sortedBy { it.first }
+            Widget.ids(context, CalListWidgetReceiver::class.java).map { it to "month" }).sortedBy { it.first }
         val widgets = JSONArray(
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
