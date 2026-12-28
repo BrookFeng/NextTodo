@@ -764,6 +764,11 @@ export class Board {
     return !this.inSubtree(parent, f) && !(this.sharedRoot(parent) && this.sharesWithin(f)) && this.editable(f) && this.takes(parent);
   }
 
+  /** Whether task `t` may go into `folder`: not out of a plugin's folder out of the folder tree, which keeps what is in it. */
+  canPut(t: Task, folder: FolderId | null): boolean {
+    return folder !== t.folder_id && this.editable(t.folder_id) && this.shows(t.folder_id, "tree") && this.takes(folder);
+  }
+
   /** `/` for the root, otherwise `/工作/网站改版`; `@alice/装修/水电` in a folder Alice shares. */
   folderPath(f: FolderId | null): string {
     const names = this.names(f);

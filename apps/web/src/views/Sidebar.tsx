@@ -4,6 +4,7 @@
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, RefreshCw } from "lucide-react";
 import { type ReactNode, type RefObject, useMemo, useRef } from "react";
 import { useLocation, useSearchParams } from "wouter";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { FolderId } from "../api/types/FolderId";
 import { tr } from "../i18n";
 import * as local from "../local";
@@ -48,9 +49,10 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
   const { plugin_data } = board.snapshot;
   const contents = useMemo(() => sidebarContents(plugin_data), [plugin_data]);
   const [params] = useSearchParams();
-  /** With what is under it folded or not, `fold` turning that; or one of those `under` a plugin's page. */
-  const item = (to: string, on: boolean, icon: ReactNode, title: string, count?: ReactNode, fold?: { open: boolean; turn(): void }, under = false) => (
-    <button key={to} className={`sb-item${on ? " on" : ""}`} style={under ? { paddingLeft: 22 } : undefined} onClick={() => go(to)}>
+  /** With what is under it folded or not, `fold` turning that; or one of those `under` a plugin's page. That of a filter's
+   * `page` takes tasks dropped on it (docs/ui/drag.md). */
+  const item = (to: string, on: boolean, icon: ReactNode, title: string, count?: ReactNode, fold?: { open: boolean; turn(): void }, under = false, page?: FilterPageId) => (
+    <button key={to} className={`sb-item${on ? " on" : ""}`} data-page={page} style={under ? { paddingLeft: 22 } : undefined} onClick={() => go(to)}>
       <span className={`tw${fold?.open ? " open" : ""}`} onClick={fold && ((e) => (e.stopPropagation(), fold.turn()))}>
         {fold && <Icon of={ChevronRight} size={14} width={2.2} />}
       </span>
@@ -87,7 +89,7 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
           pluginItem(p)
         ) : (
           <>
-            {showing.has(pageKey(p)) && item(pageUrl(p), at === pageKey(p), <PageIcon p={p} size={18} />, pageTitle(p), count(p))}
+            {showing.has(pageKey(p)) && item(pageUrl(p), at === pageKey(p), <PageIcon p={p} size={18} />, pageTitle(p), count(p), undefined, false, typeof p === "string" ? undefined : p.page)}
             {p === "next" && item("/done", at === "done", <Icon of={Done} size={18} />, tr("已完成"))}
           </>
         )}

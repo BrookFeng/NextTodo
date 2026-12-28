@@ -53,7 +53,7 @@ import { useWalk } from "./overdue";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
-import { type ChainButton, FolderRow, RailList, TaskRow, TimeDoneRow } from "./rows";
+import { type ChainButton, FolderRow, RailList, TaskRow, TimeDoneRow, useTasksInto } from "./rows";
 import { NextTips } from "./next-tips";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
@@ -651,22 +651,13 @@ const Graph = later(() => import("./Graph").then((m) => m.Graph), { ahead: false
 
 export const FolderGraph = (props: { folder: FolderId | null; across: boolean; now: Date }) => <Graph key={props.folder ?? "root"} {...props} />;
 
-/** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
- * which keeps what is in it. */
-const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.takes(folder);
-
-/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
+/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar, or onto a filter's page there. */
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
-  const { board } = useView();
-  const actions = useTaskActions();
   const choice = useChoice();
   const sidebar = useWide();
+  const into = useTasksInto(tasks, useTaskActions());
   const list = useRef<HTMLDivElement>(null);
-  useIntoDrag(list, ".row.task", {
-    off: !sidebar || choice.on,
-    canInto: (from, folder) => movesInto(board, tasks[from], folder),
-    into: (from, folder) => actions.move(tasks[from], folder),
-  });
+  useIntoDrag(list, ".row.task", { off: !sidebar || choice.on, ...into });
   return (
     <div className="group tasks" ref={list}>
       {children}
@@ -675,14 +666,15 @@ function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) 
 }
 
 /** A group of “接下来”, `tasks` of `listed` as it lists them by `by` (`Board.byDue`): those due at once can be dragged
- * into the user's own order there, and on a computer any into a folder in the sidebar (docs/ui/drag.md). */
+ * into the user's own order there, and on a computer any into a folder in the sidebar or onto a filter's page
+ * (docs/ui/drag.md). */
 function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Task[]; by: (t: Task) => Task; children: ReactNode }) {
   const { board } = useView();
-  const actions = useTaskActions();
   const choice = useChoice();
   const sidebar = useWide();
   const commit = useCommit();
   const { snack } = useFeedback();
+  const into = useTasksInto(tasks, useTaskActions());
   const list = useRef<HTMLDivElement>(null);
   useRowDrag(list, ".row.task", {
     off: choice.on,
@@ -694,8 +686,8 @@ function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Tas
       const place = nearest(to, target);
       if (place.rows().some((r, i) => r !== i)) commit(place.keys().map(({ id, sort_key }): Op => ({ op: "next.order", task: id, sort_key })));
     },
-    canInto: (from, folder) => sidebar && movesInto(board, tasks[from], folder),
-    into: (from, folder) => actions.move(tasks[from], folder),
+    ...into,
+    canInto: (from, folder) => sidebar && into.canInto(from, folder),
   });
   return (
     <div className="group tasks reorderable" ref={list}>

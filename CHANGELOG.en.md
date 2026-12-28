@@ -33,6 +33,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Folders and tags
 
 - When starred tasks have no page of their own yet, Next offers to add one with a tap; "Settings → Pages" leads to the pages plugins add.
+- On computers, tasks can be dropped on filter pages in the sidebar, like "Today" and "Tomorrow": they become due that day, or get the star, the tag or the folder the page is for.
 
 #### Accounts and sync
 

@@ -29,7 +29,7 @@ import { lost } from "./share";
 import { tr } from "../i18n";
 import { useCopy } from "../ui/clipboard";
 import { playDone } from "../ui/sounds";
-import { doneWith, listedIn, nextFilter } from "../next-filter";
+import { type PagedFilter, doneWith, listedIn, nextFilter, pageFilter, putOn } from "../next-filter";
 
 /** “解锁“写周报””, “解锁 3 项”, or nothing. */
 const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? tr("解锁“{{title}}”", { title: unlocked[0].title }) : unlocked.length ? tr("解锁 {{count}} 项", { count: unlocked.length, context: "snack" }) : "");
@@ -39,6 +39,7 @@ export function useTaskActions(): RowActions & {
   linkNew(task: Task, dir: "pred" | "succ", title: string, folder: FolderId | null): void;
   unlink(before: TaskId, after: TaskId): void;
   resize(t: Task, start: string | undefined, due: string): void;
+  putOn(t: Task, to: PagedFilter): void;
 } {
   const { store, user } = useSession();
   const commit = useCommit();
@@ -367,6 +368,23 @@ export function useTaskActions(): RowActions & {
     move(t: Task, folder: FolderId | null) {
       const r = commit([{ op: "task.update", id: t.id, folder_id: folder }]);
       if (r) snack({ text: tr("已移至“{{v1}}”{{v2}}", { v1: board().folderName(folder), v2: lost(r.effects) }), action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+
+    /** Has the page of filter `to` list `task`, dropped on it, by what it lacks of what one added there has (docs/ui/drag.md). */
+    putOn(task: Task, to: PagedFilter) {
+      const t = board().task(task.id);
+      const op = t && putOn(board(), pageFilter(board(), to), t);
+      const r = op && commit([op]);
+      if (!r) return;
+      const changes = [
+        op.folder_id !== undefined && tr("移至“{{folder}}”", { folder: board().folderName(op.folder_id) }) + lost(r.effects),
+        op.due && tr("截止改为 {{when}}", { when: [dayLabel(op.due.date), op.due.time].filter(Boolean).join(" ") }),
+        op.due === null && tr("清除截止"),
+        op.starred && tr("标上星"),
+        op.tag && tr("加上 {{tags}}", { tags: op.tag.map((g) => `#${g}`).join(" ") }),
+      ];
+      const more = op.due && putOff(board(), board().task(t.id)!) ? { label: tr("后续一并顺延"), onClick: () => putOffAfter(t) } : undefined;
+      snack({ text: tr("已放入“{{name}}”：{{changes}}", { name: to.name, changes: changes.filter(Boolean).join(tr("，")) }), more, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Copies `t` right after it in manual order, open again, and opens the copy (docs/design.md#事项):

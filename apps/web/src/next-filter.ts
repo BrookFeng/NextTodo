@@ -12,13 +12,17 @@ import type { FilterDue } from "./api/types/FilterDue";
 import type { FilterPageId } from "./api/types/FilterPageId";
 import type { FilterState } from "./api/types/FilterState";
 import type { FolderId } from "./api/types/FolderId";
+import type { Op } from "./api/types/Op";
 import type { PluginId } from "./api/types/PluginId";
 import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
-import type { Board, FolderPicks } from "./domain/board";
+import { Rejected, apply } from "./domain/apply";
+import { Board, type FolderPicks } from "./domain/board";
 import type { DoneOn, Shows } from "./domain/calendar";
+import { fromSnapshot, toSnapshot } from "./domain/data";
 import { day, formatToday } from "./domain/dates";
 import { daysBefore, plus } from "./domain/repeat";
+import { pastUntil, rescheduled } from "./domain/reschedule";
 import { widgetLabel } from "./desktop";
 import { keep, keysFrom, onKept } from "./kept";
 import { pluginsHere } from "./plugins/on-device";
@@ -50,6 +54,8 @@ export interface NextFilter extends FolderPicks {
   idle?: number;
   state?: FilterState;
 }
+
+type TaskUpdate = Extract<Op, { op: "task.update" }>;
 
 /** What only a filter's page picks by. */
 const MORE = ["every_tag", "assignee", "idle", "state"] as const;
@@ -440,6 +446,66 @@ export function listedIn(board: Board, filter: NextFilter) {
   const { state } = filter;
   const held = (t: Task) => ["waiting", "paused", "archived"].includes(board.status(t));
   return (t: Task) => (state === undefined || held(t) === (state === "waiting")) && lets(t) && !rests(t);
+}
+
+/** `board` as `op`, made now, leaves it, with all that goes with it: a start put off with the deadline, what it depends on left
+ * behind in another place, when it was changed; null where it can't be made. */
+function afterwards(board: Board, op: TaskUpdate): Board | null {
+  const d = fromSnapshot(board.snapshot);
+  try {
+    apply(d, [op], { me: board.me, now: Date.now(), local: board.now, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined });
+  } catch (e) {
+    if (e instanceof Rejected) return null;
+    throw e;
+  }
+  return new Board({ ...board.snapshot, ...toSnapshot(d) }, board.now, board.me);
+}
+
+/** What has the page of `filter` list task `t`, dropped on it (docs/ui/drag.md): due on its day, one overdue on today's too, and
+ * what it lacks of the star, tags and folder one added there has. Null where there is nothing to change; where that isn't one
+ * thing, as some day of the next 7, one of two tags or one of two folders; and where something else keeps it out still, as who
+ * it is assigned to, or as the change itself does, one put off to tomorrow not being what can be done today. */
+export function putOn(board: Board, filter: NextFilter, t: Task): TaskUpdate | null {
+  if (!board.active(t) || !board.mine(t)) return null;
+  const { due, starred, tags, every_tag, folders, direct } = filter;
+  const op: TaskUpdate = { op: "task.update", id: t.id };
+  if (due === "today" || due === "tomorrow") {
+    const date = due === "today" ? board.now.today : plus(board.now.today, 1);
+    if (pastUntil(t, date)) return null;
+    Object.assign(op, rescheduled(board, t, date));
+  } else if (!isDue(filter, board.making(t)?.date, board.now.today)) {
+    if (due === "week" || t.due?.repeat) return null;
+    op.due = null;
+  }
+  if (starred && !t.starred) op.starred = true;
+  const lacks = tags.filter((g) => !t.tags?.includes(g));
+  if (every_tag ? lacks.length : lacks.length === tags.length && lacks.length) {
+    if (!every_tag && tags.length > 1) return null;
+    op.tag = lacks;
+  }
+  if (!board.picks(t.folder_id, filter, true)) {
+    // The root with what is in it is no place to go to: it is one taken out of it that keeps `t` out.
+    if (folders.length !== 1 || (folders[0] === null && !direct) || !board.canPut(t, folders[0])) return null;
+    op.folder_id = folders[0];
+  }
+  if (Object.keys(op).length <= 2) return null;
+  const then = afterwards(board, op);
+  return then && [...readyIn(then, filter), ...waitingIn(then, filter)].some((x) => x.id === t.id) ? op : null;
+}
+
+const judged = new WeakMap<Board, Map<string, boolean>>();
+
+/** Whether the page of `to` lists task `t` once dropped on it (`putOn`). Held over it, that is asked at every move, and looked into
+ * once: a board is made of what it would be. */
+export function takesIn(board: Board, to: PagedFilter, t: Task): boolean {
+  const known = judged.get(board) ?? new Map<string, boolean>();
+  judged.set(board, known);
+  // The filter as it is now: the page goes by no plugin's badges while plugins are paused.
+  const filter = pageFilter(board, to);
+  const key = JSON.stringify([t.id, filter]);
+  const takes = known.get(key) ?? putOn(board, filter, t) !== null;
+  known.set(key, takes);
+  return takes;
 }
 
 /** The ready tasks `filter` lets through to “接下来”. */

@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "vitest";
+import type { Dependency } from "./api/types/Dependency";
 import type { Enabled } from "./api/types/Enabled";
+import type { Show } from "./api/types/Show";
 import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
 import { Board, type FolderPicks } from "./domain/board";
 import { doneByDay } from "./domain/calendar";
-import { ALL, chosenFilter, doneIn, editedFilter, filterOf, filterText, folderTick, keptFilter, listTick, nextFilter, pageCounts, readyIn, sameFilter, savedFilter, savedOne, setFilter, stillPicked, takeOverWithin, tickFolder, tickList, widgetFilter } from "./next-filter";
+import { ALL, type NextFilter, chosenFilter, doneIn, editedFilter, filterOf, filterText, folderTick, keptFilter, listTick, nextFilter, pageCounts, putOn, readyIn, sameFilter, savedFilter, savedOne, setFilter, stillPicked, takeOverWithin, takesIn, tickFolder, tickList, widgetFilter } from "./next-filter";
 import { emptySnapshot } from "./domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -159,6 +161,57 @@ test("the days ahead and those with no deadline count only where a filter picks 
   // So too as a saved one is edited, till it is changed elsewhere.
   const by = { due: "none" as const, days: 14, undated: true };
   expect([stillPicked(by, { due: "none" }), stillPicked(by, { due: "tomorrow" })]).toEqual([by, { due: "tomorrow" }]);
+});
+
+test("a task dropped on a filter's page gets what it lacks to be listed there, where that is one thing", () => {
+  const on = (filter: Partial<NextFilter>, t: Partial<Task> = {}) => {
+    const dropped = { ...task(1, "交报告"), ...t };
+    const { op: _, id: __, ...changed } = putOn(new Board({ ...emptySnapshot(), folders, tasks: [dropped] }, board("all").now, ME), { ...ALL, ...filter }, dropped) ?? {};
+    return changed;
+  };
+  const daily = { date: "2026-11-20", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
+  expect(on({ due: "today" })).toEqual({ due: { date: "2026-11-12" } });
+  expect(on({ due: "tomorrow" }, { due: { date: "2026-11-20", time: "18:00" } })).toEqual({ due: { date: "2026-11-13", time: "18:00" } });
+  expect(on({ due: "none" }, { due: { date: "2026-11-20" } })).toEqual({ due: null });
+  expect(on({ starred: true, tags: ["早上"], folders: [id(10)] })).toEqual({ starred: true, tag: ["早上"], folder_id: id(10) });
+  expect(on({ tags: ["早上", "晚上"], every_tag: true }, { tags: ["早上"] })).toEqual({ tag: ["晚上"] });
+  expect(on({ folders: [null], direct: true }, { folder_id: id(12) })).toEqual({ folder_id: null });
+  // Overdue, today's page lists it already, but not as due today.
+  expect(on({ due: "today" }, { due: { date: "2026-11-10" } })).toEqual({ due: { date: "2026-11-12" } });
+  expect([on({ due: "today" }, { due: { date: "2026-11-12", time: "18:00" } }), on({ due: "week" }, { due: { date: "2026-11-15" } })]).toEqual([{}, {}]);
+  // Which day, tag or folder it doesn't say, or the repeat would be lost.
+  expect([on({ due: "week" }), on({ tags: ["早上", "晚上"] }), on({ folders: [id(11), id(12)] }), on({ due: "none" }, { due: daily })]).toEqual([{}, {}, {}, {}]);
+  // Kept out all the same, or ended.
+  expect([on({ starred: true, except_tags: ["等人"] }, { tags: ["等人"] }), on({ starred: true, except_folders: [id(10)] }, { folder_id: id(11) }), on({ starred: true }, { done_at: 1 })]).toEqual([{}, {}, {}]);
+});
+
+test("a task dropped on a filter's page is taken only where the page lists it once changed", () => {
+  const b = board("all");
+  const on = (filter: Partial<NextFilter>, t: Partial<Task>, tasks: Task[] = [], dependencies: Dependency[] = []) => {
+    const dropped = { ...task(1, "交报告"), ...t };
+    return putOn(new Board({ ...emptySnapshot(), folders, tasks: [dropped, ...tasks], dependencies }, b.now, ME), { ...ALL, ...filter }, dropped) !== null;
+  };
+  // Its start goes with its deadline: put to today, it can be done, and is no longer waiting.
+  const tomorrow = { start: "2026-11-13", due: { date: "2026-11-13" } };
+  expect([on({ due: "today", state: "ready" }, tomorrow), on({ due: "today", state: "waiting" }, tomorrow)]).toEqual([true, false]);
+  // One with no deadline of its own is due by what waits for it, till it has one.
+  const report = { ...task(2, "开会"), due: { date: "2026-11-18" } };
+  expect(on({ due: "today" }, {}, [report], [{ before: id(1), after: id(2), created_at: 0 }])).toBe(true);
+  // Changed, it is no longer one left alone for days.
+  expect(on({ idle: 7, tags: ["早上"] }, { updated_at: 0 })).toBe(false);
+});
+
+test("a task isn't taken into a plugin's folder kept out of 接下来, whose page lists nothing of it", () => {
+  const kept = (show: Show[]) => ({ ...folders[0], id: id(13), plugin: { id: "file/quadrants", access: "edit" as const, show } });
+  const on = (show: Show[]) => putOn(new Board({ ...emptySnapshot(), folders: [kept(show)], tasks: [task(1, "交报告")] }, board("all").now, ME), { ...ALL, folders: [id(13)] }, task(1, "交报告")) !== null;
+  expect([on(["tree", "next"]), on(["tree"])]).toEqual([true, false]);
+});
+
+test("whether a page takes a task goes by its filter as it is now, by no badges say with plugins paused", () => {
+  const b = board("all");
+  const page = { name: "急", page: id(70), tags: ["工作"], badges: { "file/quadrants": ["重要且紧急"] } };
+  const takes = ({ badges, ...rest }: typeof page, paused: boolean) => takesIn(b, paused ? rest : { ...rest, badges }, b.task(id(3))!);
+  expect([takes(page, false), takes(page, true), takes(page, false)]).toEqual([false, true, false]);
 });
 
 test("a time of a repeating task done counts by the day it was due, not the next one", () => {

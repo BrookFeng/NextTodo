@@ -22,7 +22,8 @@ import { firstWords } from "../domain/reminders";
 import { movesAmong } from "../domain/folds";
 import { asShown, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
-import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
+import { type PagedFilter, pagedFilters, takesIn } from "../next-filter";
+import { useBuiltIn, useCommit, useCountdown, usePrefs, useSession, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { haptic } from "../ui/haptics";
 import { useWideWindow } from "../ui/hooks";
@@ -33,7 +34,7 @@ import { type MenuItem, OpenMenu, type Rect, useRightClick } from "../ui/menu";
 import type { SwipeAction } from "../plugins/api";
 import { useBadgeSorts } from "./badge-sort";
 import { useChoice } from "./batch";
-import { inPlace, nearest, useRowDrag } from "./drag";
+import { type Drag, inPlace, nearest, useRowDrag } from "./drag";
 import { FolderContextMenu } from "./FolderMenu";
 import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
@@ -71,6 +72,8 @@ export interface RowActions {
   /** Puts the star on it, or takes it off (docs/design/tags.md#星标). */
   star(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
+  /** Has the page of a filter list it, dropped there (docs/ui/drag.md). */
+  putOn(t: Task, page: PagedFilter): void;
   /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#改期). */
   reschedule(t: Task, date: string, time?: string | null): void;
   /** Changes its dates as their dialog has them, saying from when it can be done. */
@@ -765,6 +768,22 @@ export interface ChainButton {
   toggle?(): void;
 }
 
+/** What dragging `tasks`, the rows of a list, out of it does (docs/ui/drag.md): into a folder, or onto the page of a filter in the
+ * sidebar. */
+export function useTasksInto(tasks: Task[], actions: RowActions): Pick<Drag, "canInto" | "into" | "onPage"> {
+  const { board } = useView();
+  const { filters } = usePrefs();
+  const page = (id: string) => pagedFilters(filters).find((f) => f.page === id)!;
+  return {
+    canInto: (from, folder) => board.canPut(tasks[from], folder),
+    into: (from, folder) => actions.move(tasks[from], folder),
+    onPage: {
+      can: (from, id) => takesIn(board, page(id), tasks[from]),
+      put: (from, id) => actions.putOn(tasks[from], page(id)),
+    },
+  };
+}
+
 export function RailList({
   open: listed,
   shown: tasks,
@@ -800,6 +819,7 @@ export function RailList({
   const commit = useCommit();
   const { snack } = useFeedback();
   const undo = useUndo();
+  const into = useTasksInto(tasks, actions);
   const list = useRef<HTMLDivElement>(null);
   const choice = useChoice();
   // Sorted otherwise than by hand, they are moved as they show, which the move saves as the manual order
@@ -831,8 +851,7 @@ export function RailList({
         if (r) snack({ text: tr("已改为自定义顺序"), action: tr("撤销"), onAction: () => undo(r.id) });
       }
     },
-    canInto: (from, folder) => folder !== tasks[from].folder_id && board.takes(folder),
-    into: (from, folder) => actions.move(tasks[from], folder),
+    ...into,
   });
   return (
     <>

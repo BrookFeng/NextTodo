@@ -30,7 +30,7 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 - "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day), "Starred" (tasks with a star), "Inbox" (right at the top level, not filed in a folder yet), "Waiting" (tasks held up by a prerequisite, not available yet or paused) and "Long untouched" (not changed for 30 days, good for a clear-out now and then); one tap adds it.
 - Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
 - "More conditions" at the bottom of a custom page is folded until you need it: only what is ready or waiting, what is assigned to someone in a shared folder, or what was untouched for some days. With several tags picked, "Tags" also lets you ask for all of them.
-- They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, press and hold it in the sidebar and drag it above "More".
+- They go in the sidebar, with how many tasks they have after the name. On computers you can drop tasks on them: on "Today" or "Tomorrow" a task becomes due that day, on "Starred" it gets a star, and on one for a folder or a tag it moves there or gets the tag. To have one on a phone's bottom bar too, press and hold it in the sidebar and drag it above "More".
 - Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
 - The "Group" button right of the title groups them by due date, folder or tag, or not at all.
 - A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
