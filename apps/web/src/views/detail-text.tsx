@@ -1,7 +1,7 @@
 // A task's title and description edited in its detail, a folder's description on its page, and what to
 // keep when changed elsewhere meanwhile.
 
-import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ClipboardEvent, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Attachment } from "../api/types/Attachment";
 import type { MutationId } from "../api/types/MutationId";
@@ -9,13 +9,14 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { AI_ACTOR } from "../domain/jobs";
-import { dropped, filesPasted, reference } from "../attach";
+import { dropped, filesPasted, reference, textFile } from "../attach";
 import { checkDescription, checkTitle, oneLine } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
 import { app } from "../api/http";
 import { reveal } from "../desktop";
 import { composing } from "../ui/keys";
+import { copyText } from "../ui/clipboard";
 import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
 import { DescriptionBox } from "../ui/description-box";
@@ -218,6 +219,14 @@ type Files = {
   onEditing(insert: ((text: string) => boolean) | null): void;
 };
 
+/** Text being pasted into a description that would be too long with it, as a file to go with the task in its place
+ * (docs/design/attachments.md); null where it fits. */
+export function tooLong(e: ClipboardEvent<HTMLTextAreaElement>): File | null {
+  const text = e.clipboardData.getData("text/plain");
+  const { value, selectionStart, selectionEnd } = e.currentTarget;
+  return !text || checkDescription(value.slice(0, selectionStart) + text + value.slice(selectionEnd)).ok ? null : textFile(text);
+}
+
 /** The task's description in its details: with none, a line that starts writing one. */
 export function DescriptionSection({ task, onSave, ...files }: { task: Task; onSave: Save } & Files) {
   const description = useTaskField("description");
@@ -268,11 +277,11 @@ export function DescriptionEdit({
     setDraft({ text, base: text });
   };
   const openFully = useContext(OpenFully);
-  const { snack } = useFeedback();
+  const { snack, confirm } = useFeedback();
   const keep = useKeepEdit(tr("描述"));
-  const pending = useRef({ draft, now, onSave });
+  const pending = useRef({ draft, now, onSave, files });
   useEffect(() => {
-    pending.current = { draft, now, onSave };
+    pending.current = { draft, now, onSave, files };
   });
   /** The save waiting for an answer, if any: leaving meanwhile does not save, or ask, a second time. */
   const saving = useRef<Promise<Kept | null>>(undefined);
@@ -286,8 +295,23 @@ export function DescriptionEdit({
   };
   useEffect(
     () => () => {
-      const { draft, now, onSave } = pending.current;
-      void save(draft, now, onSave);
+      const { draft, now, onSave, files } = pending.current;
+      // Too long to be saved, and the box gone: kept as a file, the description as it was.
+      if (draft && files && !checkDescription(draft.text).ok) {
+        void files.onFiles([textFile(draft.text)]).added.then(async (ids) => {
+          if (ids.length) return snack(tr("描述过长，已将全文存为附件"));
+          // It is nowhere else now: till it is copied, or let go.
+          const lost = { title: tr("描述未能保存"), body: tr("描述过长，也未能存为附件。关闭后无法找回，请先复制。"), detail: draft.text, ok: tr("复制全文"), cancel: tr("关闭") };
+          while (await confirm(lost)) {
+            const copied = await copyText(draft.text).then(
+              () => true,
+              () => false,
+            );
+            snack(copied ? tr("已复制全文") : tr("无法复制，请选中文字后复制"));
+            if (copied) return;
+          }
+        });
+      } else void save(draft, now, onSave);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saves once, when leaving
     [],
@@ -417,7 +441,12 @@ export function DescriptionEdit({
         <DescriptionBox
           area={area}
           text={draft.text}
-          onText={(text) => setDraft({ ...draft, text })}
+          onText={(text) => {
+            // A folder's has no attachments for what is too long to go to.
+            const c = checkDescription(text);
+            if (files || c.ok) setDraft({ ...draft, text });
+            else snack(c.error);
+          }}
           initial={opened.height}
           start={opened.at}
           version={taken}
@@ -428,10 +457,13 @@ export function DescriptionEdit({
           onPaste={
             files &&
             ((e) => {
-              const list = filesPasted(e.clipboardData);
+              const pasted = filesPasted(e.clipboardData);
+              const text = pasted.length ? null : tooLong(e);
+              const list = text ? [text] : pasted;
               if (!list.length) return;
               e.preventDefault();
               addHere(files, list, [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]);
+              if (text) snack(tr("文字过长，已存为附件"));
             })
           }
           onDrop={

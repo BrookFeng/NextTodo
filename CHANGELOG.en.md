@@ -13,6 +13,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - When a cloud drive turns a request down, the message says why where the drive does: Nutstore's data allowance used up, too many requests, or the device's clock being off.
 ### Fixes
 
+#### Tasks
+
+- Fixed everything written being lost when the details were closed with a description over 20,000 characters: text too long for it is kept as an attachment.
+
 #### Apps
 
 - Fixed the window on Windows freezing again and again, for seconds to a minute or two, at times the whole computer with it, and in local mode saying "Can't reach the app's built-in server"; twenty or thirty tasks were enough, and more made it worse.

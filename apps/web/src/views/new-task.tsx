@@ -28,6 +28,7 @@ import { useLeave } from "../ui/leave";
 import { StagedFiles } from "./attachments";
 import { Adders, Links } from "./detail-links";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
+import { tooLong } from "./detail-text";
 import { TaskPicker } from "./pickers";
 import { AssigneePicker } from "./share";
 import { TagPicker } from "./tags";
@@ -212,6 +213,13 @@ export function NewTaskPage(p: {
                   const c = checkDescription(text);
                   if (!c.ok) return snack(c.error);
                   onSet({ ...set, description: text });
+                }}
+                onPaste={(e) => {
+                  const text = tooLong(e);
+                  if (!text) return;
+                  e.preventDefault();
+                  p.onStage([text]);
+                  snack(tr("文字过长，已存为附件"));
                 }}
               />
             </div>
