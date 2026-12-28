@@ -45,7 +45,7 @@
 | 场合 | 用例 | 预算 |
 |---|---|---|
 | `./check.sh`，每次提交前 | 固定种子的一批，存在 `fixtures/random/` | 两边各加不到 10 秒 |
-| `./random.sh [分钟]`：改了规则、发版前（5 分钟），或者想多找一些时 | 每轮换一个种子，跑到给定的时间或出错为止，默认 10 分钟 | 不限 |
+| `./random.sh [分钟]`：改了规则，或者想多找一些时 | 每轮换一个种子，跑到给定的时间或出错为止，默认 10 分钟 | 不限 |
 
 - 测试在 `crates/core/tests/board/random.rs`（依赖状态的生成器和规则检查）、`crates/server/tests/it/apply/random.rs`（改动的），网页端在 `board.test.ts`、`apply-fixtures.test.ts` 里。
 - 固定的一批只有输入：Rust 用固定的种子生成，存成 `fixtures/random/board.jsonl` 和 `fixtures/random/apply.jsonl`，一行一个用例。它和生成的类型一样由 `cargo test` 写出：生成器改了，跑一次 `cargo test` 就重新生成；`check.sh` 让它写到临时目录，和仓库里的不同就不通过。
