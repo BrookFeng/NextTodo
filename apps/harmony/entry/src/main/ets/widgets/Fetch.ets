@@ -113,6 +113,7 @@ class ToolArgs {
 class NextArgs extends ToolArgs {
   within?: number;
   due?: string;
+  undated?: boolean;
   /** The page of a filter, by its name, with what can't be done yet, as it lists. */
   filter?: string;
   waiting?: boolean;
@@ -122,6 +123,7 @@ class NextArgs extends ToolArgs {
     super(filter, now, plugins);
     this.within = filter.within;
     this.due = filter.due;
+    this.undated = filter.undated;
     this.filter = filter.page?.name;
     this.waiting = filter.page === undefined ? undefined : true;
     this.limit = limit;

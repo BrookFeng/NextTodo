@@ -195,6 +195,7 @@ fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
         countdown_all: step.back(false, |p| p.countdown_all),
         keep_done: step.back(false, |p| p.keep_done),
         keep_chains: step.back(false, |p| p.keep_chains),
+        rest_repeats: step.back(false, |p| p.rest_repeats),
         add_to: step.back(false, |p| p.add_to.clone()),
         new_tasks: step.back(false, |p| p.new_tasks),
         root_sort_by: step.back(false, |p| p.root_sort_by),

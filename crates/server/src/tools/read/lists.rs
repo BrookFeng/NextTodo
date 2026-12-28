@@ -2,7 +2,7 @@
 
 use nexttodo_core::board::{Board, Status, making};
 use nexttodo_core::filter;
-use nexttodo_core::model::{FilterDue, FilterState, Folder, FolderId, JobKind, JobState, Show, Task};
+use nexttodo_core::model::{ByDue, FilterDue, FilterState, Folder, FolderId, JobKind, JobState, Show, Task};
 use nexttodo_core::search::Query;
 use nexttodo_core::tags::{Uses, used};
 use nexttodo_core::tr;
@@ -159,6 +159,10 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
         (Some(_), ..) => return Err(only_filter()),
         (None, Some(_), Some(_)) => return Err(ApiError::invalid(tr!("within 和 due 不能同时提供"), Some("due".into()))),
     }
+    // By no day, all are listed, and by `none` only those.
+    if a.undated && (a.within.is_none() && a.due.is_none() || a.due == Some(FilterDue::Never)) {
+        return Err(ApiError::invalid(tr!("undated 须与 within 或 due（none 除外）同时提供"), Some("undated".into())));
+    }
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let steps = b.steps();
@@ -166,17 +170,17 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let badges = title_badges(&snap, &a.plugins);
     let (picks, due, state) = asked(&snap, &b, a.asked())?;
     let passes = filter::passes(&b, &picks, &snap.plugin_badges, true);
-    let due = a.due.or(due);
+    let due = a.due.map(|due| ByDue { due, days: None, undated: a.undated }).or(due);
     let made = due.map(|due| filter::made_by(due, &by, &b.now().today));
     let last = a.within.map(|days| b.now().today.plus(days));
-    let ahead = last.is_some() || matches!(due, Some(FilterDue::Tomorrow | FilterDue::Week));
+    let ahead = last.is_some() || due.is_some_and(ByDue::ahead);
     // Those listed, how many there are, and those back tomorrow, each with its index were it listed too.
     let pick = |mut tasks: Vec<_>| {
         tasks.retain(|&t| {
             passes(t)
                 && state.is_none_or(|state| filter::in_state(&b, state, t))
                 && made.as_ref().is_none_or(|made| made(t))
-                && last.as_ref().is_none_or(|last| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()))
+                && last.as_ref().is_none_or(|last| making(&by, t).map_or(a.undated, |(date, _)| date <= last.as_str()))
         });
         let (resting, tasks): (Vec<_>, Vec<_>) = tasks.into_iter().enumerate().partition(|(_, t)| !ahead && filter::rests(&b, &by, t));
         let total = tasks.len();

@@ -19,7 +19,7 @@ pub use task::{attachment, attachments, show};
 use std::collections::HashMap;
 
 use nexttodo_core::board::{Board, Snapshot};
-use nexttodo_core::model::{BadgePlace, Enabled, FilterDue, FilterState, Filters, Package, Picks, PluginId, Share, TaskId};
+use nexttodo_core::model::{BadgePlace, ByDue, Enabled, FilterState, Filters, Package, Picks, PluginId, Share, TaskId};
 use nexttodo_core::{filter, i18n, tr};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -75,7 +75,7 @@ fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Va
 
 /// What is asked for, as a filter, and by when that is to be done and in which state, as a filter's page has them: what a
 /// kept one picks, by its name, or one of the folders and tags given.
-fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDue>, Option<FilterState>), ApiError> {
+fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<ByDue>, Option<FilterState>), ApiError> {
     if let Some(name) = a.filter {
         let others = a.folders.is_some() || a.direct || a.starred || a.every_tag || a.assignee.is_some() || a.idle.is_some();
         if others || !(a.except_folders.is_empty() && a.tags.is_empty() && a.except_tags.is_empty()) {
@@ -109,7 +109,7 @@ fn only_filter() -> ApiError {
 }
 
 /// What the filter kept as `name` picks, its page showing the same (docs/ui/pages.md#筛选页面).
-fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterDue>, Option<FilterState>), ApiError> {
+fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<ByDue>, Option<FilterState>), ApiError> {
     let kept = b.prefs().filters.as_ref().map_or(&[][..], Filters::get);
     let Some(f) = kept.iter().find(|f| f.name.as_str() == name) else {
         let names: Vec<&str> = kept.iter().map(|f| f.name.as_str()).collect();
@@ -131,7 +131,7 @@ fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterD
     for badges in [&mut picks.badges, &mut picks.except_badges] {
         badges.retain(|p, texts| !texts.is_empty() && filters(p));
     }
-    Ok((picks, f.due, f.state))
+    Ok((picks, f.by_due(), f.state))
 }
 
 /// As `asked`, where the days are given: no kept filter that has a deadline of its own, or a state.

@@ -890,7 +890,8 @@ impl<'a> Board<'a> {
             })
             .filter_map(|(id, _)| again(self.tasks[id]));
         let first = starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min();
-        let rests = self.tasks.values().any(|t| self.active(t) && self.mine(t) && self.done_today(t));
+        let rests =
+            self.prefs.rest_repeats == Some(true) && self.tasks.values().any(|t| self.active(t) && self.mine(t) && self.done_today(t));
         let back = rests.then(|| (self.now.today.plus(1), None));
         first.map(|(date, time)| (date.clone(), time.cloned())).into_iter().chain(back).min()
     }

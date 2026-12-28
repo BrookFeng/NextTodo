@@ -105,9 +105,6 @@ export function NextBatchButton({ of }: { of?: PagedFilter }) {
   return (readyIn(board, filter).length > 0 || (of && waitingIn(board, filter).length > 0)) && <BatchButton />;
 }
 
-/** The days after today a filter's page for the next ones has groups for: as far as “7 天内” goes. */
-const DAYS = [1, 2, 3, 4, 5, 6, 7];
-
 /** The day `n` days after `now`'s, as its group is titled: `明天`, `12月25日 周五`. */
 function dayAfter(now: Date, n: number) {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
@@ -183,9 +180,15 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
     return daily && away > 0 ? `in:${away}` : dueKind(due, now);
   };
   const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)), of?.page);
-  const kinds: [DueGroup | PageGroup, string, string][] = daily ? [...GROUPS.slice(0, 2), ...DAYS.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""])] : GROUPS;
   const byKind = (): RowGroup[] => {
     const at = listed.map(kind);
+    // By day, those there are, after the overdue and today's; those with no deadline last.
+    const days = [...new Set(at)].flatMap((g) => (g.startsWith("in:") ? [Number(g.slice(3))] : [])).sort((a, b) => a - b);
+    const kinds: [DueGroup | PageGroup, string, string][] = [
+      ...GROUPS.filter(([g]) => !daily || g === "overdue" || g === "today"),
+      ...days.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""]),
+      ...GROUPS.filter(([g]) => daily && g === "none"),
+    ];
     return kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((_, i) => at[i] === g)]).filter(([, , , tasks]) => tasks.length > 0);
   };
   const sorted = (of: Task[]): RowGroup[] => (byFolder ? inFolders(board, of) : byTags(of, grouped(tags, prefs.tag_styles ?? []).flatMap(([, list]) => list.map((u) => u.name))));

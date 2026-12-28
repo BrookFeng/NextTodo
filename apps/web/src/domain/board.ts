@@ -511,10 +511,11 @@ export class Board {
    * has one. Shown with what is ready, so that what shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
+    const rest = this.snapshot.prefs?.rest_repeats === true;
     for (const t of this.snapshot.tasks) {
       if (!this.active(t)) continue;
       if ((this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
-      if (this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
+      if (rest && this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;

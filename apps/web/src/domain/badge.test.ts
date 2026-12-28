@@ -128,16 +128,16 @@ test("one counted stops being counted as a repeating task before it holds it up 
   ]);
 });
 
-test("a repeating task done today counts again from midnight, as “接下来” has it back, and is overdue as its next time passes", () => {
-  const board = new Board(
-    snapshot([task(1, { due: { date: "2026-11-04", time: "10:00", repeat: { every: 1, unit: "day", from: "due" } }, completions: { count: 1, last: "2026-11-03" } })], []),
-    { today: "2026-11-03", time: "21:00" },
-    ME,
-  );
-  const counts = (by: Counts) => {
+test("a repeating task done today counts as “接下来” has it, from midnight where the user has it rest till then, and is overdue as its next time passes", () => {
+  const counts = (by: Counts, rest_repeats = false) => {
+    const board = new Board(
+      { ...snapshot([task(1, { due: { date: "2026-11-04", time: "10:00", repeat: { every: 1, unit: "day", from: "due" } }, completions: { count: 1, last: "2026-11-03" } })], []), prefs: { rest_repeats } },
+      { today: "2026-11-03", time: "21:00" },
+      ME,
+    );
     const counted = countedFrom(board, by, (b) => readyIn(b, nextFilter(b)), at(3, 21));
     return [at(3, 21), at(4, 0), at(4, 10)].map((now) => countAt(counted, now));
   };
-  expect(counts("next")).toEqual([0, 1, 1]);
+  expect([counts("next"), counts("next", true)]).toEqual([[1, 1, 1], [0, 1, 1]]);
   expect(counts("overdue")).toEqual([0, 0, 1]);
 });

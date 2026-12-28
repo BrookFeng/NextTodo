@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use nexttodo_core::board::{Board, FolderPicks, Now, Snapshot, Status};
 use nexttodo_core::calendar;
 use nexttodo_core::filter;
-use nexttodo_core::model::{Access, Date, FilterDue, Folder, FolderId, Show, Task, TaskId, Time};
+use nexttodo_core::model::{Access, ByDue, Date, FilterDays, FilterDue, Folder, FolderId, Show, Task, TaskId, Time};
 use nexttodo_core::reminders;
 use rand::rngs::ChaCha8Rng;
 use rand::seq::{IndexedRandom, SliceRandom};
@@ -193,6 +193,7 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
     if !hidden.is_empty() {
         c["hidden_from_next"] = hidden.into();
     }
+    c["rest_repeats"] = rng.random_bool(0.5).into();
 
     let n = rng.random_range(1..=10);
     let mut places = Vec::new();
@@ -384,9 +385,16 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
         .collect();
     let due_by = board.due_by();
     let to_do = [board.next(), board.waiting()].concat();
-    let made = [FilterDue::Today, FilterDue::Tomorrow, FilterDue::Week, FilterDue::Never]
-        .map(|due| filter::made_by(due, &due_by, today))
-        .map(|made| list(to_do.iter().copied().filter(|&t| made(t)).collect()));
+    // Each way alone, and some days with those of no deadline.
+    let made = [
+        (FilterDue::Today, None, false),
+        (FilterDue::Tomorrow, None, false),
+        (FilterDue::Week, None, false),
+        (FilterDue::Never, None, false),
+        (FilterDue::Week, FilterDays::try_from(3).ok(), true),
+    ]
+    .map(|(due, days, undated)| filter::made_by(ByDue { due, days, undated }, &due_by, today))
+    .map(|made| list(to_do.iter().copied().filter(|&t| made(t)).collect()));
     json!({
         "status": per_task(&|t| status_name(board.status(t)).into()),
         "unlocks": per_task(&|t| list(board.unlocks(t)).into()),

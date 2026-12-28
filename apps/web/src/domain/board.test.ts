@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import cases from "../../../../fixtures/board.json";
 import type { Attachment } from "../api/types/Attachment";
 import type { Filter } from "../api/types/Filter";
-import type { FilterDue } from "../api/types/FilterDue";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
@@ -14,7 +13,7 @@ import { day, isoDate, isoTime } from "./dates";
 import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
 import { recap } from "./recap";
 import { emptySnapshot } from "./data";
-import { isDue, readyIn, savedFilter, waitingIn } from "../next-filter";
+import { type ByDue, isDue, readyIn, savedFilter, waitingIn } from "../next-filter";
 
 // The local times the cases give are UTC's, as the Rust tests take them: else a random case on a day the clocks
 // change here would give another time.
@@ -33,6 +32,8 @@ interface Case {
   calendar_only_mine?: string[];
   /** The folders the user keeps out of “接下来”. */
   hidden_from_next?: string[];
+  /** Whether a repeating task done today rests till tomorrow. */
+  rest_repeats?: boolean;
   /** How the root lists its tasks. */
   root_sort?: SortBy;
   /** The times repeating tasks were done, the task by name. */
@@ -84,7 +85,8 @@ interface Case {
   };
 }
 
-const DUES: FilterDue[] = ["today", "tomorrow", "week", "none"];
+/** Each way alone, and some days with those of no deadline, as `made` in crates/core/tests/board/random.rs. */
+const MADE: ByDue[] = [{ due: "today" }, { due: "tomorrow" }, { due: "week" }, { due: "none" }, { due: "week", days: 3, undated: true }];
 
 /** Folder `f` ticked, with those inside it. */
 const ticked = (f: string | null) => ({ folders: [f], except_folders: [] });
@@ -156,7 +158,7 @@ function snapshot(c: Omit<Case, "expect">, id: (name: string) => string): Snapsh
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0, ...(r.deleted && { deleted: true }) }));
   const moment = (s: string) => new Date(s.replace(" ", "T")).getTime();
   const handles = (c.handles ?? []).map((h) => ({ task: id(h.task), at: moment(h.at), ...(h.until && { until: moment(h.until) }), ...(h.asked && { asked: true }) }));
-  return { ...emptySnapshot(), folders, tasks, dependencies, completions, shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }) }, reminder_handles: handles, next_order: Object.entries(c.next_order ?? {}).map(([t, sort_key]) => ({ task: id(t), sort_key })) };
+  return { ...emptySnapshot(), folders, tasks, dependencies, completions, shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }), rest_repeats: c.rest_repeats ?? false }, reminder_handles: handles, next_order: Object.entries(c.next_order ?? {}).map(([t, sort_key]) => ({ task: id(t), sort_key })) };
 }
 
 /** The moment it is on `board`: midnight where a case gives no time. */
@@ -463,7 +465,7 @@ function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => st
     paths: perFolder((f) => board.folderPath(f)),
     next: titles(board.next()),
     waiting: titles(board.waiting()),
-    made: DUES.map((due) => titles([...board.next(), ...board.waiting()].filter((t) => isDue(due, board.making(t)?.date, today)))),
+    made: MADE.map((by) => titles([...board.next(), ...board.waiting()].filter((t) => isDue(by, board.making(t)?.date, today)))),
     next_start: start ? [start.date, start.time].filter(Boolean).join(" ") : null,
     due_by: Object.fromEntries([...board.dueBy()].map(([i, s]) => [board.task(i)!.title, s.title])),
     reminders: told,

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use nexttodo_core::board::{Board, FolderPicks, Now, Snapshot, Status};
 use nexttodo_core::calendar;
 use nexttodo_core::filter;
-use nexttodo_core::model::{Date, Filter, FilterDue, FolderId, Task, Time};
+use nexttodo_core::model::{ByDue, Date, Filter, FolderId, Task, Time};
 use nexttodo_core::recap;
 use nexttodo_core::reminders::{self, Telling, Zone};
 use serde::Deserialize;
@@ -35,6 +35,9 @@ struct Case {
     /// The folders the user keeps out of “接下来”, by name.
     #[serde(default)]
     hidden_from_next: Vec<String>,
+    /// Whether a repeating task done today rests till tomorrow.
+    #[serde(default)]
+    rest_repeats: bool,
     /// How the root lists its tasks.
     #[serde(default)]
     root_sort: Option<String>,
@@ -237,6 +240,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
             "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
             "hidden_from_next": case.hidden_from_next.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
             "root_sort_by": case.root_sort,
+            "rest_repeats": case.rest_repeats,
         },
     }))
     .unwrap()
@@ -422,8 +426,8 @@ fn board_matches_fixtures() {
             let passes = |t: &Task| {
                 filter::passes(&board, &picks, &[], true)(t) && kept.state.is_none_or(|state| filter::in_state(&board, state, t))
             };
-            let made = kept.due.map(|due| filter::made_by(due, &by, &board.now().today));
-            let ahead = matches!(kept.due, Some(FilterDue::Tomorrow | FilterDue::Week));
+            let made = kept.by_due().map(|due| filter::made_by(due, &by, &board.now().today));
+            let ahead = kept.by_due().is_some_and(ByDue::ahead);
             let through = |mut tasks: Vec<_>| {
                 tasks.retain(|&t| passes(t) && made.as_ref().is_none_or(|made| made(t)) && (ahead || !filter::rests(&board, &by, t)));
                 list(&names, tasks)
@@ -482,6 +486,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         shares: Vec::new(),
         calendar_only_mine: Vec::new(),
         hidden_from_next: Vec::new(),
+        rest_repeats: false,
         root_sort: None,
         completions: Vec::new(),
         handles: Vec::new(),

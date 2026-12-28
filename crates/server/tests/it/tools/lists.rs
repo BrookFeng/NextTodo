@@ -138,15 +138,33 @@ async fn next_within_some_days_lists_what_is_to_be_made_by_then_overdue_too() {
     assert_eq!(titles(7).await, ["交报告", "买菜", "写初稿", "订机票"], "the next 7 days, as the app groups them");
     let none = t.ok(&s, "next", json!({ "within": 0, "today": "2026-11-09" })).await;
     assert_eq!((text(&none), &none["data"]["total"]), ("这段时间内暂无要截止的可做事项。", &json!(0)));
+    // With those of no deadline to make, however far ahead; by a kept filter just so.
+    let more = async |args: Value| {
+        let mut args = args;
+        args["today"] = json!("2026-11-12");
+        let next = t.ok(&s, "next", args).await;
+        next["data"]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(more(json!({ "within": 0, "undated": true })).await, ["交报告", "买菜", "读书"]);
+    assert_eq!(more(json!({ "due": "tomorrow", "undated": true })).await, ["写初稿", "读书"]);
+    let filters = json!([{ "name": "这八天", "due": "week", "days": 8, "undated": true }]);
+    assert!(text(&t.ok(&s, "set_prefs", json!({ "filters": filters })).await).contains("这八天（8 天内和无截止）"));
+    assert_eq!(more(json!({ "filter": "这八天" })).await, ["交报告", "买菜", "写初稿", "订机票", "体检", "读书"]);
+    for wrong in [json!({ "undated": true }), json!({ "due": "none", "undated": true })] {
+        assert_eq!(t.tool(&s, "next", wrong.clone()).await.status, StatusCode::BAD_REQUEST, "{wrong}");
+    }
+    let wrong = json!({ "filters": [{ "name": "今天", "due": "today", "days": 3 }] });
+    assert_eq!(t.tool(&s, "set_prefs", wrong).await.status, StatusCode::BAD_REQUEST);
     let far = t.tool(&s, "next", json!({ "within": 367 })).await;
     assert_eq!((far.status, far.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("within")));
 }
 
 #[tokio::test]
-async fn next_has_a_repeating_task_done_today_back_tomorrow_unless_asked_for_the_days_to_come() {
+async fn next_has_a_repeating_task_done_today_back_tomorrow_where_set_so_unless_asked_for_the_days_to_come() {
     let t = TestApp::new();
     let s = t.admin().await;
     t.ok(&s, "add", json!({ "title": "背单词", "due": "2026-11-11", "repeat": "1d" })).await;
+    t.ok(&s, "set_prefs", json!({ "rest_repeats": true })).await;
     // How many are listed, when those not listed are back, and when to look again.
     let next = async |today: &str, more: Value| {
         let mut args = json!({ "today": today });
@@ -177,6 +195,10 @@ async fn next_has_a_repeating_task_done_today_back_tomorrow_unless_asked_for_the
     assert_eq!((numbers(&data["tasks"]), resting), (vec![3], vec![(Some(4), Some(0)), (Some(2), Some(2)), (Some(1), Some(3))]));
     let then = t.ok(&s, "next", json!({ "today": "2026-11-13" })).await["data"].clone();
     assert_eq!(numbers(&then["tasks"]), [4, 3, 2, 1], "where they are once back");
+    // By default they are there at once.
+    t.ok(&s, "set_prefs", json!({ "rest_repeats": false })).await;
+    let data = t.ok(&s, "next", json!({ "today": "2026-11-12" })).await["data"].clone();
+    assert_eq!((numbers(&data["tasks"]), data.get("resting")), (vec![4, 3, 2, 1], None));
 }
 
 #[tokio::test]

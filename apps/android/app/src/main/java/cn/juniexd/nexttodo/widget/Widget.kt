@@ -69,8 +69,8 @@ import org.json.JSONObject
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
  * the folders and the tags, and of those taken out, as the `next` tool takes them, each a JSON array, none
  * for all or for none taken out; whether only those `direct`ly in the folders, and only the `starred`; and for a
- * “接下来” widget, by when they are to be made, `within` so many days or as the tool's `due` has it, none for any time; or
- * in place of them all the `page` it shows. */
+ * “接下来” widget, by when they are to be made, `within` so many days or as the tool's `due` has it, none for any time, with
+ * the `undated` too; or in place of them all the `page` it shows. */
 data class Filter(
     val folders: String?,
     val exceptFolders: String?,
@@ -78,6 +78,7 @@ data class Filter(
     val exceptTags: String?,
     val within: Int? = null,
     val due: String? = null,
+    val undated: Boolean = false,
     val direct: Boolean = false,
     val starred: Boolean = false,
     val page: Page? = null,
@@ -92,6 +93,7 @@ data class Filter(
         within?.let { put("within", it) }
         // Only when set: servers before them turn down arguments they don't know.
         due?.let { put("due", it) }
+        if (undated) put("undated", true)
         if (direct) put("direct", true)
         if (starred) put("starred", true)
     }
@@ -99,7 +101,7 @@ data class Filter(
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
         edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
             .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
-            .putString(DUE, due).putBoolean(DIRECT, direct).putBoolean(STARRED, starred).putString(PAGE, page?.json()?.toString())
+            .putString(DUE, due).putBoolean(UNDATED, undated).putBoolean(DIRECT, direct).putBoolean(STARRED, starred).putString(PAGE, page?.json()?.toString())
 
     /** The name of the page it shows, or of its one folder but the root, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
     val name: String? get() = page?.name
@@ -111,11 +113,13 @@ data class Filter(
     /** What a “接下来” widget says with nothing to list. */
     val nothing: Int get() = when {
         page != null -> if (page.name == null) R.string.page_gone else R.string.nothing_picked
+        undated -> R.string.nothing_picked
         due == "tomorrow" -> R.string.nothing_due_tomorrow
         due == "none" -> R.string.nothing_undated
         within == null -> R.string.nothing_ready
         within == 0 -> R.string.nothing_due_today
-        else -> R.string.nothing_due_in_week
+        within == 7 -> R.string.nothing_due_in_week
+        else -> R.string.nothing_picked
     }
 
     companion object {
@@ -125,6 +129,7 @@ data class Filter(
         const val EXCEPT_TAGS = "exceptTags"
         const val WITHIN = "within"
         const val DUE = "due"
+        const val UNDATED = "undated"
         const val DIRECT = "direct"
         const val STARRED = "starred"
         const val PAGE = "page"
@@ -136,6 +141,7 @@ data class Filter(
             prefs.getString(EXCEPT_TAGS, null),
             prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0),
             prefs.getString(DUE, null),
+            prefs.getBoolean(UNDATED, false),
             prefs.getBoolean(DIRECT, false),
             prefs.getBoolean(STARRED, false),
             prefs.getString(PAGE, null)?.let { Page.of(JSONObject(it)) },
@@ -149,6 +155,7 @@ data class Filter(
             o.optJSONArray("except_tags")?.toString(),
             o.takeIf { it.has("within") }?.getInt("within"),
             o.optString("due").ifEmpty { null },
+            o.optBoolean("undated"),
             o.optBoolean("direct"),
             o.optBoolean("starred"),
             o.optJSONObject("page")?.let(Page::of),

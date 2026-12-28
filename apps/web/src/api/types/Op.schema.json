@@ -1114,6 +1114,12 @@
             }
           ]
         },
+        "rest_repeats": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "root_color": {
           "anyOf": [
             {
@@ -2418,6 +2424,10 @@
             }
           }
         },
+        "days": {
+          "description": "How many days ahead `due` goes as `Week`, 7 unless given.",
+          "$ref": "#/$defs/FilterDays"
+        },
         "direct": {
           "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
           "type": "boolean"
@@ -2489,6 +2499,10 @@
           "items": {
             "$ref": "#/$defs/Tag"
           }
+        },
+        "undated": {
+          "description": "With `due`, those of no deadline too.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2496,8 +2510,15 @@
         "name"
       ]
     },
+    "FilterDays": {
+      "description": "How many days `FilterDue::Week` goes ahead where not 7: 1–365.",
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
+    },
     "FilterDue": {
-      "description": "By when what a filter picks is to be done, by the deadline each task is to make\n(docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,\ntoday or overdue; or by none (docs/ui/next.md#接下来的筛选).",
+      "description": "By when what a filter picks is to be done, by the deadline each task is to make\n(docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days, or as many as\n`FilterDays` says, today or overdue; or by none (docs/ui/next.md#接下来的筛选).",
       "type": "string",
       "enum": [
         "today",

@@ -192,8 +192,8 @@ export const dataOf = (s: Session): string => s.epoch === undefined ? s.token : 
 
 /** What a card lists, as the page picked it: `chosen` as `chosenFilter` gives it, none for all; the paths
  * of its folders and its tags, and of those taken out, whether only those `direct`ly in the folders and only the
- * `starred`, and for a “接下来” card `within` or `due`, as the `next` tool takes them; or in place of them all the `page` it
- * shows, by `showingPage`. */
+ * `starred`, and for a “接下来” card `within` or `due`, and `undated`, as the `next` tool takes them; or in place of them all
+ * the `page` it shows, by `showingPage`. */
 export interface Chosen {
   chosen?: string;
   folders?: string[];
@@ -204,6 +204,7 @@ export interface Chosen {
   except_tags?: string[];
   within?: number;
   due?: string;
+  undated?: boolean;
   page?: FilterPage;
 }
 

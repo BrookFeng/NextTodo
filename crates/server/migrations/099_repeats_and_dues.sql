@@ -1,0 +1,3 @@
+-- The settings that go with the account may keep a repeating task done today out of “接下来” until tomorrow (docs/design.md#接下来),
+-- and their kept filters go other days ahead than 7 and pick tasks of no deadline too (docs/ui/next.md#接下来的筛选).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with them.

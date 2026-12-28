@@ -113,6 +113,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `countdown_all` | [倒数日](ui.md#事项行)插件开着时，所有事项的截止都写成还有几天；否则只有开了倒数日的[标签](design/tags.md#颜色和日历标记)上的 | `false` |
 | `keep_done` | 0–20 | 0 |
 | `keep_chains` | 和还没结束的事项有先后关系的已结束事项留不留在原处，见[设置](ui/settings.md)：`true` 文件夹和“接下来”里都留，`false` 都不留 | 只在文件夹里留 |
+| `rest_repeats` | 重复事项当天做过后，下一次等到第二天再列入“接下来”，见[接下来](design.md#接下来) | `false`，立即列出 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`，没给 `sort_key` 移进别的文件夹的事项也一样；同一个改动里的几项按改动里的顺序 | `top` |
 | `hidden_from_next` | 文件夹的 ID：它们和里面的子文件夹的事项不在[接下来](design.md#接下来)里，筛选时选了它或它里面的文件夹的除外；删了的留着也不碍事 | `[]` |
@@ -123,7 +124,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `time_zone` | 最后打开的设备的时区，IANA 名，没有固定时服务端按它知道用户现在几点；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
 | `tag_styles` | 标签的[分组、顺序](design/tags.md#分组和顺序)、[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`group` 是分组名（最多 20 字，没有的是未分组），`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出，`countdown` 为 `true` 时带它的事项截止写还有几天；只有在设置里建的和设过的标签，都没有的是建了还没设 | `[]` |
-| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, page?, due?, direct?, starred?, folders?, tags?, badges?, except_folders?, except_tags?, except_badges?, every_tag?, state?, assignee?, idle?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名；`page` 是做成[一页](ui/pages.md#筛选页面)的页面 ID（UUID），没有就不是一页；`due` 是要赶的截止：`today`（已逾期和今天）、`tomorrow`、`week`（已逾期、今天和 7 天内）、`none`（没有截止）；`folders` 是文件夹 ID，`null` 是根目录，没有是全部文件夹；`direct` 为 `true` 时不含子文件夹，只算直接放在 `folders` 里的，`folders` 没有时是根目录里的，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`，`starred` 为 `true` 时只看[标了星的](design/tags.md#星标)；`except_folders`、`except_tags`、`except_badges` 是去掉的，写法同前面的三个：事项按离它最近的勾上或去掉的文件夹算，带着去掉的标签、小标签的不列（[筛选和排序](design/plugins/runtime.md)）；一样条件也没有是全部；`every_tag` 为 `true` 时要带 `tags` 的全部，`state` 是 `ready` 或 `waiting`，`assignee` 是负责人的用户 ID，`null` 是无人负责，`idle` 是没有改动过的天数（1–365），见[更多条件](ui/pages.md#更多条件) | `[]` |
+| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, page?, due?, days?, undated?, direct?, starred?, folders?, tags?, badges?, except_folders?, except_tags?, except_badges?, every_tag?, state?, assignee?, idle?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名；`page` 是做成[一页](ui/pages.md#筛选页面)的页面 ID（UUID），没有就不是一页；`due` 是要赶的截止：`today`（已逾期和今天）、`tomorrow`、`week`（已逾期、今天和 7 天内，`days` 给别的天数，1–365）、`none`（没有截止），`undated` 为 `true` 时没有截止的也算（`due` 是前三种时）；`folders` 是文件夹 ID，`null` 是根目录，没有是全部文件夹；`direct` 为 `true` 时不含子文件夹，只算直接放在 `folders` 里的，`folders` 没有时是根目录里的，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`，`starred` 为 `true` 时只看[标了星的](design/tags.md#星标)；`except_folders`、`except_tags`、`except_badges` 是去掉的，写法同前面的三个：事项按离它最近的勾上或去掉的文件夹算，带着去掉的标签、小标签的不列（[筛选和排序](design/plugins/runtime.md)）；一样条件也没有是全部；`every_tag` 为 `true` 时要带 `tags` 的全部，`state` 是 `ready` 或 `waiting`，`assignee` 是负责人的用户 ID，`null` 是无人负责，`idle` 是没有改动过的天数（1–365），见[更多条件](ui/pages.md#更多条件) | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
 | `recap_prompts` | “AI 总结”的[快捷指令](ai.md#回顾总结)，同 `tidy_prompts` | 自带的四条 |
 | `ai_pictures` | AI 整理[识别过的图片](ai.md#附件)整理后留不留：`keep`、`drop`，`auto` 由模型判断 | `auto` |

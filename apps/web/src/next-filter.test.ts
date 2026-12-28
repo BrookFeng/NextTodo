@@ -4,7 +4,7 @@ import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
 import { Board, type FolderPicks } from "./domain/board";
 import { doneByDay } from "./domain/calendar";
-import { ALL, chosenFilter, doneIn, editedFilter, filterOf, folderTick, keptFilter, listTick, nextFilter, pageCounts, readyIn, savedFilter, savedOne, setFilter, takeOverWithin, tickFolder, tickList, widgetFilter } from "./next-filter";
+import { ALL, chosenFilter, doneIn, editedFilter, filterOf, filterText, folderTick, keptFilter, listTick, nextFilter, pageCounts, readyIn, sameFilter, savedFilter, savedOne, setFilter, stillPicked, takeOverWithin, tickFolder, tickList, widgetFilter } from "./next-filter";
 import { emptySnapshot } from "./domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -140,6 +140,25 @@ test("changing one thing a saved filter picks by leaves the others as saved, tho
   const gone = { folders: [id(80)], badges: { "file/off": ["重要"] } };
   expect(editedFilter(gone, { starred: true })).toEqual({ ...gone, starred: true });
   expect(editedFilter(gone, { folders: [null], except_folders: [], direct: false })).toEqual({ badges: gone.badges });
+});
+
+test("the days ahead and those with no deadline count only where a filter picks by days, and are there again once it does", () => {
+  const b = new Board(emptySnapshot(), { today: "2026-11-12" }, ME);
+  const picks = () => keptFilter(filterOf(b, "next"));
+  setFilter(ME, "next", { due: "week", days: 14, undated: true });
+  expect([picks(), filterText(b, filterOf(b, "next"))]).toEqual([{ due: "week", days: 14, undated: true }, "14 天内和无截止"]);
+  setFilter(ME, "next", { due: "today" });
+  expect(picks()).toEqual({ due: "today", undated: true });
+  setFilter(ME, "next", { due: "none" });
+  expect([picks(), filterText(b, filterOf(b, "next"))]).toEqual([{ due: "none" }, "无截止"]);
+  setFilter(ME, "next", { due: "week" });
+  expect(picks()).toEqual({ due: "week", days: 14, undated: true });
+  // Seven days are what there is without.
+  setFilter(ME, "next", { days: 7, undated: undefined });
+  expect(sameFilter(filterOf(b, "next"), savedFilter(b, { due: "week" }))).toBe(true);
+  // So too as a saved one is edited, till it is changed elsewhere.
+  const by = { due: "none" as const, days: 14, undated: true };
+  expect([stillPicked(by, { due: "none" }), stillPicked(by, { due: "tomorrow" })]).toEqual([by, { due: "tomorrow" }]);
 });
 
 test("a time of a repeating task done counts by the day it was due, not the next one", () => {

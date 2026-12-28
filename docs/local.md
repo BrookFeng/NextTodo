@@ -302,6 +302,7 @@ local/
 - 格式 37：保存的筛选可以按状态（`state`）、负责人（`assignee`）、多少天没动过（`idle`）选，标签可以要全部都带（`every_tag`），见[更多条件](ui/pages.md#更多条件)。不重复的事项也能[暂停](design.md#暂停)，可以写上在等什么（`pause_note`）；数据库升到版本 95，事项记下它（`tasks.pause_note`）。跟着账号的设置有固定的[时区](design/dates.md#时区) `fixed_time_zone`。
 - 格式 38：文件夹可以[归档](design.md#归档)，`folder.update` 可以带 `archived`。数据库升到版本 96，文件夹记下归档的时刻（`folders.archived_at`）。
 - 格式 39：插件包可以有[声音](design/plugins/runtime.md#声音)（`plugin.json` 的 `sounds`）。数据库升到版本 97（表不变），防止旧版本接收带它们的快照或备份。AI 整理请求可以有[要插件做的](ai.md#用插件的功能) `plugins`，插件可以设 AI 怎么用它（`ai`），改动多了 `plugin.ai`，`plugin.json` 的 `agent` 可以有 `keywords`；数据库升到版本 98，记下这两项（`ai_jobs.plugins`、`plugins.ai`）。
+- 格式 40：跟着账号的设置有[重复事项做完当天列不列下一次](design.md#接下来) `rest_repeats`，[保存的筛选](design/tags.md#保存的筛选)的截止可以是别的天数（`days`）、带上没有截止的（`undated`）。数据库升到版本 99（表不变，防止旧版本接收带它们的快照或备份）。
 
 ## 不做
 

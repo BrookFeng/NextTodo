@@ -21,7 +21,7 @@ export type DoneSound = Sound | "theme";
 
 export const isDoneSound = (s: string | null): s is DoneSound => s === "theme" || SOUNDS.includes(s as Sound);
 
-/** What tasks done can do: be done, unlock tasks of the user's, leave nothing in 接下来 as it lists them. */
+/** What tasks done can do: be done, unlock tasks of the user's, leave nothing for today in 接下来 as it lists them. */
 export type Tick = "done" | "unlock" | "clear";
 
 /** A sound to play, and by how much to multiply it for it to be as loud as the others. */

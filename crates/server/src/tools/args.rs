@@ -3,9 +3,9 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AiUse, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
-    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId, QuickPrompts, RepeatFrom,
-    SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
+    AiPictures, AiUse, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDays, FilterDue, FilterName,
+    FilterState, FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId, QuickPrompts,
+    RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -119,6 +119,9 @@ filtered! {
             description = "按要赶的截止仅列出：today 已逾期和今天的，tomorrow 仅明天的，week 已逾期、今天和 7 天内的，none 没有截止的；不能与 within 同时提供"
         )]
         pub due: Option<FilterDue>,
+        #[serde(default)]
+        #[schemars(description = "true：没有截止的也列出，与 within 或 due 同时提供；默认 false")]
+        pub undated: bool,
         #[serde(default)]
         #[schemars(
             description = "true：另列符合条件、但还不能做的事项（waiting：等前置完成或未到可做时间），即 App 中筛选页面列出的；默认 false"
@@ -739,6 +742,8 @@ pub struct SetPrefsArgs {
         description = "有先后关系的一串事项全部结束前，做完的在哪里保留在原处：folders 仅文件夹中（默认），all 文件夹和“接下来”中，none 都不保留；未提供则不修改"
     )]
     pub keep_chains: Option<KeepChains>,
+    #[schemars(description = "重复事项当天做过后，下一次等到第二天再列入“接下来”和 next；默认 false，做完立即列出下一次；未提供则不修改")]
+    pub rest_repeats: Option<bool>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
@@ -792,6 +797,11 @@ pub struct FilterArg {
         description = "仅查看这样截止的事项：today 已逾期和今天的，tomorrow 仅明天的，week 已逾期、今天和 7 天内的，none 没有截止的"
     )]
     pub due: Option<FilterDue>,
+    #[schemars(with = "Option<u16>", description = "due 为 week 时改为多少天内的，1 到 365，默认 7")]
+    pub days: Option<FilterDays>,
+    #[serde(default)]
+    #[schemars(description = "true：没有截止的也查看，与 due（none 除外）同时提供")]
+    pub undated: bool,
     #[serde(default)]
     #[schemars(description = "仅查看这些文件夹（含子文件夹）中的事项，路径如 /工作；未提供即全部文件夹")]
     pub folders: Vec<String>,

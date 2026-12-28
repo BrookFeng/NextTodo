@@ -21,6 +21,11 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Dropping a repeating task first asks whether to skip only this time or to stop it for good.
 - The button at the bottom of a task's details is now "Save" rather than "Done": it closes them, so a task isn't checked off by mistake; to check it off, tap the circle left of its title, or "Done" under "More".
 
+#### Next
+
+- Once a repeating task is done, Next lists its next time at once rather than the next day; turn this off in "Settings → Lists and adding" to have it as before.
+- The filter's "Due" can go any number of days ahead and list tasks with no due date too, on filter pages and Next widgets as well.
+
 #### Calendar
 
 - On phones too, a stretch of the timeline can be picked: the "+" box a tap makes has a dot at its top and bottom to drag it longer by, and the task you add takes up that span; on computers, drag the box's edges.

@@ -802,7 +802,7 @@
     }
   },
   {
-    "name": "筛选：截止按要赶的算，今天含已逾期、7 天内含今天，明天只算明天；不含子文件夹时只算直接放在里面的；还不能做的另列，暂停的都不列",
+    "name": "筛选：截止按要赶的算，今天含已逾期、7 天内含今天，明天只算明天，天数可以另给，没有截止的可以一起列；不含子文件夹时只算直接放在里面的；还不能做的另列，暂停的都不列",
     "today": "2026-11-12",
     "folders": [
       { "id": "work", "name": "工作", "key": "a0" },
@@ -834,6 +834,9 @@
         { "filter": { "due": "tomorrow" }, "next": ["draft", "plan"], "waiting": ["report"] },
         { "filter": { "due": "week" }, "next": ["rent", "call", "draft", "plan", "trip"], "waiting": ["report", "sow"] },
         { "filter": { "due": "none" }, "next": ["read"], "waiting": [] },
+        { "filter": { "due": "today", "undated": true }, "next": ["rent", "call", "read"], "waiting": [] },
+        { "filter": { "due": "week", "days": 1 }, "next": ["rent", "call", "draft", "plan"], "waiting": ["report"] },
+        { "filter": { "due": "week", "days": 8, "undated": true }, "next": ["rent", "call", "draft", "plan", "trip", "later", "read"], "waiting": ["report", "sow"] },
         { "filter": { "direct": true }, "next": ["rent", "call", "later", "read"], "waiting": ["sow"] },
         { "filter": { "folders": ["/"], "direct": true, "except_folders": ["work"] }, "next": ["rent", "call", "later", "read"], "waiting": ["sow"] },
         { "filter": { "folders": ["work"], "direct": true }, "next": ["plan", "trip"], "waiting": [] },
@@ -847,8 +850,28 @@
     }
   },
   {
-    "name": "今天做过的重复事项明天起再回到接下来，按明天、7 天内看时照列；补上漏掉的一次后今天还要做的、昨天以前做的、已去掉重复的照列",
+    "name": "今天做过的重复事项立即带着下一次列出，不等明天，也就不用在零点重取",
     "today": "2026-11-12",
+    "folders": [],
+    "tasks": [
+      { "id": "words", "key": "a0", "due": { "date": "2026-11-13", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "clean", "key": "a1", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "night", "key": "a2", "start": "2026-11-18", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } }
+    ],
+    "deps": [],
+    "expect": {
+      "next": ["words", "clean"],
+      "next_start": "2026-11-18",
+      "filtered": [
+        { "filter": {}, "next": ["words", "clean"], "waiting": ["night"] },
+        { "filter": { "due": "today" }, "next": [], "waiting": [] }
+      ]
+    }
+  },
+  {
+    "name": "设了做完当天不列的，今天做过的重复事项明天起再回到接下来，按明天、7 天内看时照列；补上漏掉的一次后今天还要做的、昨天以前做的、已去掉重复的照列",
+    "today": "2026-11-12",
+    "rest_repeats": true,
     "folders": [],
     "tasks": [
       { "id": "words", "key": "a0", "due": { "date": "2026-11-13", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
@@ -1180,7 +1203,6 @@
     "deps": [],
     "expect": {
       "next": ["很久以前的", "修打印机", "交报告", "开会", "站会"],
-      "next_start": "2026-11-14",
       "recap": {
         "from": "2026-11-09",
         "to": "2026-11-15",
