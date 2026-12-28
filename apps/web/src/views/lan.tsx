@@ -164,13 +164,17 @@ function PairDialog({ onPaired, onClose }: { onPaired(): Promise<void>; onClose(
     const timer = setInterval(() => {
       const before = known;
       if (!before) return;
-      void tokens().then((all) => {
-        const paired = all.find((t) => t.kind === "session" && !before.includes(t.id));
-        if (!paired || !shown) return;
-        snack(tr("已连接“{{name}}”", { name: paired.name }));
-        void onPaired();
-        onClose();
-      });
+      tokens().then(
+        (all) => {
+          const paired = all.find((t) => t.kind === "session" && !before.includes(t.id));
+          if (!paired || !shown) return;
+          snack(tr("已连接“{{name}}”", { name: paired.name }));
+          void onPaired();
+          onClose();
+        },
+        // eslint-disable-next-line no-restricted-syntax -- asked again on the next tick
+        (e: unknown) => console.warn("tokens not fetched", e),
+      );
     }, 2000);
     return () => {
       shown = false;
