@@ -16,6 +16,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Dropping a repeating task first asks whether to skip only this time or to stop it for good.
+- The button at the bottom of a task's details is now "Save" rather than "Done": it closes them, so a task isn't checked off by mistake; to check it off, tap the circle left of its title, or "Done" under "More".
 
 #### Accounts and sync
 

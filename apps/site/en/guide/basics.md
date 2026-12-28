@@ -72,7 +72,7 @@ Tap a task to open its details: on phones they slide up from the bottom, and can
 - Below the title is how the task stands, like "Ready" and "3 days left"; below that, a row of chips shows the due date (written as a span, like "Dec 21 14:00–15:00", when it has a start), Available from, reminders, tags and so on that are set: tap one to change it, or the "+" at the end to add one not set yet; see [Due dates and reminders](#due-dates-and-reminders), [Spans](#span) and [Available from](#available).
 - Above the title are its prerequisites and below it its follow-ups: tap one to see it. For adding and removing them, see the next section but one.
 - To note something much the same, tap "Duplicate" under "More" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
-- "[Later](#later)", "Move", "More" and "Done" are always at the bottom. "Delete" under "More" deletes it.
+- "[Later](#later)", "Move", "More" and "Save" are always at the bottom. What you write is saved by itself; "Save" closes the details. To check the task off, tap the circle left of its title, or "Done" under "More". "Delete" under "More" deletes it.
 
 ### Later {#later}
 

@@ -505,12 +505,12 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   if (!board.editable(t.folder_id)) return { menu: [...seeing, ...remind.items, title, ...plugins.items], later: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
+  // What its circle does.
+  const toggle: MenuItem = t.paused
+    ? { icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
+    : { icon: open ? CheckIcon : RotateCcw, label: open ? tr("完成") : tr("重新打开"), onSelect: () => actions.toggle(t) };
   const heads: MenuItem[] = [
-    t.paused
-      ? { row: true, icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
-      : open
-        ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
-        : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
+    { ...toggle, row: true },
     ...(later.items ? [{ row: true, icon: CalendarArrowRight, label: tr("以后再做"), items: later.items }] : []),
     ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
@@ -526,7 +526,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(board.archived(t.folder_id) ? [] : [{ icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) }]),
     ...plugins.items,
   ];
-  const menu = details ? [...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
+  const menu = details ? [toggle, ...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
