@@ -24,6 +24,7 @@ import { across, sizable } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
+import { hourHigh, useHourZoom } from "./timegrid-zoom";
 import { Occurrence, type RowActions, TaskRow, TimeDoneRow, useTaskMenu } from "./rows";
 import { textScale } from "../text-scale";
 import { tr } from "../i18n";
@@ -33,8 +34,8 @@ import { tr } from "../i18n";
 const MIN_BLOCK = 50;
 const AROUND = 4;
 
-/** Hour labels this close to now, in minutes, make way for its time. */
-const NEAR_NOW = 20;
+/** Hour labels this close to now, in minutes, make way for its time; further where an hour is lower than usual, `zoom` times. */
+const nearNow = (zoom: number) => Math.max(20, 12.5 / zoom);
 
 /** A block's key among a day's. */
 export const keyOf = (b: Block) => (b.record ? `record ${completionKey(b.record)}` : `${b.later ? "later" : "task"} ${b.task.id}${b.part ? ` ${b.part}` : ""}`);
@@ -54,7 +55,7 @@ const dayName = (date: string) => {
 
 /** The week of `days`, or three of them, `picked` among them, with the `blocks` of each (`weekBlocks`); `at`, what is
  * picked on it to add to. `onPick` picks a day, and a half hour of it or none; `onWrite`, a tap on the frame of what is
- * picked, or a mouse's click picking it, is to write what to add there. A stretch is dragged out by `useStretchDrag`. */
+ * picked, or a mouse's click picking it, is to write what to add there. A stretch is dragged out by `useStretchDrag`, the frame's edges too. */
 export function TimeGrid({
   days,
   blocks: week,
@@ -106,6 +107,8 @@ export function TimeGrid({
     mark.current!.style.scrollMarginTop = `${head.current!.offsetHeight + parseFloat(getComputedStyle(head.current!).top)}px`;
     mark.current!.scrollIntoView({ block: "start" });
   }, [first]);
+  const grid = useRef<HTMLDivElement>(null);
+  const zoom = useHourZoom(grid, cols);
   const minutes = now.getHours() * 60 + now.getMinutes();
   const thisWeek = days.includes(today);
   const fits = wide ? 3 : 2;
@@ -137,12 +140,14 @@ export function TimeGrid({
   }
   /** Whether the last press on the half hours was a mouse's: a click doesn't tell in every browser. */
   const mouse = useRef(false);
+  /** Whether what is picked was by a finger: its frame has handles to drag it longer by, on a phone from the start. */
+  const [touched, setTouched] = useState(() => matchMedia("(pointer: coarse)").matches);
   // A block's menu and the picker it opens send their clicks to the day too, by React's tree.
   const onDay = (e: React.MouseEvent) => e.currentTarget.contains(e.target as Node);
 
   const blockButton = (b: Block, style?: CSSProperties) => <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} style={style} />;
   return (
-    <div className={count > 3 ? "tg whole" : "tg"} style={{ "--days": count }}>
+    <div ref={grid} className={count > 3 ? "tg whole" : "tg"} style={{ "--days": count, ...(zoom !== 1 && { "--hour": hourHigh(zoom) }) }}>
       <div ref={head} className="tg-head">
         <div className="tg-row">
           <span className="tg-corner">{corner}</span>
@@ -190,7 +195,7 @@ export function TimeGrid({
       <div className="tg-body">
         <div className="tg-hours" aria-hidden>
           {Array.from({ length: 23 }, (_, i) => i + 1)
-            .filter((h) => !thisWeek || Math.abs(h * 60 - minutes) >= NEAR_NOW)
+            .filter((h) => !thisWeek || Math.abs(h * 60 - minutes) >= nearNow(zoom))
             .map((h) => (
               <span key={h} style={{ top: `calc(${h} * var(--hour))` }}>
                 {h}:00
@@ -209,14 +214,17 @@ export function TimeGrid({
               if (!onDay(e)) return;
               const r = e.currentTarget.getBoundingClientRect();
               onPick(d, { time: slotTime(Math.min(47, Math.floor(((e.clientY - r.top) / r.height) * 48))) });
+              setTouched(!mouse.current);
               if (mouse.current) onWrite();
             };
             return (
               <div key={d} className={`tg-col${d === today ? " today" : ""}`} data-day={d} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
                 {at && d === picked && (
-                  <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(...spanOf({ time: at.time, start: at.from }), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
+                  <button type="button" className="tg-new" data-sizing={touched ? "" : undefined} aria-label={tr("添加事项")} style={place(...spanOf({ time: at.time, start: at.from }), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
                     <Icon of={Plus} size={16} />
+                    <span className="tg-edge" data-edge="top" aria-hidden />
+                    <span className="tg-edge" data-edge="bottom" aria-hidden />
                   </button>
                 )}
                 {layOut(week.get(d)!.filter(timed), room).map((p) =>

@@ -247,7 +247,8 @@
 .tg-allday { max-height: 40vh; overflow-y: auto; padding: 2px 0 4px; border-bottom: 1px solid var(--outline-variant); }
 .tg-gutter { padding: 3px 4px 0 0; font-size: 10px; text-align: right; color: var(--on-surface-variant); }
 .tg-cell { min-width: 0; min-height: 20px; display: flex; flex-direction: column; gap: 2px; padding: 0 2px; cursor: pointer; }
-.tg-body { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); padding-bottom: 12px; }
+/* Two fingers make its hours higher or lower (timegrid-zoom.ts), the page not zooming, nor moving it by what it had on top. */
+.tg-body { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); padding-bottom: 12px; touch-action: pan-y; overflow-anchor: none; }
 .tg-hours { position: relative; height: calc(24 * var(--hour)); }
 .tg-hours span { position: absolute; right: 2px; transform: translateY(-50%); font-size: 10px; letter-spacing: -.2px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .tg-hours .now { color: var(--primary); font-weight: 600; }
@@ -263,21 +264,23 @@
 .tg-mark { position: absolute; width: 1px; height: 1px; }
 .tg-block, .tg-label { position: relative; overflow: hidden; font-size: 11px; font-weight: 500; }
 .tg-block { position: absolute; z-index: 2; display: grid; place-items: center; padding: 0 3px; border-radius: 6px; line-height: 13px; }
-/* Two lines, cut where they end: a “…” would take the place of a character, a third of a line on a phone. */
-.tg-block span { display: block; max-height: calc(26px * var(--text-scale)); overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+/* Two lines, or as many whole ones as it has room for, cut where they end: a “…” would take the place of a character, a third of
+   a line on a phone. */
+.tg-block span:not(.tg-edge) { display: block; max-height: calc(26px * var(--text-scale)); max-height: round(down, min(26px * var(--text-scale), 100%), 13px * var(--text-scale)); overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .tg-block span.cut { text-wrap: wrap; }
 .tg-block.merged { font-weight: 700; }
-/* Its edges, dragged to make it longer or shorter (docs/ui/drag.md): with a mouse, a strip along each; on a
-   phone, a handle on each once it is held. */
-.tg-block .tg-edge { position: absolute; left: 0; right: 0; height: 5px; max-height: none; cursor: ns-resize; }
-.tg-block .tg-edge[data-edge="top"] { top: 0; }
-.tg-block .tg-edge[data-edge="bottom"] { bottom: 0; }
-@media (pointer: coarse) { .tg-block:not([data-sizing]) .tg-edge { display: none; } }
+/* Its edges, dragged to make it longer or shorter (docs/ui/drag.md), as those of what is picked to add to: with a mouse, a
+   strip along each; for a finger, once a block is held, a handle on each, at the start's right and the end's left, half an hour
+   being lower than the two. */
+.tg-edge { position: absolute; left: 0; right: 0; height: 5px; cursor: ns-resize; }
+.tg-edge[data-edge="top"] { top: 0; }
+.tg-edge[data-edge="bottom"] { bottom: 0; }
+@media (pointer: coarse) { :is(.tg-block, .tg-new):not([data-sizing]) .tg-edge { display: none; } }
 .tg-block[data-sizing] { z-index: 3; overflow: visible; box-shadow: 0 0 0 2px var(--primary); }
-.tg-block[data-sizing] .tg-edge { left: calc(50% - 16px); right: auto; width: 32px; height: 32px; touch-action: none; }
-.tg-block[data-sizing] .tg-edge[data-edge="top"] { top: -16px; }
-.tg-block[data-sizing] .tg-edge[data-edge="bottom"] { bottom: -16px; }
-.tg-block[data-sizing] .tg-edge::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: var(--primary); }
+[data-sizing] > .tg-edge { width: 32px; height: 32px; touch-action: none; }
+[data-sizing] > .tg-edge[data-edge="top"] { top: -16px; left: auto; right: -4px; }
+[data-sizing] > .tg-edge[data-edge="bottom"] { bottom: -16px; left: -4px; right: auto; }
+[data-sizing] > .tg-edge::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: var(--primary); }
 /* Cut where it ends, as the blocks are. */
 .tg-label { padding: 0 4px; border-radius: 5px; line-height: 18px; white-space: nowrap; text-align: center; }
 .tg-label.more { background: var(--surface-container); color: var(--on-surface-variant); font-weight: 700; }

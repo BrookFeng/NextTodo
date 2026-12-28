@@ -116,9 +116,11 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     g.end(drop);
   };
   const down = (e: PointerEvent) => {
+    // Another finger: a pinch, not a hold.
+    if (!e.isPrimary) return cancelPress();
     const row = (e.target as Element).closest<HTMLElement>(rows);
     // With Control held, a Mac takes the click for a right click: it opens the row's menu.
-    if (!e.isPrimary || e.button !== 0 || e.ctrlKey || !row || !el.contains(row) || lifted !== null || !g.can(row, e.pointerType !== "mouse")) return;
+    if (e.button !== 0 || e.ctrlKey || !row || !el.contains(row) || lifted !== null || !g.can(row, e.pointerType !== "mouse")) return;
     spent = null;
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, row, touched: e.target!, timer: e.pointerType === "mouse" ? undefined : setTimeout(lift, HOLD_MS) };
   };

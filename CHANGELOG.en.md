@@ -6,6 +6,9 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### New features
 
+#### Calendar
+
+- The timeline zooms: pinch on phones, turn the wheel with Ctrl held (⌘ on a Mac) or pinch the trackpad on computers; zoomed out, a whole day fits the screen.
 
 #### Apps
 
@@ -17,6 +20,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Dropping a repeating task first asks whether to skip only this time or to stop it for good.
 - The button at the bottom of a task's details is now "Save" rather than "Done": it closes them, so a task isn't checked off by mistake; to check it off, tap the circle left of its title, or "Done" under "More".
+
+#### Calendar
+
+- On phones too, a stretch of the timeline can be picked: the "+" box a tap makes has a dot at its top and bottom to drag it longer by, and the task you add takes up that span; on computers, drag the box's edges.
 
 #### Accounts and sync
 
