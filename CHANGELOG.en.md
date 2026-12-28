@@ -30,6 +30,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On phones too, a stretch of the timeline can be picked: the "+" box a tap makes has a dot at its top and bottom to drag it longer by, and the task you add takes up that span; on computers, drag the box's edges.
 
+#### Folders and tags
+
+- When starred tasks have no page of their own yet, Next offers to add one with a tap; "Settings → Pages" leads to the pages plugins add.
+
 #### Accounts and sync
 
 - When a cloud drive turns a request down, the message says why where the drive does: Nutstore's data allowance used up, too many requests, or the device's clock being off.

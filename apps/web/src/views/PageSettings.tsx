@@ -4,11 +4,11 @@
 import { Pencil } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactNode, useId, useRef, useState } from "react";
-import { v7 as uuidv7 } from "uuid";
+import { useLocation } from "wouter";
 import type { Filter } from "../api/types/Filter";
 import { cutFilterName } from "../domain/text";
-import { ALL, MAX_FILTERS, type NextFilter, type PagedFilter, filterName, keptFilter, pickedBy, sameFilter, savedFilter } from "../next-filter";
-import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
+import { ALL, type NextFilter, type PagedFilter, filterName, keptFilter, pickedBy, sameFilter, savedFilter } from "../next-filter";
+import { useBuiltIn, usePrefs, useView } from "../session";
 import { Action, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -16,8 +16,9 @@ import { Ellipsis, Icon } from "../ui/icons";
 import { moved, nearest, useRowDrag } from "./drag";
 import { EditFilter, FilterPanel, checkNew } from "./filter";
 import { NameInput } from "./name-field";
+import { addPluginUrl } from "./nav";
 import { MAX, MORE, TAB, arrangedAs, isPanelKey, placesOf } from "./page-order";
-import { type Entry, PageIcon, isPanel, isPlugins, pageKey, pageTitle, usePages, usePlacePage } from "./pages";
+import { type Entry, PageIcon, STARRED, isPanel, ownFilter, isPlugins, pageKey, pageTitle, useAddPage, usePages } from "./pages";
 import { PluginIcon, named } from "./PluginPages";
 import { useKeptPanels } from "./PluginPanels";
 import { installedName, said, useTurn } from "./plugin-switches";
@@ -27,12 +28,14 @@ export function PageSettings() {
   const wide = useWide();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const [, navigate] = useLocation();
   return (
     <>
       <PageRows onEdit={(f) => setEditing(f.name)} />
       <p className="group-note">{wide ? tr("拖动可调整顺序。仅对这台设备生效") : tr("长按拖动：拖到上面就放进底部栏。左栏里有全部页面，按这里的顺序。仅对这台设备生效")}</p>
       <div className="group settings">
         <Action label={tr("添加筛选页面")} onClick={() => setAdding(true)} />
+        <Action label={tr("添加插件")} sub={tr("四象限、看板、习惯打卡等页面由插件提供")} onClick={() => navigate(addPluginUrl)} />
       </div>
       {adding && <AddPages onClose={() => setAdding(false)} />}
       {editing !== null && <EditFilter name={editing} onClose={() => setEditing(null)} />}
@@ -156,31 +159,11 @@ const COMMON: [Filter, string][] = [
   [{ name: tr("今天"), due: "today" }, tr("已逾期和今天截止的")],
   [{ name: tr("明天"), due: "tomorrow" }, tr("明天截止的")],
   [{ name: tr("7 天内"), due: "week" }, tr("7 天内截止的，按天分组")],
-  [{ name: tr("标星", { context: "filter" }), starred: true }, tr("标了星的")],
+  [STARRED, tr("标了星的")],
   [{ name: tr("收集箱"), direct: true }, tr("直接放在根目录、还没归类的")],
   [{ name: tr("等待中"), state: "waiting" }, tr("等前置完成、没到可做时间，或已暂停的")],
   [{ name: tr("很久没动"), idle: 30 }, tr("30 天没有改动过的")],
 ];
-
-/** Keeps filter `f` as a page, or one kept by its name already; whether it is. */
-function useAddPage() {
-  const saved = usePrefs().filters ?? [];
-  const setPrefs = useSetPrefs();
-  const place = usePlacePage();
-  const { snack } = useFeedback();
-  return (f: Filter) => {
-    const kept = saved.some((x) => x.name === f.name);
-    if (!kept && saved.length >= MAX_FILTERS) {
-      snack(tr("最多保存 {{MAX_FILTERS}} 个筛选", { MAX_FILTERS }));
-      return false;
-    }
-    const page = uuidv7();
-    if (!setPrefs({ filters: kept ? saved.map((x) => (x.name === f.name ? { ...x, page } : x)) : [...saved, { ...f, page }] })) return false;
-    place(page);
-    snack(tr("已将“{{name}}”添加到左栏", { name: f.name }));
-    return true;
-  };
-}
 
 function AddPages({ onClose }: { onClose(): void }) {
   const { board } = useView();
@@ -191,11 +174,6 @@ function AddPages({ onClose }: { onClose(): void }) {
   // One kept that picks the same is offered by its own name, or is a page already.
   const common = COMMON.filter(([f]) => !saved.some((x) => sameFilter(savedFilter(board, x), savedFilter(board, f))));
   const others = saved.filter((f) => !f.page);
-  /** Beside another filter so named, numbered. */
-  const free = (name: string, n = 1): string => {
-    const numbered = n > 1 ? `${name} ${n}` : name;
-    return saved.some((x) => x.name === numbered) ? free(name, n + 1) : numbered;
-  };
   const row = (f: Filter, sub: string | undefined, onClick: () => void) => (
     <button key={f.name} className="row" onClick={onClick}>
       <div className="row-inner">
@@ -212,7 +190,7 @@ function AddPages({ onClose }: { onClose(): void }) {
       {common.length > 0 && (
         <>
           <h2 className="group-title">{tr("常用")}</h2>
-          <div className="group settings">{common.map(([f, sub]) => row(f, sub, () => add({ ...f, name: free(f.name) })))}</div>
+          <div className="group settings">{common.map(([f, sub]) => row(f, sub, () => add(ownFilter(board, f))))}</div>
         </>
       )}
       {others.length > 0 && (

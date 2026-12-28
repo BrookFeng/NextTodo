@@ -4,15 +4,20 @@
 
 import { CalendarOff, CalendarRange, Inbox, Snail, Star, Sunrise, UserRound } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef } from "react";
+import { v7 as uuidv7 } from "uuid";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { beside } from "../api/http";
+import type { Filter } from "../api/types/Filter";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import { inPanel } from "../desktop";
 import { type PluginPageOf, pagesOf, useRunning } from "../plugins/here";
 import { tr } from "../i18n";
 import { keep, useKept } from "../kept";
-import { type PagedFilter, pagedFilters } from "../next-filter";
-import { useBuiltIn, usePrefs, useView } from "../session";
+import type { Board } from "../domain/board";
+import { MAX_FILTERS, type PagedFilter, pagedFilters, sameFilter, savedFilter } from "../next-filter";
+import { prefsOf } from "../prefs";
+import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
+import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Folder, Hourglass, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
 import { leadEmoji } from "../domain/text";
@@ -137,6 +142,41 @@ export function usePlacePage(): (page: FilterPageId) => void {
     const keys = bar.map(pageKey);
     const at = keys.findIndex((k) => k === MORE || k === "folders");
     change(arrangedAs(kept, here, { bar: [...keys.slice(0, at), filterKey(page), ...keys.slice(at)], more: more.map(pageKey) }));
+  };
+}
+
+/** What picks the starred tasks, as a page (docs/design/tags.md#星标). */
+export const STARRED: Filter = { name: tr("标星", { context: "filter" }), starred: true };
+
+/** The filter kept that picks what the common one `f` does, by whatever name; else `f`, named so that it can be kept. */
+export function ownFilter(board: Board, f: Filter): Filter {
+  const saved = prefsOf(board).filters ?? [];
+  return saved.find((x) => sameFilter(savedFilter(board, x), savedFilter(board, f))) ?? { ...f, name: freeName(saved, f.name) };
+}
+
+/** `name`, or beside another of the filters `saved` so named, numbered. */
+function freeName(saved: Filter[], name: string, n = 1): string {
+  const numbered = n > 1 ? `${name} ${n}` : name;
+  return saved.some((x) => x.name === numbered) ? freeName(saved, name, n + 1) : numbered;
+}
+
+/** Keeps filter `f` as a page, or one kept by its name already; whether it is. */
+export function useAddPage() {
+  const saved = usePrefs().filters ?? [];
+  const setPrefs = useSetPrefs();
+  const place = usePlacePage();
+  const { snack } = useFeedback();
+  return (f: Filter) => {
+    const kept = saved.some((x) => x.name === f.name);
+    if (!kept && saved.length >= MAX_FILTERS) {
+      snack(tr("最多保存 {{MAX_FILTERS}} 个筛选", { MAX_FILTERS }));
+      return false;
+    }
+    const page = uuidv7();
+    if (!setPrefs({ filters: kept ? saved.map((x) => (x.name === f.name ? { ...x, page } : x)) : [...saved, { ...f, page }] })) return false;
+    place(page);
+    snack(tr("已将“{{name}}”添加到左栏", { name: f.name }));
+    return true;
   };
 }
 
