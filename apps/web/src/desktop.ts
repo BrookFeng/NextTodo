@@ -16,7 +16,7 @@ import type { Notices } from "./mobile/watch";
 import type { DeviceNotice } from "./plugins/here";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
-import { isLocked, lockNow, onLock, privacyLock } from "./lock";
+import { isLocked, lockClosed, lockNow, onLock, privacyLock } from "./lock";
 import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
@@ -397,8 +397,8 @@ export function whenRemoved(f: () => Promise<boolean>) {
 
 /** Listens, each window only to what is sent to it: the panel for being opened, to quick add; the main
  * window for what to show, from the panel, a click on a reminder or a plugin's notification come, for a
- * plugin's sign-in on another site coming back, and for the menu's 锁定, which with no lock set opens its
- * settings; a widget for being removed. */
+ * plugin's sign-in on another site coming back, for the menu's 锁定, which with no lock set opens its
+ * settings, and for having been closed; a widget for being removed. */
 export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
@@ -411,6 +411,7 @@ export async function listen() {
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
   await here.listen<string>("bring", (e) => busy() || open(e.payload));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
+  await here.listen("closed", lockClosed);
 }
 
 /** Where the command line the app carries stands: on macOS its place may hold another one, `by` says

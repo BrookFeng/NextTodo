@@ -482,7 +482,7 @@ Others sometimes use your work computer? Turn on the privacy lock in the web and
 2. Enter a PIN of 4 to 6 digits, then again.
 3. Note the recovery code shown (in a password manager, say), and click "I've saved it".
 
-- Once it's on, the settings have a "Privacy lock" page: it locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked by default; turn off "Lock when the app starts" if you'd rather it didn't. To lock at once: on computers, click the lock beside your avatar in the sidebar, or "Lock" in the menu of the computer app's menu bar (tray) icon.
+- Once it's on, the settings have a "Privacy lock" page: it locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app is locked each time it's opened, also after its window was closed; turn off "Lock when opened" if you'd rather it wasn't. To lock at once: on computers, click the lock beside your avatar in the sidebar, or "Lock" in the menu of the computer app's menu bar (tray) icon.
 - While locked, reminders pop up as usual, saying only "Task reminders", not what they're about.
 - Turning off the privacy lock, changing the PIN and getting a new recovery code all need the current PIN first (or the recovery code, or the account password), so no one can turn it off or switch it to their own while it's unlocked.
 - Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; when the account has a password, you can also tap "Unlock with the account password" and enter it (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN.

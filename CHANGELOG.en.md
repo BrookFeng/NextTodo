@@ -14,6 +14,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Accounts and sync
 
 - When a cloud drive turns a request down, the message says why where the drive does: Nutstore's data allowance used up, too many requests, or the device's clock being off.
+
+#### Apps
+
+- The privacy lock's "Lock when the app starts" is now "Lock when opened": on computers, a window closed and opened again has to be unlocked too.
 ### Fixes
 
 #### Tasks

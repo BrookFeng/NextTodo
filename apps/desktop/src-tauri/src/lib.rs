@@ -605,6 +605,10 @@ pub fn run() {
                     {
                         let _ = seen::hide(&window);
                     }
+                    if window.label() == "main" {
+                        // The page locks, unless set not to: opening the window again is opening the app (docs/design.md#隐私锁).
+                        let _ = window.emit_to("main", "closed", ());
+                    }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
                 WindowEvent::Destroyed => {
