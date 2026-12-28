@@ -267,11 +267,14 @@ open class NextTodoPlugin : Plugin() {
     /** The page's colour and whether it is dark, once the page has told them. */
     private var page: Pair<Int, Boolean>? = null
 
-    /** Shows the system bars as over the page (docs/android.md#结构). */
+    /** Shows the system bars as over the page (docs/android.md#结构). Not over the quick add card, which leaves them, and
+     * what shows behind it, to the app it is over: Capacitor's first page there is the app's, and may get to say this
+     * before the card's replaces it. */
     @PluginMethod
     fun setSystemBars(call: PluginCall) {
         val look = Color.parseColor(call.getString("color")!!) to call.getBoolean("dark")!!
         FirstCard.keepColor(context, look.first)
+        if (activity !is AppActivity) return call.resolve()
         activity.runOnUiThread {
             page = look
             paintBars()

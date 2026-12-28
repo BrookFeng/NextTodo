@@ -71,6 +71,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed everything written being lost when the details were closed with a description over 20,000 characters: text too long for it is kept as an attachment.
 
+#### Widgets and quick windows
+
+- Fixed Android's quick add window now and then covering the whole screen with a plain colour instead of showing the app behind it.
+
 #### AI and agents
 
 - Fixed AI add taking text about an existing task for a change to it, and adding nothing: it always adds tasks now; "AI edit" is for changing those there are.
