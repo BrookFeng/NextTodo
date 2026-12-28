@@ -276,8 +276,11 @@ pub struct AgendaArgs {
 pub struct RecapArgs {
     #[arg(long, value_name = tr!("日期"), help = tr!("起始日期，如 2026-11-01，默认本周的第一天"))]
     pub from: Option<String>,
-    #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天"))]
+    #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天，加 --todo 时默认那一周的最后一天"))]
     pub to: Option<String>,
+    #[arg(long, help = tr!("另外列出这段时间里还没完成、也没逾期的；日期可以在今天以后，如下周的计划"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub todo: bool,
     #[arg(long, help = tr!("同时列出每项的描述"))]
     #[serde(skip_serializing_if = "unset")]
     pub descriptions: bool,

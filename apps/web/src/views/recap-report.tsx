@@ -9,7 +9,7 @@ import type { AiJob } from "../api/types/AiJob";
 import type { RecapOf } from "../api/types/RecapOf";
 import { aiReady } from "../ai";
 import type { Board } from "../domain/board";
-import { dateOf, isoTime, localTime } from "../domain/dates";
+import { dateOf, isoDate, isoTime, localTime } from "../domain/dates";
 import { plain } from "../domain/recap";
 import { checkJobText } from "../domain/text";
 import { tr } from "../i18n";
@@ -60,14 +60,19 @@ export function useAskReport(): {
     ask: (of, filter, title, text) => void ask(of, filter, title, text),
     send,
     panel: asking && (
-      <ReportRequest title={asking.title} narrowed={asking.narrowed} initial={asking.text} onSubmit={(text) => send(asking.of, text)} onClose={() => setAsking(null)} />
+      <ReportRequest title={asking.title} narrowed={asking.narrowed} hint={hintOf(asking.of)} initial={asking.text} onSubmit={(text) => send(asking.of, text)} onClose={() => setAsking(null)} />
     ),
   };
 }
 
-/** What the report is to say, in a box of many lines, sent by the keys set on the device; quick instructions put in
- * what they say, and their list, in its place, changes them. */
-function ReportRequest({ title, narrowed, initial, onSubmit, onClose }: { title: string; narrowed: boolean; initial: string; onSubmit(text: string): void; onClose(): void }) {
+/** What a report `of` some days is of when nothing is asked of it: what was done, what is yet to be, or, where none of the
+ * days have begun, their plan. */
+const hintOf = ({ todo, from }: RecapOf) =>
+  !todo ? tr("写要求，空着就总结分析这段时间的完成情况") : from > isoDate(new Date()) ? tr("写要求，空着就写这段时间的计划") : tr("写要求，空着就总结这段时间做完的和还要做的");
+
+/** What the report is to say, in a box of many lines saying `hint` while empty, sent by the keys set on the device; quick
+ * instructions put in what they say, and their list, in its place, changes them. */
+function ReportRequest({ title, narrowed, hint, initial, onSubmit, onClose }: { title: string; narrowed: boolean; hint: string; initial: string; onSubmit(text: string): void; onClose(): void }) {
   const [text, setText] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [enterSends] = useEnterSends();
@@ -108,7 +113,7 @@ function ReportRequest({ title, narrowed, initial, onSubmit, onClose }: { title:
             className="job-text"
             rows={4}
             value={text}
-            placeholder={tr("写要求，空着就总结分析这段时间的完成情况")}
+            placeholder={hint}
             aria-invalid={error ? true : undefined}
             onChange={(e) => (setText(e.target.value), setError(""))}
             onKeyDown={(e) => {

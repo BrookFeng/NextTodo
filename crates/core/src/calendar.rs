@@ -15,11 +15,28 @@ pub struct DueOn<'a> {
     pub due: Date,
 }
 
+/// The first day `due` is on: its span's, or the day it is due.
+fn starts(due: &Due) -> &Date {
+    due.from.as_ref().map_or(&due.date, |f| &f.date)
+}
+
 /// The days from `from` to `to`, both in, that `due` is on: the day it is due and those its span is over.
 fn days_of(due: &Due, from: &Date, to: &Date) -> impl Iterator<Item = Date> {
-    let first = due.from.as_ref().map_or(&due.date, |f| &f.date).max(from).clone();
+    let first = starts(due).max(from).clone();
     let last = due.date.clone().min(to.clone());
     (0..=last.days_after(&first)).map(move |i| first.plus(u32::try_from(i).expect("not before the first")))
+}
+
+/// Each time `due` is due that begins by `to`: as it is now, then a repeating one's after that, as it goes on when done on
+/// the day, up to the day it repeats until.
+pub fn times(due: &Due, to: &Date) -> impl Iterator<Item = Due> {
+    std::iter::successors(Some(due.clone()), |at| {
+        let next = at.repeat.as_ref()?.next(&at.date, &at.date)?;
+        let mut due = at.clone();
+        due.moved_on(next);
+        Some(due)
+    })
+    .take_while(move |at| starts(at) <= to)
 }
 
 /// Where a task due on `on` comes in the list of `day` (docs/ui/calendar.md): spans over all the day
@@ -48,19 +65,10 @@ pub fn due_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, 
     let mut days: BTreeMap<Date, Vec<DueOn>> = BTreeMap::new();
     for task in tasks {
         let Some(due) = &task.due else { continue };
-        // As it goes on when done each time, till a time begins after the days.
-        let mut at = due.clone();
-        let mut later = false;
-        loop {
+        for (i, at) in times(due, to).enumerate() {
             for day in days_of(&at, from, to) {
-                days.entry(day).or_default().push(DueOn { task, later, due: at.date.clone() });
+                days.entry(day).or_default().push(DueOn { task, later: i > 0, due: at.date.clone() });
             }
-            let Some(next) = at.repeat.as_ref().and_then(|r| r.next(&at.date, &at.date)) else { break };
-            at.moved_on(next);
-            if at.from.as_ref().map_or(&at.date, |f| &f.date) > to {
-                break;
-            }
-            later = true;
         }
     }
     for (day, list) in &mut days {

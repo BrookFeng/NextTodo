@@ -172,8 +172,16 @@ filtered! {
     {
         #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认本周的第一天（按 prefs 的一周的第一天）")]
         pub from: Option<Date>,
-        #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
+        #[schemars(
+            with = "Option<String>",
+            description = "结束日期，YYYY-MM-DD，含当天，默认今天，todo 时默认 from 所在那周的最后一天（不早于本周的）；不早于 from，从 from 到 to 最多 366 天"
+        )]
         pub to: Option<Date>,
+        #[serde(default)]
+        #[schemars(
+            description = "true：另列这段时间里还要做的（待办），即截止在这段时间里、或时段经过这段时间，还没完成也没逾期的，重复事项合成一行、写还有几次；from、to 可以在今天以后，用于列下周的计划；默认 false"
+        )]
+        pub todo: bool,
         #[serde(default)]
         #[schemars(description = "同时给出每项的描述，默认 false；过程、交接这类细节常写在描述中")]
         pub descriptions: bool,

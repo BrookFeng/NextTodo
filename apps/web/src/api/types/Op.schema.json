@@ -3510,6 +3510,10 @@
         },
         "to": {
           "$ref": "#/$defs/Date"
+        },
+        "todo": {
+          "description": "Of what is yet to be done of those days too, as the recap showed it.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

@@ -622,7 +622,11 @@ label.row { cursor: pointer; }
 .recap > .seg { margin: 10px 16px 0; }
 /* Six of them, in English, have room for less. */
 .recap > .seg button { white-space: nowrap; font-size: calc(14px * min(1, 1.1 / var(--text-scale))); }
-.recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
+/* What was done, what is overdue and what is yet to be done, over the folders of each; as large in every theme. */
+:root .recap .group-title.recap-part { font-size: 16px; letter-spacing: 0; }
+.recap-part:not(.overdue) { color: var(--on-surface); }
+.recap .recap-part + section > .group-title { margin-top: 0; }
+.recap section + section > .group-title:first-child { margin-top: 22px; }
 /* As long as they are, for the buttons to go below rather than they to break. */
 .recap .cal-bar > :first-child { flex-basis: auto; }
 .recap-title > span { white-space: nowrap; }

@@ -139,9 +139,10 @@ export type WidgetFilter = Omit<NextFilter, "badges" | "except_badges" | keyof M
 export type FilterPage = "next" | "calendar" | "recap";
 
 /** What a page shows or not besides what its filter picks: the calendar the times repeating tasks will be due later and
- * what has ended (docs/ui/calendar.md), the recap the descriptions (docs/ui/recap.md). By default, on whose page. */
-export type Shown = "later" | "ended" | "descriptions";
-const SHOWN: Record<Shown, [FilterPage, boolean]> = { later: ["calendar", true], ended: ["calendar", true], descriptions: ["recap", false] };
+ * what has ended (docs/ui/calendar.md), the recap what is yet to be done and the descriptions (docs/ui/recap.md). By default, on
+ * whose page. */
+export type Shown = "later" | "ended" | "todo" | "descriptions";
+const SHOWN: Record<Shown, [FilterPage, boolean]> = { later: ["calendar", true], ended: ["calendar", true], todo: ["recap", false], descriptions: ["recap", false] };
 
 const PAGES: FilterPage[] = ["next", "calendar", "recap"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile/calendar.ts`).
@@ -156,7 +157,7 @@ const key = (part: Part | Shown, page: FilterPage, user: string, label: string |
 
 /** Calls `l` whenever a filter changes, in this window or another. */
 export const onFilters = (l: () => void) =>
-  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|direct|due|days|undated|starred|later|ended|descriptions):/.test(key)) && l());
+  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|direct|due|days|undated|starred|later|ended|todo|descriptions):/.test(key)) && l());
 
 function stored(page: FilterPage, user: string, label = widgetLabel) {
   const get = (part: Part) => localStorage.getItem(key(part, page, user, label));

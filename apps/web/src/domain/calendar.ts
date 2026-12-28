@@ -46,10 +46,23 @@ export interface Shows {
 /** All of the tasks `task` lets through, by default those on the user's calendar (`Board.onCalendar`). */
 export const showsAll = (board: Board, task = (t: Task) => board.onCalendar(t)): Shows => ({ task, later: true, ended: true });
 
+/** The first day `due` is on: its span's, or the day it is due. */
+const starts = (due: Due) => due.from?.date ?? due.date;
+
+/** Each time `due` is due that begins by `to`: as it is now, then a repeating one's after that, as it goes on when done on
+ * the day, up to the day it repeats until. As `times` in Rust. */
+export function* times(due: Due, to: string): Generator<Due> {
+  for (let at = due; starts(at) <= to; ) {
+    yield at;
+    const next = at.repeat && nextDue(at.repeat, at.date, at.date);
+    if (!next) return;
+    at = movedOn(at, next);
+  }
+}
+
 /** The days from `from` to `to` (both in) that `due` is on: the day it is due and those its span is over. */
 function daysOf(due: Due, from: string, to: string): string[] {
-  const start = due.from?.date ?? due.date;
-  const first = start > from ? start : from;
+  const first = starts(due) > from ? starts(due) : from;
   const last = due.date < to ? due.date : to;
   return Array.from({ length: Math.max(0, daysBefore(first, last) + 1) }, (_, i) => plus(first, i));
 }
@@ -85,31 +98,19 @@ export function dueBetween(board: Board, from: string, to: string, shows = shows
   const open = board.snapshot.tasks.filter((t) => board.active(t) && shows.task(t) && (shows.later || !done.has(t.id)));
   for (const task of board.sortInNext([...open, ...just])) {
     if (!task.due) continue;
-    // As it goes on when done each time, till a time begins after the days.
-    for (let at = task.due, later = task.done_at === null && done.has(task.id); ; later = true) {
+    let later = task.done_at === null && done.has(task.id);
+    for (const at of times(task.due, to)) {
       for (const d of daysOf(at, from, to)) add(days, d, { task, later, due: at.date });
-      const next = shows.later && task.done_at === null && at.repeat ? nextDue(at.repeat, at.date, at.date) : null;
-      if (!next) break;
-      at = movedOn(at, next);
-      if ((at.from?.date ?? at.date) > to) break;
+      if (!shows.later || task.done_at !== null) break;
+      later = true;
     }
   }
   byDay(days, (d) => d.due);
   return days;
 }
 
-/** The days from `from` to `to` (both in) one due as `due` is: that day, and a repeating one's times after it, as it
- * goes on when done on each. */
-export function timesBetween(due: Due, from: string, to: string): string[] {
-  const days = due.date >= from && due.date <= to ? [due.date] : [];
-  for (let at = due; at.repeat; ) {
-    const next = nextDue(at.repeat, at.date, at.date);
-    if (!next || next > to) break;
-    if (next >= from) days.push(next);
-    at = movedOn(at, next);
-  }
-  return days;
-}
+/** The days from `from` to `to` (both in) one due as `due` is: that day, and a repeating one's times after it. */
+export const timesBetween = (due: Due, from: string, to: string): string[] => [...times(due, to)].map((at) => at.date).filter((d) => d >= from && d <= to);
 
 /** What was due from `from` to `to` (both in) and has ended, by the day it was due, as the month with
  * titles shows it: the tasks the calendar `shows` done or given up, also on the days their span was over, and the

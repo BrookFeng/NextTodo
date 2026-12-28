@@ -315,6 +315,10 @@ pub struct RecapOf {
     #[serde(default, skip_serializing_if = "Picks::is_all")]
     #[ts(optional, as = "Option<Picks>")]
     pub filter: Picks,
+    /// Of what is yet to be done of those days too, as the recap showed it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub todo: bool,
 }
 
 impl ForPlugins {

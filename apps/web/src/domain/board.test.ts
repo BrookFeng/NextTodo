@@ -11,7 +11,7 @@ import type { PluginFolder } from "../api/types/PluginFolder";
 import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
 import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
-import { recap } from "./recap";
+import { planned, recap } from "./recap";
 import { emptySnapshot } from "./data";
 import { type ByDue, isDue, readyIn, savedFilter, waitingIn } from "../next-filter";
 
@@ -71,7 +71,7 @@ interface Case {
     agenda?: { from?: string; days: number; overdue: string[]; due: Record<string, string[]>; done?: Record<string, string[]> };
     /** What was done from `from` to `to`, `[task, times, last day]`, and what is overdue of it, the user `offset` minutes
      * east of UTC. */
-    recap?: { from: string; to: string; offset: number; done: [string, number, string][]; overdue: string[] };
+    recap?: { from: string; to: string; offset: number; done: [string, number, string][]; overdue: string[]; todo?: [string, number, string][] };
     /** Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes. */
     reminders?: [string, string, string][];
     /** What a daily digest of today lists. */
@@ -267,6 +267,7 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     const got = recap(board, want.from, want.to, dayOf, () => true);
     expect(got.done.map((d) => [d.task.title, d.count, d.last])).toEqual(want.done);
     expect(titles(got.overdue)).toEqual(want.overdue);
+    if (want.todo) expect(planned(board, want.from, want.to, () => true).map((p) => [p.task.title, p.count, p.first])).toEqual(want.todo);
   });
 });
 

@@ -6,4 +6,8 @@ import type { Picks } from "./Picks.js";
  * What a recap's report goes over: the days from `from` to `to`, both in, and of the user's tasks those
  * the recap's filter on the device that asked lets through.
  */
-export type RecapOf = { from: Date, to: Date, filter?: Picks, };
+export type RecapOf = { from: Date, to: Date, filter?: Picks, 
+/**
+ * Of what is yet to be done of those days too, as the recap showed it.
+ */
+todo?: boolean, };

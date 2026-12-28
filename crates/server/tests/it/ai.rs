@@ -51,6 +51,11 @@ impl Fake {
         self.asked.lock().unwrap().clone()
     }
 
+    /// What it was last shown of a job, whether or not it was asked again about its answer.
+    pub(crate) fn shown(&self) -> Value {
+        self.asked().iter().rev().find_map(|(_, said)| serde_json::from_str(said).ok()).unwrap()
+    }
+
     fn pictures(&self) -> Vec<Vec<(String, String)>> {
         self.pictures.lock().unwrap().clone()
     }
@@ -1523,11 +1528,33 @@ async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_on
     assert_eq!(retry.status, StatusCode::BAD_REQUEST, "{}", retry.body);
     assert_eq!(calls().await, 3);
 
+    // What is still to be done goes in where asked for.
+    assert_eq!((summary.get("todo"), shown.get("todo")), (None, None));
+    t.ok(&s, "add", json!({ "title": "值夜班", "folder": "/工作", "due": "2025-10-31 22:00 - 2025-11-01 06:00", "repeat": "2d" })).await;
+    let mut ahead = ask(&id());
+    ahead[0]["recap"]["to"] = json!("2025-11-03");
+    ahead[0]["recap"]["todo"] = json!(true);
+    fake.answer(Ok("计划"));
+    assert_eq!(t.mutate(&s, ahead).await.status, StatusCode::OK);
+    until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().iter().any(|j| j["report"] == "计划")).await;
+    let shown: Value = fake.shown();
+    assert_eq!(shown["summary"]["todo"], 3);
+    let todo: Vec<_> = shown["todo"].as_array().unwrap().iter().map(|t| ["title", "due", "span", "times"].map(|f| t[f].clone())).collect();
+    // The night shift by when it comes next, both ends.
+    assert_eq!(
+        json!(todo),
+        json!([
+            ["站会", "2025-11-02 周日", null, 2],
+            ["值夜班", "2025-11-03 周一 06:00", "2025-11-02 22:00 - 2025-11-03 06:00", 1],
+            ["写周报", "2025-11-03 周一", null, null]
+        ])
+    );
+
     // With the folders picked gone, the model isn't shown the others instead.
     assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": work, "archived": true }])).await.status, StatusCode::OK);
     let gone = id();
     assert_eq!(t.mutate(&s, ask(&gone)).await.status, StatusCode::OK);
     let snap = until(&t, &s, |s| job_state(s, &gone).is_some_and(|(state, _)| state == "failed")).await;
     assert_eq!(job_state(&snap, &gone).unwrap().1, "所选文件夹已不在或已归档");
-    assert_eq!(calls().await, 3);
+    assert_eq!(calls().await, 4);
 }

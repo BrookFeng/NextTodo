@@ -98,9 +98,12 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   // The calendar's, what it leaves out besides; not a desktop widget's, which has no such choice.
   const later = useShown(board.me, "later") || page !== "calendar";
   const ended = useShown(board.me, "ended") || page !== "calendar";
+  const todo = useShown(board.me, "todo");
   const descriptions = useShown(board.me, "descriptions");
   const besides: [Shown, string, boolean][] =
-    page === "recap" ? [["descriptions", tr("描述"), descriptions]] : [["later", tr("重复事项之后的几次"), later], ["ended", tr("已完成的事项"), ended]];
+    page === "recap"
+      ? [["todo", tr("待办的事项"), todo], ["descriptions", tr("描述"), descriptions]]
+      : [["later", tr("重复事项之后的几次"), later], ["ended", tr("已完成的事项"), ended]];
   const left = [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
   const on = narrows(filter) || left.length > 0;

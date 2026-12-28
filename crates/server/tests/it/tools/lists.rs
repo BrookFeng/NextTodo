@@ -312,6 +312,11 @@ async fn recap_lists_what_was_done_from_the_first_day_of_the_week_on_the_users_d
     assert_eq!(numbers(&sunday["data"]["overdue"]), Vec::<i64>::new(), "in /工作");
     let earlier = t.ok(&s, "recap", json!({ "today": "2025-11-01", "from": "2025-10-20", "to": "2025-10-25" })).await;
     assert_eq!(text(&earlier), "2025-10-20 至 2025-10-25\n\n已逾期 1 项\n  #4 上周的 · 截止 2025-10-24");
+    // Still to be done of a week to come, up to its last day unless told: 站会 on Friday and Saturday.
+    let ahead = t.ok(&s, "recap", json!({ "today": "2025-11-01", "from": "2025-11-10", "todo": true })).await;
+    assert_eq!(text(&ahead), "2025-11-10 至 2025-11-15\n\n待办 1 项\n/工作\n  #2 站会 · 截止 2025-11-14，每天 · 2 次");
+    let (data, times) = (&ahead["data"], &ahead["data"]["todo"][0]);
+    assert_eq!((numbers(&data["todo"]), &times["times"], &times["first_due"]), (vec![2], &json!(2), &json!("2025-11-14")));
     for (from, to) in [("2025-11-01", "2025-10-31"), ("2024-10-28", "2025-10-29")] {
         assert_eq!(t.tool(&s, "recap", json!({ "from": from, "to": to })).await.status, StatusCode::BAD_REQUEST, "{from} to {to}");
     }

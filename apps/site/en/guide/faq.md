@@ -634,7 +634,7 @@ Nor does it take recordings or minutes of meetings: turn the recording into text
 
 ### For a daily or weekly report, can I see what I got done? {#recap}
 
-Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
+Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. For what is still to be done too, as for next week's plan, tap the filter button, turn on "Tasks to do", then go a week ahead. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
 
 ### Can I print a folder's tasks, or send them to someone? {#print}
 

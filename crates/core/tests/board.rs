@@ -135,8 +135,8 @@ struct AgendaWant {
     done: BTreeMap<String, Vec<String>>,
 }
 
-/// What was done from `from` to `to`, `(task, times, last day)`, and what is overdue of it, the user `offset` minutes
-/// east of UTC.
+/// What was done from `from` to `to`, `(task, times, last day)`, what is overdue of it, and what is yet to be done, `(task,
+/// times, first due)`, where given, the user `offset` minutes east of UTC.
 #[derive(Deserialize)]
 struct RecapWant {
     from: String,
@@ -144,6 +144,7 @@ struct RecapWant {
     offset: i64,
     done: Vec<(String, usize, String)>,
     overdue: Vec<String>,
+    todo: Option<Vec<(String, usize, String)>>,
 }
 
 /// Turns the short names in a fixture into entity ids, and back.
@@ -354,6 +355,12 @@ fn board_matches_fixtures() {
                 got.done.iter().map(|d| (names.name(d.task), d.count, d.last.as_str().to_owned())).collect();
             assert_eq!(done, want.done, "{c}: recap");
             assert_eq!(got.overdue.iter().map(|t| names.name(t)).collect::<Vec<_>>(), want.overdue, "{c}: recap overdue");
+            if let Some(want) = &want.todo {
+                let got = recap::planned(&board, &from, &to, |_| true);
+                let todo: Vec<(String, usize, String)> =
+                    got.iter().map(|p| (names.name(p.task), p.count, p.first.as_str().to_owned())).collect();
+                assert_eq!(&todo, want, "{c}: recap to do");
+            }
         }
         let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc, moment(&board))
             .into_iter()

@@ -1,16 +1,17 @@
-// The recap view of “已完成” (docs/ui/recap.md): what was done over some days, and what of them is overdue.
+// The recap view of “已完成” (docs/ui/recap.md): what was done over some days, what of them is overdue and what is yet to be
+// done.
 
 import { ChevronLeft, ChevronRight, Copy, Sparkles } from "lucide-react";
-import { Fragment, useEffect, useEffectEvent, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { Task } from "../api/types/Task";
 import { type Board, nowOf } from "../domain/board";
 import { dateOf, day, daysOf, isoDate, monthTitle, weekdayName, yearTitle } from "../domain/dates";
-import { type Period, type Recap, periodOf, plain, recap } from "../domain/recap";
+import { type Period, type Planned, type Recap, type Recapped, periodOf, plain, planned, recap } from "../domain/recap";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
-import { passes, useFilter, useShown } from "../next-filter";
+import { passes, setShown, useFilter, useShown } from "../next-filter";
 import { useBuiltIn, useView, useWeekStart } from "../session";
 import { copyText } from "../ui/clipboard";
 import { Seg } from "../ui/controls";
@@ -68,22 +69,44 @@ function titleOf(kind: Kind, { from, to }: { from: string; to: string }, now: Da
   }
 }
 
+/** Those of `list` in one folder together, in its order, which is by folder. */
+function byFolder<T extends { task: Task }>(list: T[]): T[][] {
+  const groups: T[][] = [];
+  for (const x of list) {
+    const last = groups[groups.length - 1];
+    if (last?.[0].task.folder_id === x.task.folder_id) last.push(x);
+    else groups.push([x]);
+  }
+  return groups;
+}
+
+/** When `p` is first due over the days, with the time, if any. */
+const dueOf = (p: Planned, now: Date) => [dateOf(day(p.first), now), p.task.due!.time].filter(Boolean).join(" ");
+
 /** The recap as text to paste into a report: done by folder, how many times for those done more than once;
- * then what is overdue; each with its description under it, if `described`. */
-function recapText(board: Board, title: string, r: Recap, described: boolean, now: Date): string {
-  const lines = [tr("回顾：{{period}}", { period: title })];
+ * then what is overdue; then what is yet to be done, by folder, `plan` where that is all there can be; each with its
+ * description under it, if `described`. */
+function recapText(board: Board, title: string, r: Recap, todo: Planned[], plan: boolean, described: boolean, now: Date): string {
+  const lines = [plan ? tr("计划：{{period}}", { period: title }) : tr("回顾：{{period}}", { period: title })];
   const under = (t: Task) => (described ? plain(t.description).split("\n").filter((l) => l.trim()).map((l) => `  ${l}`) : []);
+  const times = ({ task: { title }, count }: { task: Task; count: number }) => tr("- {{title}}（{{count}} 次）", { title, count });
   if (r.done.length) {
     lines.push("", tr("完成 {{count}} 项", { count: r.done.length }));
-    let folder: string | null | undefined;
-    for (const d of r.done) {
-      if (d.task.folder_id !== folder) lines.push(board.place((folder = d.task.folder_id)));
-      lines.push(d.count > 1 ? tr("- {{title}}（{{count}} 次）", { title: d.task.title, count: d.count }) : `- ${d.task.title}`, ...under(d.task));
+    for (const list of byFolder(r.done)) {
+      lines.push(board.place(list[0].task.folder_id));
+      for (const d of list) lines.push(d.count > 1 ? times(d) : `- ${d.task.title}`, ...under(d.task));
     }
   }
   if (r.overdue.length) {
     lines.push("", tr("已逾期 {{count}} 项", { count: r.overdue.length }));
     for (const t of r.overdue) lines.push(tr("- {{title}}（截止 {{date}}）", { title: t.title, date: dateOf(day(t.due!.date), now) }), ...under(t));
+  }
+  if (todo.length) {
+    lines.push("", tr("待办 {{count}} 项", { count: todo.length }));
+    for (const list of byFolder(todo)) {
+      lines.push(board.place(list[0].task.folder_id));
+      for (const p of list) lines.push(p.count > 1 ? times(p) : tr("- {{title}}（截止 {{date}}）", { title: p.task.title, date: dueOf(p, now) }), ...under(p.task));
+    }
   }
   return lines.join("\n");
 }
@@ -96,7 +119,7 @@ export function RecapBody({ now }: { now: Date }) {
   const [kept, keepKind] = useKept("nexttodo.recapPeriod");
   const keptKind = (KINDS.find(([k]) => k === kept)?.[0] ?? "week") as Kind;
   // A day of the period shown: today's till it is turned from.
-  const [shown, setShown] = useState<string | null>(null);
+  const [turned, setTurned] = useState<string | null>(null);
   // The page's minute, which the board may not have caught up with yet.
   const at = nowOf(now);
   const today = at.today;
@@ -112,7 +135,7 @@ export function RecapBody({ now }: { now: Date }) {
   if (!linked && followed) setFollowed(null);
   if (linked && of && followed?.id !== linked) {
     const k = [keptKind, ...PERIODS].find((k) => k !== "custom" && periodOf(k, of.from, weekStart).from === of.from && periodOf(k, of.from, weekStart).to === of.to) ?? "custom";
-    if (k !== "custom") setShown(of.from);
+    if (k !== "custom") setTurned(of.from);
     else setCustom({ from: of.from, to: of.to });
     setFollowed({ id: linked, kind: k });
   }
@@ -129,13 +152,20 @@ export function RecapBody({ now }: { now: Date }) {
   const kind = followed?.kind ?? keptKind;
   const [picking, setPicking] = useState<"from" | "to" | null>(null);
   const filter = useFilter(board, "recap");
+  const listing = useShown(board.me, "todo");
   const described = useShown(board.me, "descriptions");
   const showPath = useShowPath();
   const attachment = useOpenAttachment();
-  const span = kind === "custom" ? custom : periodOf(kind, shown ?? today, weekStart);
-  const got = recap(board, span.from, span.to, (ms) => isoDate(new Date(ms)), (t) => passes(board, filter, t), at);
+  const span = kind === "custom" ? custom : periodOf(kind, turned ?? today, weekStart);
+  const keep = (t: Task) => passes(board, filter, t);
+  const got = recap(board, span.from, span.to, (ms) => isoDate(new Date(ms)), keep, at);
+  const ahead = planned(board, span.from, span.to, keep, at);
+  const todo = listing ? ahead : [];
+  // Of days still to come there is nothing to look back on.
+  const plan = listing && span.from > today;
   const ai = useBuiltIn("ai");
   const asker = useAskReport();
+  const asked = { ...span, ...(listing && { todo: true }) };
   const job = reportOn(board, span.from, span.to);
   const title = titleOf(kind, span, now);
   const named = typeof title === "string" ? title : title.join(" – ");
@@ -147,10 +177,10 @@ export function RecapBody({ now }: { now: Date }) {
       return to.from <= to.to ? to : { from: to.to, to: to.from };
     });
   };
-  const copy = () => copyText(recapText(board, named, got, described, now)).then(() => snack(tr("已复制")), () => snack(tr("复制失败")));
-  const row = (t: Task, meta: string, done: boolean) => (
+  const copy = () => copyText(recapText(board, named, got, todo, plan, described, now)).then(() => snack(tr("已复制")), () => snack(tr("复制失败")));
+  const row = (t: Task, meta: string, done: boolean, path = !done) => (
     <Fragment key={t.id}>
-      <Occurrence task={t} done={done} path={!done} meta={meta} onOpen={() => actions.open(t)} />
+      <Occurrence task={t} done={done} path={path} meta={meta} onOpen={() => actions.open(t)} />
       {described && t.description.trim() && (
         <div className="recap-note">
           <Cut source={t.description}>
@@ -162,13 +192,27 @@ export function RecapBody({ now }: { now: Date }) {
       )}
     </Fragment>
   );
-  const groups: Task[][] = [];
-  for (const d of got.done) {
-    const last = groups[groups.length - 1];
-    if (last && last[0].folder_id === d.task.folder_id) last.push(d.task);
-    else groups.push([d.task]);
-  }
-  const doneOf = new Map(got.done.map((d) => [d.task, d]));
+  const part = (name: string, count: number, look = "") => (
+    <h2 className={`group-title recap-part${look}`}>
+      <span>{name}</span>
+      <span>{tr("{{count}} 项", { count })}</span>
+    </h2>
+  );
+  const folders = <T extends { task: Task }>(list: T[], item: (x: T) => ReactNode) =>
+    byFolder(list).map((group) => {
+      const folder = group[0].task.folder_id;
+      return (
+        <section key={folder ?? "root"}>
+          <h3 className="group-title">
+            <span>{board.place(folder)}</span>
+            <span>{tr("{{count}} 项", { count: group.length })}</span>
+          </h3>
+          <div className="group">{group.map(item)}</div>
+        </section>
+      );
+    });
+  const doneRow = (d: Recapped) => row(d.task, d.count > 1 ? tr("{{count}} 次", { count: d.count }) : kind === "day" ? "" : dateOf(day(d.last), now), true);
+  const todoRow = (p: Planned) => row(p.task, p.count > 1 ? tr("{{count}} 次", { count: p.count }) : tr("截止 {{date}}", { date: dueOf(p, now) }), false, false);
   return (
     <div className="recap">
       <Seg
@@ -177,7 +221,7 @@ export function RecapBody({ now }: { now: Date }) {
         value={kind}
         onChange={(k) => {
           keepKind(k);
-          setShown(null);
+          setTurned(null);
         }}
       />
       <div className="cal-bar">
@@ -198,7 +242,7 @@ export function RecapBody({ now }: { now: Date }) {
         )}
         <div className="cal-tools">
           {kind !== "custom" && (
-            <button type="button" className="text-btn go-today" disabled={span.from <= today && today <= span.to} onClick={() => setShown(null)}>
+            <button type="button" className="text-btn go-today" disabled={span.from <= today && today <= span.to} onClick={() => setTurned(null)}>
               {tr("今天")}
             </button>
           )}
@@ -210,7 +254,7 @@ export function RecapBody({ now }: { now: Date }) {
           </Tip>
           {ai && (
             <Tip label={tr("AI 总结")}>
-              <button type="button" className="icon-btn sm" onClick={() => asker.ask(span, filter, named)}>
+              <button type="button" className="icon-btn sm" onClick={() => asker.ask(asked, filter, named)}>
                 <Icon of={Sparkles} size={18} />
               </button>
             </Tip>
@@ -218,12 +262,12 @@ export function RecapBody({ now }: { now: Date }) {
           {kind !== "custom" && (
             <>
               <Tip label={TURNS[kind][0]}>
-                <button type="button" className="icon-btn sm turn" onClick={() => setShown(periodOf(kind, shown ?? today, weekStart, -1).from)}>
+                <button type="button" className="icon-btn sm turn" onClick={() => setTurned(periodOf(kind, turned ?? today, weekStart, -1).from)}>
                   <Icon of={ChevronLeft} size={18} />
                 </button>
               </Tip>
               <Tip label={TURNS[kind][1]}>
-                <button type="button" className="icon-btn sm turn" onClick={() => setShown(periodOf(kind, shown ?? today, weekStart, 1).from)}>
+                <button type="button" className="icon-btn sm turn" onClick={() => setTurned(periodOf(kind, turned ?? today, weekStart, 1).from)}>
                   <Icon of={ChevronRight} size={18} />
                 </button>
               </Tip>
@@ -238,37 +282,34 @@ export function RecapBody({ now }: { now: Date }) {
           title={named}
           now={now}
           unfolded={unfolded === job.id}
-          onAgain={(text) => asker.ask(span, filter, named, text)}
+          onAgain={(text) => asker.ask(asked, filter, named, text)}
           onRetry={() => asker.send(job.recap!, job.text)}
         />
       )}
       {asker.panel}
-      {!got.done.length && !got.overdue.length ? (
-        <p className="empty">{tr("这段时间没有完成的事项。")}</p>
+      {!got.done.length && !got.overdue.length && !todo.length ? (
+        <div className="empty">
+          <p>{listing ? tr("这段时间没有完成的事项，也没有待办。") : tr("这段时间没有完成的事项。")}</p>
+          {ahead.length > 0 && (
+            <button type="button" className="text-btn" onClick={() => setShown(board.me, "todo", true)}>
+              {tr("显示 {{count}} 项待办", { count: ahead.length })}
+            </button>
+          )}
+        </div>
       ) : (
-        <p className="recap-sum">{tr("完成 {{count}} 项", { count: got.done.length })}</p>
+        got.done.length > 0 && part(tr("完成"), got.done.length)
       )}
-      {groups.map((tasks) => (
-        <section key={tasks[0].folder_id ?? "root"}>
-          <h2 className="group-title">
-            <span>{board.place(tasks[0].folder_id)}</span>
-            <span>{tr("{{count}} 项", { count: tasks.length })}</span>
-          </h2>
-          <div className="group">
-            {tasks.map((t) => {
-              const d = doneOf.get(t)!;
-              return row(t, d.count > 1 ? tr("{{count}} 次", { count: d.count }) : kind === "day" ? "" : dateOf(day(d.last), now), true);
-            })}
-          </div>
-        </section>
-      ))}
+      {folders(got.done, doneRow)}
       {got.overdue.length > 0 && (
         <>
-          <h2 className="group-title overdue">
-            <span>{tr("已逾期")}</span>
-            <span>{tr("{{count}} 项", { count: got.overdue.length })}</span>
-          </h2>
+          {part(tr("已逾期"), got.overdue.length, " overdue")}
           <div className="group">{got.overdue.map((t) => row(t, tr("截止 {{date}}", { date: dateOf(day(t.due!.date), now) }), false))}</div>
+        </>
+      )}
+      {todo.length > 0 && (
+        <>
+          {part(tr("待办"), todo.length)}
+          {folders(todo, todoRow)}
         </>
       )}
       {attachment.viewer}
