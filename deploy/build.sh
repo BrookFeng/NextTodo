@@ -63,8 +63,10 @@ PATH="$(brew --prefix llvm)/bin:$PATH"
 # plug-in, for each.
 tauri="{\"version\":\"$version\",\"build\":{\"beforeBuildCommand\":\"./cli.sh && ./dock-tile.sh\"}}"
 # Panic messages carry the paths of the sources: the ones on the build machine, which name its user
-# and disks, become neutral ones. cargo-xwin and cargo-zigbuild add their own flags to these.
-export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$(rustc --print sysroot)=/rustc --remap-path-prefix=$PWD=/nexttodo"
+# and disks, become neutral ones. For ARM, without LLVM's machine outliner: it keeps the machine code of the whole program in
+# memory, 6.5 GB for the macOS app rather than 3, and finds next to nothing to do at our opt-level. cargo-xwin and
+# cargo-zigbuild add their own flags to these.
+export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$(rustc --print sysroot)=/rustc --remap-path-prefix=$PWD=/nexttodo -C llvm-args=-enable-machine-outliner=never"
 # The command line, which says this version (`nexttodo --version`).
 export NEXTTODO_VERSION=$version
 
@@ -81,8 +83,8 @@ if [[ -n $synced ]]; then
   exit 1
 fi
 
-# The programs, in three lanes at once. Most of a build is one program optimized as a whole, two minutes on one core
-# and up to 5 GB: two at a time is what 16 GB hold beside Docker's 2 GB, the biggest once the Linux apps are done.
+# The programs, in three lanes at once: most of a build is one program optimized as a whole, two minutes on one core. What each
+# takes of the memory, and who waits as it gets tight: docs/deploy.md#构建的三条线.
 linux() {
   # On the web app built here: building it again would rewrite it under the other lanes.
   export NEXTTODO_WEB_BUILT=1
@@ -125,17 +127,43 @@ phones() {
   done
   step "手机完成"
 }
-# Each in a process group of its own (`set -m`), what it prints in target/<lane>.log. One that fails ends this script,
-# which stops the others however it ends (Ctrl+C too), rather than leave them running beside the next try;
-# `docker run` passes the signal on to the container.
+# What each prints is in target/<lane>.log. One that fails ends this script, which stops the others however it ends (Ctrl+C
+# too), rather than leave them running beside the next try; `docker run` passes the signal on to the container.
 lanes=(linux computers phones)
 pids=()
+watching=''
+# Sends signal `$1` to lane `$2` and all it started: by who started whom, for Gradle puts what it starts in a process group of its own.
+signal() {
+  local all=("$2") i pid
+  for ((i = 0; i < ${#all[@]}; i++)); do
+    for pid in $(pgrep -P "${all[$i]}"); do all+=("$pid"); done
+  done
+  kill "-$1" "${all[@]}" 2> /dev/null || true
+}
+# As the Mac's memory gets tight, by the system's own word (1: it isn't), the phones' lane stops where it is, until it no longer is
+# or the computers' is done: at worst they are built one after the other, as they were before there were lanes.
+guard() {
+  local held=''
+  while sleep 2 && kill -0 "${pids[2]}" 2> /dev/null; do
+    if (( $(sysctl -n kern.memorystatus_vm_pressure_level) > 1 )) && kill -0 "${pids[1]}" 2> /dev/null; then
+      [[ -n $held ]] || step "内存紧张，手机的先停一停"
+      held=1
+      # Each time: what it was just starting, too.
+      signal STOP "${pids[2]}"
+    elif [[ -n $held ]]; then
+      held=''
+      signal CONT "${pids[2]}"
+      step "手机的接着构建"
+    fi
+  done
+}
 stop() {
   # The first signal alone: another, as a second lane fails, would break this off.
   trap '' INT TERM
-  # One may have ended by itself already.
-  for pid in "${pids[@]}"; do kill -- "-$pid" 2> /dev/null || true; done
-  local i code
+  kill "$watching" 2> /dev/null || true
+  local pid i code
+  # One stopped by `guard` hears of it once it goes on.
+  for pid in "${pids[@]}"; do signal TERM "$pid"; signal CONT "$pid"; done
   for i in "${!pids[@]}"; do
     code=0
     wait "${pids[$i]}" || code=$?
@@ -149,7 +177,6 @@ stop() {
 trap stop EXIT
 trap "trap '' INT TERM; exit 130" INT
 trap "trap '' INT TERM; exit 143" TERM
-set -m
 for lane in "${lanes[@]}"; do
   (
     trap '(( $? == 0 )) || kill -TERM $$' EXIT
@@ -158,9 +185,11 @@ for lane in "${lanes[@]}"; do
   ) > "target/$lane.log" 2>&1 &
   pids+=($!)
 done
-set +m
+guard &
+watching=$!
 for pid in "${pids[@]}"; do wait "$pid"; done
 trap - EXIT INT TERM
+wait "$watching"
 
 step 打包
 # Adds files to the web app, which the apps above must have taken as it is.

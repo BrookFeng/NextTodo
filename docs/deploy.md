@@ -250,15 +250,20 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 
 ### 构建的三条线
 
-每个平台的时间大多花在把一个程序当作整体优化（LTO）上：两分钟左右，只用一个核，最多占 5 GB 内存。所以 `build.sh` 先构建网页端，再三条线同时构建；两个这样的程序加上 Docker 的 2 GB，是 16 GB 内存放得下的：
+每个平台的时间大多花在把一个程序当作整体优化（LTO）上：两分钟左右，只用一个核。所以 `build.sh` 先构建网页端，再三条线同时构建：
 
-| 线，输出在 `target/<名字>.log` | 依次构建 |
-|---|---|
-| `linux` | Docker 里的 [Linux 桌面 App](desktop.md#构建)：x86_64、ARM |
-| `computers` | amd64 的服务端，macOS（Apple 芯片、Intel）、Windows 的桌面 App 和它们带的命令行 |
-| `phones` | Android、iOS、鸿蒙，arm64 的服务端，Linux 的命令行 |
+| 线，输出在 `target/<名字>.log` | 依次构建 | 最多占内存 |
+|---|---|---|
+| `linux` | Docker 里的 [Linux 桌面 App](desktop.md#构建)：x86_64、ARM | 2.6 GB，Docker 的上限 |
+| `computers` | amd64 的服务端，macOS（Apple 芯片、Intel）、Windows 的桌面 App 和它们带的命令行 | 4.2 GB，大多时候 3 GB |
+| `phones` | Android、iOS、鸿蒙，arm64 的服务端，Linux 的命令行 | 3 GB（Gradle），编程序时 2.3 GB |
 
-`computers` 编工作区的程序时用单独的目录 `target/apart`，两条线的 cargo 共用一个目录会互相等。哪条失败、按了 Ctrl+C，其他的都跟着停下：各自成一个进程组，`docker run --init` 把信号传给容器里的构建。服务端和 App 都改过的一次发布约 14 分钟；原来一条线，只换版本号也要 24 分钟（M4，2026-12-28）。
+`computers` 编工作区的程序时用单独的目录 `target/apart`，两条线的 cargo 共用一个目录会互相等。哪条失败、按了 Ctrl+C，其他的和它们启动的程序都跟着停下，`docker run --init` 把信号传给容器里的构建。服务端和 App 都改过的一次发布约 14 分钟；原来一条线，只换版本号也要 24 分钟（M4，2026-12-28）。
+
+内存是 16 GB，构建时用户可能还在用这台 Mac：
+
+- 每 2 秒看一次系统说的内存压力（`kern.memorystatus_vm_pressure_level`），一紧张 `phones` 就原地停住，不紧张了或 `computers` 完成了再接着：最坏也只是一个接一个地构建，和分三条线以前一样，只是久一些。
+- 编程序时关掉 LLVM 的 machine outliner（`RUSTFLAGS`）。它在 ARM 上默认开着，要把整个程序的机器码都留在内存里：macOS 的 App 要 6.5 GB，关掉只要 3 GB，还快 40 秒。按体积优化（`s`）时它几乎没有可做的，18 MB 的 Android 库只差 2 KB。
 
 ## 官网
 
