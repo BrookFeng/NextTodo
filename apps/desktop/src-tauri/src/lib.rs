@@ -390,10 +390,12 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                // The panel's, the only one.
-                .with_handler(|app, _, event| {
+                .with_handler(|app, pressed, event| {
                     if event.state == ShortcutState::Pressed {
-                        panel::toggle(app);
+                        match shortcut::opens(app, pressed) {
+                            shortcut::Opens::Panel => panel::toggle(app),
+                            shortcut::Opens::Main => show(app),
+                        }
                     }
                 })
                 .build(),
@@ -475,7 +477,7 @@ pub fn run() {
             cli::install_cli,
             shortcut::shortcut,
             shortcut::set_shortcut,
-            shortcut::pause_shortcut,
+            shortcut::pause_shortcuts,
             #[cfg(not(target_os = "linux"))]
             app_icon::app_icon,
             #[cfg(not(target_os = "linux"))]
@@ -573,8 +575,7 @@ pub fn run() {
                     _ => {}
                 }
             });
-            // One that can't be read does nothing, and the settings tell.
-            let _ = shortcut::register(app.handle());
+            shortcut::register(app.handle());
             reminders::start(app.handle().clone());
             if std::env::args().any(|a| a == HIDDEN) {
                 #[cfg(target_os = "macos")]

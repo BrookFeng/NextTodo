@@ -559,15 +559,18 @@ export async function followDock() {
   if (!way && last) follow(last);
 }
 
-/** The panel's global shortcut, as `control+alt+KeyK`, and whether another app had it when the app
- * registered it (`apps/desktop/src-tauri/src/shortcut.rs`). */
+/** A global shortcut, as `control+alt+KeyK`, and whether another app had it when the app registered it
+ * (`apps/desktop/src-tauri/src/shortcut.rs`). */
 export type Shortcut = { keys: string; taken: boolean };
 
-/** The panel's global shortcut, if any; stopped while the settings take a new one. */
-export const shortcut = {
-  get: () => invoke<Shortcut | null>("shortcut"),
-  set: (keys: string | null) => invoke<void>("set_shortcut", { keys }),
-  pause: (paused: boolean) => invoke<void>("pause_shortcut", { paused }),
+/** What a global shortcut opens: the panel or the main window. */
+export type Opens = "panel" | "main";
+
+/** The global shortcuts, if any; stopped while the settings take a new one. */
+export const shortcuts = {
+  get: (opens: Opens) => invoke<Shortcut | null>("shortcut", { opens }),
+  set: (opens: Opens, keys: string | null) => invoke<void>("set_shortcut", { opens, keys }),
+  pause: (paused: boolean) => invoke<void>("pause_shortcuts", { paused }),
 };
 
 /** The app icon on this computer, not on Linux (`apps/desktop/src-tauri/src/app_icon.rs`). */

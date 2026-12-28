@@ -4,6 +4,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+
+#### Apps
+
+- On macOS and Windows, a global shortcut can open the main window too, set in "Settings → System" beside the one for the mini window.
 
 ### Improvements
 
@@ -19,6 +25,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The privacy lock's "Lock when the app starts" is now "Lock when opened": on computers, a window closed and opened again has to be unlocked too.
 - On macOS, NextTodo leaves the Dock once its main window is closed, staying in the menu bar, and is back when the window is opened.
+
 ### Fixes
 
 #### Tasks

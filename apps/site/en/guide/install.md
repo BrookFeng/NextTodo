@@ -170,7 +170,7 @@ Click its menu bar icon to pop up the mini window: it shows what's next, to chec
 
 - **Always on top**: click the pin at the top of the mini window, and it stays open as you switch to other apps, to copy from them and come back to add more; click it again to stop. It's still pinned the next time it pops up.
 - **Icon opens the main window**: set "Clicking the menu bar icon" to "Open main window" in "Settings → System", and open the mini window with "Quick add" in the right-click menu.
-- **Mini window shortcut**: set one in "Settings → System" to pop up the mini window from any app.
+- **Global shortcuts**: in "Settings → System", set one for "Show mini window" and one for "Open main window", and press them in any app; with the mini window up, just type to add a task.
 - **Start when you log in**: turn on "Launch at login" in "Settings → System".
 - **Text too big or small**: pick an "Interface size" for the main window and the mini window in "Settings → Appearance".
 
@@ -204,7 +204,7 @@ Requires Windows 10 or 11, x64.
 With the window closed, NextTodo stays in the tray at the bottom right of the taskbar, syncing and reminding; right-click the tray icon and choose "Quit" to quit. Click the tray icon to pop up the mini window, used as on [macOS](#mac-menu-bar).
 
 - **Icon opens the main window**: set "Clicking the tray icon" to "Open main window" in "Settings → System".
-- **Mini window shortcut, launch at login**: in "Settings → System" too.
+- **Global shortcuts, launch at login**: in "Settings → System" too.
 - **Interface size**: in "Settings → Appearance" too.
 - **Desktop widgets**: added in "Settings → Widgets" too; see [Desktop widgets](#desktop-widgets).
 
@@ -276,7 +276,7 @@ Ubuntu and KDE show the tray icon as they are; Fedora and other plain GNOME need
 - **Start when you log in**: turn on "Launch at login" in "Settings → System". If you moved the AppImage, open NextTodo from the new place, then turn "Launch at login" off and on again.
 - **Interface size**: in "Settings → Appearance" too.
 
-Linux has no mini window shortcut or desktop widgets.
+Linux has no global shortcuts or desktop widgets.
 
 ## Web
 
