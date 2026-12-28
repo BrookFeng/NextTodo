@@ -8,6 +8,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Apps
 
+- Fixed the window on Windows freezing, for seconds to over a minute, as a list of a hundred tasks or more was scrolled; in local mode it also kept saying "Can't reach the app's built-in server".
 - Fixed updates on Windows stopping, with the app left closed, when another program such as antivirus software was reading NextTodo's main program just then.
 
 ## 1.7.1448 · 2026-12-28
