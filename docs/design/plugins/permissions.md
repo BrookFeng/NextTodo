@@ -5,7 +5,7 @@
 | 无需权限 | 自己的界面、数据、[文件夹](folders.md)、小标签和主题 | |
 | `read` | `nt.data()`，事项的事件 | 读取事项、文件夹和共享 |
 | `write` | `nt.apply` 里的 `folder.*`、`task.*`、`completion.*`、`dep.*`、`tag.*`，含 `read` | 修改事项和文件夹 |
-| `network` | 连 `network` 写明的网站 | 连接 api.example.com、…（`*` 写“连接任意网站”），下面是作者写的 `network_reason` |
+| `network` | 连 `network` 写明的网站，自己连，或[由 NextTodo 代为请求](runtime.md#由-nexttodo-代为请求) | 连接 api.example.com、…（`*` 写“连接任意网站”），下面是作者写的 `network_reason` |
 | `notify` | `nt.notify` | 发送通知 |
 | `undo` | `nt.undo` | 撤销改动 |
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete` | 添加和删除附件 |

@@ -13,7 +13,7 @@ import type { Permission } from "../api/types/Permission";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
 import { noteAsked } from "../ai-notices";
-import { api } from "../api/http";
+import { api, inCard } from "../api/http";
 import { inPanel, openMain } from "../desktop";
 import { Rejected } from "../domain/apply";
 import { Board, nowOf } from "../domain/board";
@@ -50,6 +50,7 @@ import { packageFiles } from "./package";
 import { PanelShown, usePanel } from "./panels";
 import type { Call, FromFrame, ToFrame } from "./protocol";
 import { running } from "./safety";
+import { shortcutAsked } from "./shortcuts";
 import { type Levels, SwipedMenus, levelNames } from "./shown";
 import { onThemeFonts, themeFonts } from "./theme";
 import { type Said, onTold, telling } from "./told";
@@ -58,7 +59,7 @@ import { type Said, onTold, telling } from "./told";
 function fileAt(m: Manifest, { place, id }: At): string {
   if (place === "settings") return m.settings!;
   if (place === "background") return m.background!;
-  const places = { page: m.pages, view: m.views, panel: m.panels, menu: m.menus, dialog: m.dialogs }[place] ?? [];
+  const places = { page: m.pages, view: m.views, panel: m.panels, menu: m.menus, dialog: m.dialogs, shortcut: m.shortcuts }[place] ?? [];
   return places.find((p) => p.id === id)!.file;
 }
 
@@ -197,6 +198,14 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
     return () => void (live = false);
   }, [k.file, at.place, at.id]);
 
+  // In a window of its own the keyboard is its page's from the start, not the ×'s: WebKit has a frame's scripts focus none of its
+  // fields before the user has done something in it.
+  const windowed = !!onClose;
+  const drawn = doc !== null;
+  useEffect(() => {
+    if (windowed && drawn) frame.current!.focus({ preventScroll: true });
+  }, [windowed, drawn]);
+
   // The run of an action for an agent going on in the background: what the plugin asks for meanwhile is in it, its
   // changes made in it, and one that changes nothing changes nothing (docs/design/plugins/agent.md).
   const inRun = useRef<Run | null>(null);
@@ -221,14 +230,15 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
     const made = { id: uuidv7(), ops, ...nowOf(new Date()), plugin: plugin.id, ...(run && run === inRun.current && { run: run.id }) };
     return asked(tr("提交改动"), api<Applied>("POST", "/mutations", made, undefined, { user: user.id }));
   };
-  // The menu bar panel's pages are its own: NextTodo's are in the main window. Each time anew, for the page to show over
+  // The menu bar panel's pages are its own: NextTodo's are in the main window, but for a shortcut's window, which it shows itself. Each time anew, for the page to show over
   // a search (views/Desktop.tsx), as what the panel opens does; the panels the frame is in closed first, which would
   // cover it: its own dialogs, a menu item's, its settings.
   const closeModals = useCloseModals();
   const ownOpening = useRef(0);
   const opening = (path: string) => {
-    closeModals();
-    if (inPanel) return void openMain(path);
+    // Android's card goes as a whole, or shows another shortcut (views/Card.tsx).
+    if (!inCard) closeModals();
+    if (inPanel && !shortcutAsked(new URL(path, location.origin).searchParams)) return void openMain(path);
     const how = anew();
     ownOpening.current = how.state.opened;
     navigate(path, how);

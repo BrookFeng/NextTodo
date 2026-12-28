@@ -34,6 +34,8 @@ use crate::store::{self, Fetched, StoredFile};
 #[cfg(not(target_family = "wasm"))]
 pub mod counts;
 #[cfg(not(target_family = "wasm"))]
+pub mod relay;
+#[cfg(not(target_family = "wasm"))]
 pub mod updates;
 
 /// Who the daily check's changes are by (`updates::check`).

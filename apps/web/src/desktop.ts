@@ -27,6 +27,7 @@ import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
 import type { Scheme } from "./theme";
 import { movedFromCard } from "./domain/reschedule";
+import { type ShortcutOf, shortcutUrl } from "./plugins/shortcuts";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
  * them does not hold back a reminder. */
@@ -277,6 +278,9 @@ export const reminderCard = {
 /** Shows `path` in the main window: the panel's task or page, which it closes for. */
 export const openMain = (path: string) => invoke<void>("open_main", { path });
 
+/** Shows the window of a plugin's shortcut in the panel, open or not (`src-tauri/src/plugin_shortcuts.rs`). */
+export const openShortcut = (of: ShortcutOf) => invoke<void>("open_plugin_shortcut", { ...of });
+
 /** Closes the panel, giving the focus back to the app it was opened from (`src-tauri/src/panel.rs`). */
 export const hidePanel = () => invoke<void>("hide_panel");
 
@@ -403,7 +407,10 @@ export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
   // Not under what covers it, the details or a list, which it shows again as they were.
-  if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
+  if (inPanel) {
+    await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true }));
+    return void (await here.listen<ShortcutOf>("shortcut", ({ payload }) => navigate(shortcutUrl(location.pathname, payload), { replace: true })));
+  }
   // Each time anew, for the page to show it over a search (views/Desktop.tsx).
   const open = (path: string) => navigate(path, anew());
   await here.listen<string>("open", (e) => open(e.payload));

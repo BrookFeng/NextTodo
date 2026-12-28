@@ -9,7 +9,7 @@
 // visible and focused, and is killed as it is swiped away, its note left; in the desktop app it hears nothing
 // of the app quitting. The app watches its pages, by the ids they go by, for getting stuck or their renderer
 // going, and only such a page's note counts: the others are dropped, by the app's pages, not those beside it, the
-// quick add card's, which runs no plugins, and the one with no window. The phones watch their page from the start, the desktop app each page while
+// quick add card's, which runs a plugin's shortcut at most, and the one with no window. The phones watch their page from the start, the desktop app each page while
 // it notes plugins.
 
 import { useSyncExternalStore } from "react";

@@ -18,6 +18,7 @@ mod local;
 mod log;
 mod main_window;
 mod panel;
+mod plugin_shortcuts;
 #[cfg(windows)]
 mod processes;
 mod proxy;
@@ -270,8 +271,8 @@ fn linked(urls: &[tauri::Url]) -> Option<String> {
     urls.first().map(reminders::page_of)
 }
 
-/// The tray's menu, in the language spoken; first, while `waiting` reminders on the card are not handled,
-/// the way back to it (docs/desktop.md#弹窗提醒).
+/// The tray's menu, in the language spoken, with the plugins' shortcuts; first, while `waiting` reminders on the card are
+/// not handled, the way back to it (docs/desktop.md#弹窗提醒).
 fn menu(app: &AppHandle, waiting: usize) -> tauri::Result<Menu<tauri::Wry>> {
     let add = MenuItem::with_id(app, "add", tr!("快速添加"), true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", tr!("打开 NextTodo"), true, None::<&str>)?;
@@ -279,6 +280,9 @@ fn menu(app: &AppHandle, waiting: usize) -> tauri::Result<Menu<tauri::Wry>> {
     let quit = MenuItem::with_id(app, "quit", tr!("退出"), true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&add, &open, &lock, &separator, &quit])?;
+    for (i, shortcut) in plugin_shortcuts::items(app)?.iter().enumerate() {
+        menu.insert(shortcut, 1 + i)?;
+    }
     if waiting > 0 {
         let cards = MenuItem::with_id(app, "cards", tr!("查看提醒（{{count}}）", count = waiting), true, None::<&str>)?;
         menu.prepend_items(&[&cards, &PredefinedMenuItem::separator(app)?])?;
@@ -324,7 +328,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit_to("main", "lock", ());
             }
             "quit" => app.exit(0),
-            _ => {}
+            id => plugin_shortcuts::picked(app, id),
         })
         .on_tray_icon_event(|tray, event| {
             let app = tray.app_handle();
@@ -405,6 +409,7 @@ pub fn run() {
         .manage(local::Server::default())
         .manage(sync::Connections::default())
         .manage(panel::Hidden::default())
+        .manage(plugin_shortcuts::Listed::default())
         .manage(attachments::Watching::default())
         .invoke_handler(tauri::generate_handler![
             open_main,
@@ -478,6 +483,8 @@ pub fn run() {
             shortcut::shortcut,
             shortcut::set_shortcut,
             shortcut::pause_shortcuts,
+            plugin_shortcuts::set_plugin_shortcuts,
+            plugin_shortcuts::open_plugin_shortcut,
             #[cfg(not(target_os = "linux"))]
             app_icon::app_icon,
             #[cfg(not(target_os = "linux"))]

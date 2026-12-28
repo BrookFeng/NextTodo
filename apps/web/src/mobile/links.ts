@@ -6,10 +6,12 @@ import { NextTodo } from "../native";
 import { signedIn } from "../plugins/auth";
 import { tooOld } from "../server-update";
 import { back } from "../ui/back";
+import { shortcutUrl } from "../plugins/shortcuts";
 import { session } from "./session";
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
- * does, `nexttodo://plugin/<id>`, or a button of it a page of the plugin's, `?page=<id>&item=<item>`,
+ * does, `nexttodo://plugin/<id>`, or a button of it a page of the plugin's, `?page=<id>&item=<item>`; the window of a plugin's
+ * shortcut over the page shown, `nexttodo://shortcut/<plugin>/<id>`;
  * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
  * with the add box focused to add to it, at an hour of the time grid too,
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
@@ -17,11 +19,14 @@ import { session } from "./session";
  * share, `nexttodo://shared`, into what is next's add box; or a plugin's sign-in on another site coming
  * back, `nexttodo://oauth?…` (docs/design/plugins/runtime.md#登录别的网站). */
 function open(url: string) {
-  const [, kind, id] = /^nexttodo:\/\/(task|plugin|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
+  const [, kind, id] = /^nexttodo:\/\/(task|plugin|shortcut|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);
   else if (kind === "task") navigate(`/?open=${id}`);
   else if (kind === "plugin") navigate(`/?plugin=${id.replace("?", "&")}`);
-  else if (kind === "home") navigate("/");
+  else if (kind === "shortcut") {
+    const [, plugin, shortcut] = /^(.+)\/([^/]+)$/.exec(id) ?? [];
+    if (plugin) navigate(shortcutUrl(window.location.pathname, { plugin, shortcut }), { replace: true });
+  } else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {
     const [, view, on, add, at] = /^(time|month|week)?\/?(\d{4}-\d{2}-\d{2})?(\?add(?:&at=(\d{2}:\d{2}))?)?$/.exec(id) ?? [];

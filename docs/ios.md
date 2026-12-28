@@ -41,6 +41,10 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 换的时候系统弹出“你已更改“NextTodo”的图标。”，App 去不掉，提示关掉前页面不响应。
 - 只有 App 活跃时能换：在后台或前面有系统弹窗（比如通知权限的询问）时换会失败。所以跟随主题色时，App 不活跃就先不换，等它回到活跃（Capacitor 的 `appStateChange`）再按当时的主题色换。
 
+## 插件的快捷入口
+
+[插件的快捷入口](design/plugins/runtime.md#快捷入口)在长按 App 图标的菜单里：页面算好有哪些交给原生（`setShortcuts`），设成 `UIApplication.shared.shortcutItems`，系统只列前 4 个。标题是它的 `title`，副标题是插件的名字；图标都是系统的拼图（`puzzlepiece.extension`），iOS 只收系统的图标和打包进 App 的图片。点了打开 App（`SceneDelegate`），按链接 `nexttodo://shortcut/<插件 ID>/<id>` 弹出插件的窗口，盖在正看着的页面上；链接从别的 App（快捷指令）打开也一样。
+
 ## 提醒
 
 网页算出提醒，交给原生排定，和 [Android](android/reminders.md) 相同：同样的时机、同样的列表（`setReminders`）。不同在于到点由系统弹出，App 不用运行，原生不用闹钟，也就不能[弹出前先看最新的](design/dates.md#提醒)：

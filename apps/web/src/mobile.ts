@@ -221,6 +221,12 @@ export interface NextTodoPlugin {
   webReady(): Promise<void>;
   /** Shows the keyboard for the field just focused, which a page cannot but on a tap. */
   showKeyboard(): Promise<void>;
+  /** Says `text` as the system does, over whichever app is in front: on Android. */
+  toast(o: { text: string }): Promise<void>;
+  /** Has the menu of the app's icon list the plugins' `shortcuts`, as JSON `[{plugin, id, title, of?, icon?}]`, `of` the plugin's
+   * name, where it isn't the title too, and `icon` its shape as a PNG in base64, on Android; the first few alone where the
+   * system takes no more. */
+  setShortcuts(o: { shortcuts: string }): Promise<void>;
   /** What another app shared, when it opened the quick add card: the text, and the files copied into
    * the app's cache, but for those larger than `sizeLimit` allows, or why one could not be read;
    * nothing else, or once taken. */
@@ -230,7 +236,7 @@ export interface NextTodoPlugin {
   }>;
   /** Takes the quick add card from sight, back to the app it was opened over, saying `toast` there; its page goes on
    * behind until `closeCard`. */
-  hideCard(o: { toast: string }): Promise<void>;
+  hideCard(o: { toast?: string }): Promise<void>;
   /** Closes the quick add card, back to the app it was opened over should it still show. */
   closeCard(): Promise<void>;
   /** Says `text` in a notification among the changes not applied, which opens the app. */

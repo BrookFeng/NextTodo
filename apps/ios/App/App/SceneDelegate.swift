@@ -12,6 +12,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+        connectionOptions.shortcutItem.map(open)
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        open(shortcutItem)
+        completionHandler(true)
+    }
+
+    /// A plugin's shortcut picked in the menu of the app's icon (`NextTodoPlugin.setShortcuts`).
+    private func open(_ item: UIApplicationShortcutItem) {
+        Opening.open(URL(string: item.userInfo!["link"] as! String)!)
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

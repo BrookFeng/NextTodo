@@ -29,4 +29,9 @@ dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, theme
 /**
  * Since 1.9, asked for written empty too, as `dialogs`.
  */
-sounds?: Array<PluginSound>, };
+sounds?: Array<PluginSound>, 
+/**
+ * The small windows for one thing opened without NextTodo, from its icon's menu say
+ * (docs/design/plugins/runtime.md#快捷入口). Since 1.10, asked for written empty too, as `dialogs`.
+ */
+shortcuts?: Array<Page>, };

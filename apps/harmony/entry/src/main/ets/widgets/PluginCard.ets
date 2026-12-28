@@ -41,9 +41,12 @@ function fitted(p: PluginCard, height: number, scale: number): PluginCardView {
   };
 }
 
-/** `b`, on a card that `opens` its plugin, as links open a page of it (`apps/web/src/mobile/links.ts`). */
-const buttonOf = (opens: string, b: PictureButton): PluginCardButton => ({
-  opens: `${opens}?page=${encodeURIComponent(b.page)}${b.item === null ? '' : `&item=${encodeURIComponent(b.item)}`}`,
+/** What `b`, on a card of `plugin`'s, opens, as links do (`apps/web/src/mobile/links.ts`). */
+const opened = (plugin: string, b: PictureButton): string => b.page === null ? `nexttodo://shortcut/${plugin}/${b.shortcut}` :
+  `nexttodo://plugin/${plugin}?page=${encodeURIComponent(b.page)}${b.item === null ? '' : `&item=${encodeURIComponent(b.item)}`}`;
+
+const buttonOf = (plugin: string, b: PictureButton): PluginCardButton => ({
+  opens: opened(plugin, b),
   label: b.label,
   left: b.at[0],
   top: b.at[1],
@@ -73,7 +76,7 @@ export function cardView(id: string, c: Card, kept: AppKept, say: resourceManage
   if (plugin !== undefined && drawn !== undefined && drawn.plugin === shown?.plugin && drawn.html === shown?.html) {
     plugin.day = drawn.day;
     plugin.night = drawn.night;
-    plugin.buttons = drawn.buttons?.map((b) => buttonOf(opens, b));
+    plugin.buttons = drawn.buttons?.map((b) => buttonOf(drawn.plugin, b));
   }
   return {
     kind: 'card',

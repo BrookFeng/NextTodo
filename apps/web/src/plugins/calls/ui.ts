@@ -1,11 +1,13 @@
 // `nt.ui`, but for `nt.ui.onBack`, which asks nothing.
 
+import { app, inCard } from "../../api/http";
 import type { PluginId } from "../../api/types/PluginId";
 import type { Board } from "../../domain/board";
 import { readFolderColor } from "../../domain/folder-color";
 import { seenBy } from "../../domain/plugins";
 import { checkDate, checkTime } from "../../domain/text";
 import { tr } from "../../i18n";
+import { NextTodo } from "../../native";
 import { addToDraft, quickAddPlace } from "../../sync/drafts";
 import type { Rect } from "../../ui/menu";
 import { type Tick, playDone, playTheirs } from "../../ui/sounds";
@@ -16,6 +18,7 @@ import type { Json } from "../api";
 import { onHere, pluginsHere } from "../on-device";
 import { packageFiles } from "../package";
 import { pausedNow } from "../safety";
+import { shortcutUrl } from "../shortcuts";
 import { type CallsOf, checked, json, Refused, text } from "./asking";
 
 /** `v`, the options of `nt.ui.choose`: 1 to 100 `{value, label}`, each `value` once. */
@@ -79,8 +82,14 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
       if (!board.snapshot.plugins.some((p) => p.id === id && p.package)) throw new Refused("not_found", tr("未安装该插件"));
       return pluginStart(board, id);
     }
+    case "shortcut": {
+      const [shortcut, plugin] = [text(on.id, 100), on.plugin === undefined ? self : text(on.plugin, 200)];
+      if (!pluginsHere(board, pausedNow()).some((p) => p.id === plugin && p.package!.manifest.shortcuts?.some((s) => s.id === shortcut)))
+        throw new Refused("not_found", tr("这台设备上没有这个快捷入口"));
+      return shortcutUrl(location.pathname, { plugin, shortcut });
+    }
     default:
-      throw new Refused("invalid", tr("页面应为 next、calendar、done、search、page 或 plugin"));
+      throw new Refused("invalid", tr("页面应为 next、calendar、done、search、page、plugin 或 shortcut"));
   }
 }
 
@@ -90,7 +99,8 @@ const TICKS: readonly unknown[] = ["done", "unlock", "clear"] satisfies Tick[];
 const sounding = new WeakMap<HTMLIFrameElement, { last: number; stops: Map<number, () => void> }>();
 
 export const uiCalls = {
-  "ui.toast": ({ snack }, args) => snack(text(args[0], 200)),
+  // The system's in Android's card, to be read once that has closed.
+  "ui.toast": ({ snack }, args) => (inCard ? NextTodo.toast({ text: text(args[0], 200) }) : snack(text(args[0], 200))),
   "ui.confirm": ({ m, confirm }, args) => confirm({ title: said(m.name), body: text(args[0], 500), ok: tr("确定") }),
   "ui.open": ({ board, navigate, select }, args) => {
     const id = text(args[0], 36);
@@ -127,6 +137,7 @@ export const uiCalls = {
     const with_ = how?.args === undefined ? undefined : given(how.args);
     return ask<Json>((done) => ({ kind: "dialog", id, title, args: with_, done }));
   },
+  "ui.showKeyboard": ({ frame }) => (app === "android" && document.activeElement === frame ? NextTodo.showKeyboard() : undefined),
   "ui.openUrl": async ({ m, at, signal, confirm, live }, args) => {
     const url = text(args[0], 2000);
     if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("仅可打开 http 和 https 网址"));

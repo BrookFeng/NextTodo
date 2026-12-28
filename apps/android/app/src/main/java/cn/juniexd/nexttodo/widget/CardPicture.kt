@@ -47,6 +47,9 @@ class CardButton(val does: Does, val label: String, val round: Boolean, val left
 
     /** Opens its plugin's page `page`, on `item` of it, if any. */
     data class Open(val page: String, val item: String?) : Does
+
+    /** Opens the window of its plugin's shortcut `id`. */
+    data class Shortcut(val id: String) : Does
 }
 
 /** What a plugin's cards are drawn with (`CardLook` in apps/web/src/mobile/widget-data.ts): the variables plugins know the
@@ -165,7 +168,7 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
     private const val DRAW_MS = 5_000L
 
     /** The card's buttons, those in others last, on top: where each shows, cut off by what it is in as it is drawn. */
-    private const val BUTTONS = """[...document.querySelectorAll("[data-action], [data-open]")].flatMap((e) => {
+    private const val BUTTONS = """[...document.querySelectorAll("[data-action], [data-open], [data-shortcut]")].flatMap((e) => {
   const { left, top, right, bottom } = e.getBoundingClientRect();
   const at = [Math.max(0, left), Math.max(0, top), Math.min(innerWidth, right), Math.min(innerHeight, bottom)];
   for (let on = e.parentElement; on; on = on.parentElement) {
@@ -176,14 +179,18 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
   const style = getComputedStyle(e);
   const corner = style.borderTopLeftRadius;
   const round = e.localName === "circle" || (corner.endsWith("%") ? parseFloat(corner) >= 50 : 2 * parseFloat(corner) + 1 >= Math.min(right - left, bottom - top));
-  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ action: e.dataset.action, open: e.dataset.open, item: e.dataset.item, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
+  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ action: e.dataset.action, open: e.dataset.open, item: e.dataset.item, shortcut: e.dataset.shortcut, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
 })"""
 
     private fun buttons(read: JSONArray) = (0 until read.length()).map(read::getJSONObject).map { b ->
         val at = b.getJSONArray("at")
         val side = { i: Int -> at.getDouble(i).toFloat() }
         val item = if (b.has("item")) b.getString("item") else null
-        val does = if (b.has("open")) CardButton.Open(b.getString("open"), item) else CardButton.Act(b.getString("action"))
+        val does = when {
+            b.has("open") -> CardButton.Open(b.getString("open"), item)
+            b.has("shortcut") -> CardButton.Shortcut(b.getString("shortcut"))
+            else -> CardButton.Act(b.getString("action"))
+        }
         CardButton(does, b.getString("label"), b.getBoolean("round"), side(0), side(1), side(2), side(3))
     }
 }

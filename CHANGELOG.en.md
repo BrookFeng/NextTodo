@@ -10,6 +10,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The timeline zooms: pinch on phones, turn the wheel with Ctrl held (⌘ on a Mac) or pinch the trackpad on computers; zoomed out, a whole day fits the screen.
 
+#### Plugins
+
+- Plugins can add shortcuts: long-press the app's icon (on a computer, right-click the tray icon) and a small window of the plugin's comes up, to log an expense or check in, without opening NextTodo; on Android one can be dragged onto the home screen as an icon of its own. Once the plugin has been updated.
+
 #### AI and agents
 
 - "Edit with AI", in place of "Re-add with AI": write "move to Friday 3 pm" or "split into steps" from a task's menu or "More" in its details, and AI changes that task directly, with undo; leave it empty to have the task redone from what it says. In batch mode it works on several at once.
@@ -43,6 +47,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Reminders
 
 - Reminders of several tasks at one moment ring once and are kept together rather than popping up one after another; email, QQ, group bots and webhooks send them as one message.
+
+#### Plugins
+
+- Plugins can reach more sites: those that web pages aren't allowed to read, such as calendar servers, NextTodo asks for them, still only the ones named as you install the plugin.
 
 #### AI and agents
 

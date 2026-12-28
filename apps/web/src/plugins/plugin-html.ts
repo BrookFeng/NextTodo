@@ -16,7 +16,7 @@ const TAGS = new Map<string, readonly string[]>([
   ["progress", ["value", "max"]],
   ["meter", ["value", "min", "max", "low", "high", "optimum"]],
 ]);
-const ALL = ["class", "style", "data-action", "data-open", "data-item", "aria-label"];
+const ALL = ["class", "style", "data-action", "data-open", "data-item", "data-shortcut", "aria-label"];
 
 const BOX = ["x", "y", "width", "height"];
 const TEXT = ["x", "y", "dx", "dy", "textLength", "lengthAdjust"];

@@ -14,6 +14,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { keepAdded } from "../added";
+import { inCard } from "../api/http";
 import { pluginsHere } from "../plugins/on-device";
 import { pausedNow } from "../plugins/safety";
 import { inWidget, openMain } from "../desktop";
@@ -105,6 +106,8 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
     selected,
     select(id) {
       if (!opensHere()) return void openMain(inMainWindow(location, id));
+      // The app opens there (views/Card.tsx).
+      if (inCard) return navigate(`/?open=${id}`);
       // Opening pushes an entry for back to close; switching to another task replaces it.
       navigate(`${page}${item === null ? "?" : "&"}t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
     },

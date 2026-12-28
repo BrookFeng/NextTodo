@@ -11,8 +11,27 @@ type Named<T, In extends string = ""> = {
 }[keyof T & string];
 
 /** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
- * once it ends, and to end it; and to stop a sound `ui.sound` started. */
-export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound";
+ * once it ends, and to end it; to stop a sound `ui.sound` started; and to stop a `fetch`. */
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop";
+
+/** What `nt.fetch` asks for, as the frame's `Request` has it. */
+export interface Fetching {
+  url: string;
+  method: string;
+  /** Their names in lowercase, and values. */
+  headers: [string, string][];
+  body: ArrayBuffer;
+  redirect: RequestRedirect;
+}
+
+/** What came of it, for the frame to make a `Response` of: the answer from `url`, where it was sent on to in the end. */
+export interface Fetched {
+  url: string;
+  redirected: boolean;
+  status: number;
+  headers: [string, string][];
+  body: ArrayBuffer;
+}
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }

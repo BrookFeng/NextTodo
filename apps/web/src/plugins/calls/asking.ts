@@ -115,7 +115,7 @@ export class Refused {
 }
 
 /** Why a plugin without permission `p` can't do what needs it. */
-export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup" | "location" | "microphone") =>
+export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup" | "location" | "microphone" | "network") =>
   new Refused(
     "forbidden",
     p === "undo"
@@ -128,6 +128,8 @@ export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "bac
             ? tr("插件无获取位置的权限")
             : p === "microphone"
               ? tr("插件无使用麦克风的权限")
+              : p === "network"
+                ? tr("插件无连接网站的权限")
               : p === "attach"
                 ? tr("插件无添加和删除附件的权限")
                 : p === "settings"
@@ -142,6 +144,15 @@ export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "bac
 export function text(v: unknown, max: number): string {
   if (typeof v !== "string" || !v.trim() || v.length > 2 * max || [...v].length > max) throw new Refused("invalid", tr("文字不能为空，最多 {{count}} 字", { count: max }));
   return v;
+}
+
+/** `s` as an address, from `base` where it is not a whole one; `null` when it isn't one. */
+export function address(s: string, base?: string): URL | null {
+  try {
+    return new URL(s, base);
+  } catch {
+    return null;
+  }
 }
 
 /** `v`, text `check` finds right. */

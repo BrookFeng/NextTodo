@@ -713,11 +713,27 @@ open class NextTodoPlugin : Plugin() {
         (activity as? QuickAddActivity)?.takeShared(call.data.getLong("max"), call.getString("shrunk")) ?: JSObject()
     }
 
-    /** Takes the quick add card from sight, back to the app it was opened over, saying `toast` there: its page goes
+    /** Says `text` as the system does, over whichever app is in front. */
+    @PluginMethod
+    fun toast(call: PluginCall) {
+        val text = call.getString("text")!!
+        activity.runOnUiThread { Toast.makeText(context, text, if (text.length > 20) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show() }
+        call.resolve()
+    }
+
+    /** Puts the plugins' `shortcuts`, JSON, in the menu of the app's icon (`PluginShortcuts`). */
+    @PluginMethod
+    fun setShortcuts(call: PluginCall) {
+        PluginShortcuts.set(context, JSONArray(call.getString("shortcuts")!!))
+        call.resolve()
+    }
+
+    /** Takes the quick add card from sight, back to the app it was opened over, saying `toast` there, if anything: its page goes
      * on behind with what was added in it, then closes it. */
     @PluginMethod
     fun hideCard(call: PluginCall) {
-        Toast.makeText(context, call.getString("toast")!!, Toast.LENGTH_SHORT).show()
+        call.getString("toast")?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        (activity as? QuickAddActivity)?.closed()
         activity.moveTaskToBack(true)
         call.resolve()
     }

@@ -143,6 +143,9 @@
 /* Android's quick add card: a sheet at the bottom, the app it is over showing dimmed above it. */
 .in-card, .in-card body, .app.card { background: transparent; }
 .card-page { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+/* A plugin's shortcut in it: the window dims that app already. */
+.card.bare > .modal-scrim { background: none; }
+.card.bare > .modal-scrim ~ .modal-scrim { background: rgba(0, 0, 0, .36); }
 .card-sheet { background: var(--surface); border-radius: 28px 28px 0 0; padding: 12px 0 calc(12px + var(--safe-bottom)); }
 .card .quick-add { position: relative; inset: auto; margin: 0 12px; box-shadow: none; }
 .card-note { margin: 0; padding: 14px 24px; color: var(--on-surface-variant); }

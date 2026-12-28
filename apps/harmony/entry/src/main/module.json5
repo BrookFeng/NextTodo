@@ -37,10 +37,11 @@
             ]
           },
           {
-            // A plugin's sign-in on another site coming back from the browser (docs/design/plugins/runtime.md#登录别的网站).
+            // A plugin's sign-in on another site coming back from the browser (docs/design/plugins/runtime.md#登录别的网站);
+            // and a plugin's shortcut, from tools that open links (docs/design/plugins/runtime.md#快捷入口).
             "actions": ["ohos.want.action.viewData"],
             "entities": ["entity.system.browsable"],
-            "uris": [{ "scheme": "nexttodo", "host": "oauth" }]
+            "uris": [{ "scheme": "nexttodo", "host": "oauth" }, { "scheme": "nexttodo", "host": "shortcut" }]
           },
           {
             "actions": ["ohos.want.action.sendData"],

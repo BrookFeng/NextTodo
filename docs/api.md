@@ -67,10 +67,11 @@
 | GET | `/plugins/listed` | [社区列表](design/plugins/install.md) → `{plugins}`，见[插件](#插件) |
 | GET | `/plugins/screenshot?plugin=所有者/仓库名` | 社区列表上这个插件第一张截图缩小后的 JPEG，见[插件](#插件) |
 | GET | `/plugins/repository?plugin=所有者/仓库名` | 插件的 GitHub 仓库 → `{name, stars, homepage?, license?}`，见[插件](#插件) |
+| POST | `/plugins/fetch` | 替插件请求别的网站，见[插件](#插件)；只收登录的设备 |
 | GET | `/plugins/check-failure?plugin=所有者/仓库名` | 自己装的这个插件最近一次每天检查更新没查成的时间和原因 `{at, reason}`，查成了是 `null`，见[插件](#插件) |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, plugins, skipped_plugins, batch}`，加了几个事项、几个文件夹，导入的和已有而跳过的插件的名字，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
-| GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
+| GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理、Webhook 和插件能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
 | PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images?, private_network?}`，只改给出的 → 设置；只能用会话 |
 | GET | `/settings/mail` | 管理员：[发信邮箱](design/push.md#发信邮箱) `{host, port, username, password, from?, name}`，`password` 总是空的；没配置时 `null`；只能用会话 |
 | PUT | `/settings/mail` | 管理员：保存发信邮箱，立即生效；`password` 空着且 `username` 没变时沿用存着的。格式不对时 400（`field` 是出错的那项），不连发信服务器；只能用会话 |
@@ -168,6 +169,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 - `GET /plugins/check-failure?plugin=所有者/仓库名`：服务端最近一次[每天检查更新](design/plugins/install.md)没查成这个插件时 `{at, reason}`（毫秒；原因同检查时的报错），查成了或自己没装它时是 `null`；不连 GitHub。
 
 都要登录，只读令牌也行；GitHub 的错误同检查。
+
+`POST /plugins/fetch` [替插件请求别的网站](design/plugins/runtime.md#由-nexttodo-代为请求)，`Content-Type` 是 `application/octet-stream`：请求体的第一行是 JSON `{plugin, url, method, headers}`，换行后面是要发出去的内容，原样；回复同样，第一行 `{status, headers}`，后面是对方答的内容。`headers` 是 `[[名字, 值], …]`，值里一个字符是一个字节。只发这一个请求，不跟着重定向走。网站要在装着的这个插件的 `network` 里，不在的返回 403；连不上的返回 502 写明原因；API 令牌返回 403。
 
 `POST /plugins/manifest` 读一份 `plugin.json`（请求体就是它），规定同安装时检查包里的那一份，只是不看包里的文件，什么都不存：合规定的回复读出的 `manifest`，不合的返回 400 写明原因。给[开发者模式](design/plugins/develop.md#文档模板和工具)读开发服务器上的主题用；要登录，只读令牌也行。
 

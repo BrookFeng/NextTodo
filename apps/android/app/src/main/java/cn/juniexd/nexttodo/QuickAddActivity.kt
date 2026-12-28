@@ -22,10 +22,14 @@ import java.time.temporal.ChronoUnit
 
 /** The quick add card over another app (docs/android.md#快速添加小窗): the web app's page `/quick-add`
  * in a window of its own, the app it was opened over showing dimmed behind it. Opened by the widget's
- * `+`, the app's shortcut, the Quick Settings tile, and what other apps share. */
+ * `+`, the app's shortcut, the Quick Settings tile, and what other apps share. And the window of a plugin's
+ * shortcut, by its link (`PluginShortcuts`). */
 class QuickAddActivity : BridgeActivity() {
     /** There till the page has its field to type in; none signed out, the page then a button to open the app with. */
     private var first: FirstCard? = null
+
+    /** The link of the plugin's shortcut it shows, if one's, until that is closed. */
+    private var shortcut: Uri? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NextTodoPlugin::class.java)
@@ -49,24 +53,38 @@ class QuickAddActivity : BridgeActivity() {
     }
 
     /** Opened again while still here, behind a window that did not cover it all: anew, with what is
-     * shared now. */
+     * shared now. A plugin's shortcut left for another app is as it was left. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         // Capacitor hands the intent it started with here too, as it starts.
         if (bridge == null || intent === getIntent()) return
+        if (shortcut != null && intent.data == shortcut) return
         setIntent(intent)
         standIn()
         open()
     }
 
     private fun standIn() {
+        if (intent.data?.host == PluginShortcuts.HOST) return takeOver {}
         if (first == null && (Local.on(this) || Server.token(this) != null)) first = FirstCard(this, bridge.webView)
+    }
+
+    /** What it shows is closed, its page going on. */
+    fun closed() {
+        shortcut = null
     }
 
     /** The page, with `?add` for typing at once, the keyboard up; `into`, the folder it adds to, from a widget that shows
      * one; `on`, the day it adds to, when opened from a day of the “一周” or “时间轴” widget; and `at`, the time on it, from
-     * an hour of the latter; or the page of a filter it adds to, from a widget that shows it. */
+     * an hour of the latter; or the page of a filter it adds to, from a widget that shows it. Or on a plugin's shortcut, which the
+     * page looks up. */
     private fun open() {
+        shortcut = intent.data?.takeIf { it.host == PluginShortcuts.HOST }
+        shortcut?.let { link ->
+            val (plugin, id) = PluginShortcuts.of(link)
+            val url = Uri.parse(bridge.appUrl).buildUpon().path(PAGE).appendQueryParameter("plugin", plugin).appendQueryParameter("shortcut", id)
+            return bridge.webView.loadUrl(url.build().toString())
+        }
         // From another app, as the activity is exported for sharing, they may be anything.
         val on = intent.getStringExtra(ON)?.let { parsed(it, LocalDate::parse) }
         val at = on?.let { intent.getStringExtra(AT)?.let { parsed(it, LocalTime::parse) } }

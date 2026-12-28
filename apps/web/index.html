@@ -141,7 +141,7 @@
       })();
       // The quick add card's sheet at once, as tall as its bar last was, until the app has its own drawn
       // (views/Card.tsx `CardWaiting`).
-      if (document.documentElement.classList.contains("in-card")) {
+      if (document.documentElement.classList.contains("in-card") && !new URLSearchParams(location.search).has("shortcut")) {
         const bar = Number(localStorage.getItem("nexttodo.cardBar")) || 91;
         document.getElementById("app").innerHTML = `<div class="app phone card"><div class="card-page"><div class="card-sheet"><div style="height: ${bar}px"></div></div></div></div>`;
       }

@@ -34,8 +34,8 @@ import type { User } from "../api/types/User.js";
  * hands the result to NextTodo (docs/design/plugins/runtime.md#登录别的网站). */
 export const AUTH_REDIRECT = "https://juniexd.github.io/NextTodo/oauth/";
 
-/** Where a frame of a plugin shows (docs/design/plugins.md#扩展点); `dialog` since 1.2. */
-export type Place = "page" | "view" | "panel" | "menu" | "dialog" | "settings" | "background";
+/** Where a frame of a plugin shows (docs/design/plugins.md#扩展点); `dialog` since 1.2, `shortcut` since 1.10. */
+export type Place = "page" | "view" | "panel" | "menu" | "dialog" | "shortcut" | "settings" | "background";
 
 /** What a task is, as the lists show it (docs/design.md#派生状态). */
 export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
@@ -45,7 +45,7 @@ export interface Context {
    * letters, digits and hyphens. Its own folders have it (docs/design/plugins/folders.md). Since 1.1. */
   plugin: PluginId;
   place: Place;
-  /** The page's, view's, panel's, menu item's or dialog's id in plugin.json; none for the settings and background. */
+  /** The page's, view's, panel's, menu item's, dialog's or shortcut's id in plugin.json; none for the settings and background. */
   id?: string;
   /** The task of a detail panel or a task's menu item, and of a dialog one of them opened. */
   task?: TaskId;
@@ -66,10 +66,11 @@ export interface Context {
   theme: { base: Theme; controls: Theme; motion: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3, `record` since 1.8.
+  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3, `record` since 1.8,
+   * `fetch`, whether `nt.fetch` works here, since 1.10.
    * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
    * window (`Notification.window`). */
-  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean };
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean; fetch: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
    * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
@@ -122,14 +123,16 @@ export interface Changed {
 
 /** One of NextTodo's pages `nt.ui.go` opens, with what it opens on: the calendar on a day, today without; the search with
  * words in its field; a page of a plugin running here, this one's without `plugin`, by an item of it in the sidebar with
- * `item` (since 1.6); a plugin as its notifications open it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5). */
+ * `item` (since 1.6); a plugin as its notifications open it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5);
+ * the small window of a shortcut in plugin.json's `shortcuts`, over the page NextTodo is on, of this plugin without `plugin` (since 1.10). */
 export type GoTo =
   | ["next"]
   | ["calendar", { date?: string }?]
   | ["done"]
   | ["search", { text?: string }?]
   | ["page", { id: string; plugin?: PluginId; item?: string }]
-  | ["plugin", { id: PluginId }];
+  | ["plugin", { id: PluginId }]
+  | ["shortcut", { id: string; plugin?: PluginId }];
 
 /** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
  * a working day made up for one. Each as far as the tables go. */
@@ -201,7 +204,8 @@ export interface Card {
    * in 1.5) with the package's `cards.css`, cleaned as a badge's; the card is a container of its styles' `@container`.
    * Elements with `data-action` the background hears tapped in NextTodo's widgets, `card.action`, since 1.7; not on
    * another plugin's page, whose clicks may be its own. Tapped anywhere, those with `data-open`, the id of one of the
-   * plugin's pages, open it, `nt.context.item` being their `data-item`, up to 64 characters, since 1.9. */
+   * plugin's pages, open it, `nt.context.item` being their `data-item`, up to 64 characters, since 1.9; and those with
+   * `data-shortcut` the window of that one of its `shortcuts`, on Android without NextTodo, since 1.10. */
   html?: string;
 }
 
@@ -404,8 +408,8 @@ export interface Nt {
     choose(options: { value: string; label: string }[], how: { at: Element; value?: string }): Promise<string | null>;
     /** In the system's browser. */
     openUrl(url: string): Promise<void>;
-    /** Closes the dialog the plugin is in: a menu item's, or one of its own, whose opener `result` goes to (JSON, up to
-     * 100 KB; `null` without it). */
+    /** Closes the dialog the plugin is in: a menu item's, a shortcut's window, or one of its own, whose opener `result` goes to
+     * (JSON, up to 100 KB; `null` without it). */
     close(result?: Json): Promise<void>;
     /** Opens dialog `id` of plugin.json's `dialogs` over the whole window, as NextTodo's own, `title` (at most 100
      * characters) above it, `args` (JSON, up to 100 KB) in its `nt.context.args`: what it closes with (`close`), `null`
@@ -416,8 +420,12 @@ export interface Nt {
      * wheels, from `value`, or the next five minutes without it, which closing it at once gives; `""` for none,
      * `optional`. `null` when it is closed on the `value` it started from. Since 1.2. */
     pickTime(how: { at: Element; value?: string; optional?: boolean }): Promise<string | null>;
-    /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view, a menu item's dialog
-     * or one of the plugin's own (docs/design/plugins/runtime.md): going back calls `back` of the latest level and drops it; `title` is shown while
+    /** Brings the phone's keyboard up for the field the plugin has just focused, as a shortcut or an editor opens: a page can do
+     * so only as it is tapped. For Android, and nothing while the focus is not in the plugin. On iOS and macOS a script can't
+     * focus a field before the user has tapped or typed in the plugin: they tap it first. Since 1.10. */
+    showKeyboard(): Promise<void>;
+    /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view, a menu item's dialog, a
+     * shortcut's window or one of the plugin's own (docs/design/plugins/runtime.md): going back calls `back` of the latest level and drops it; `title` is shown while
      * it is the latest, its first 100 characters. What it gives drops the level without calling `back`. At most 20 levels:
      * one more throws `invalid`. Since 1.2. */
     onBack(back: () => void, options?: { title?: string }): () => void;
@@ -445,7 +453,7 @@ export interface Nt {
   /** This device's filters of “接下来” and the calendar (docs/ui/next.md#接下来的筛选), as a saved filter is without
    * its name: what isn't given filters by nothing, `{}` lets all through. Folders deleted, unshared or out of the tree,
    * the badges of plugins not filtering by them here, `due` for the calendar and `page` do nothing, and `get` leaves them
-   * out. With `read`, not with a scope. Since 1.5; `due` and `direct` since 1.6. */
+   * out. With `read`, not with a scope. Since 1.5; `due` and `direct` since 1.6, `days` and `undated` since 1.10. */
   filter: {
     get(page: "next" | "calendar"): Promise<Omit<Filter, "name">>;
     /** Takes the place of the whole filter, as the user picking it in the filter dialog does. */
@@ -458,6 +466,14 @@ export interface Nt {
      * to the agent, and what it throws, its `message`. One that changes nothing can't write while it runs. */
     handle(id: string, handler: (args: { [key: string]: Json }) => Json | void | Promise<Json | void>): void;
   };
+  /** The browser's `fetch`, but for sites that let no other site's page read them (CORS), as the servers of calendars: NextTodo
+   * makes the request, on the user's server, or in local mode on this device (docs/design/plugins/runtime.md#由-nexttodo-代为请求). With
+   * `network`, to the sites it names over HTTPS, those a request is sent on to too; any method, `PROPFIND` and `REPORT` as well,
+   * and all of the answer's headers read. The answer comes whole, within a minute, up to 20 MB, as what is sent is; `redirect:
+   * "manual"` gives the answer sending it on itself. Throws as the other calls do, not a `TypeError`: `forbidden` for another
+   * site, `failed` when it isn't reached, `too_fast` past 300 a minute, `unsupported` where `context.can.fetch` is not. Since
+   * 1.10. */
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   /** The change log, newest first, as agents' `log` tool gives it: `before` a batch, those before it; `batch`, that one
    * in full; with `read`, not with a scope. Since 1.2. */
   history(options?: { limit?: number; before?: number; batch?: number; plugin?: PluginId; deleted?: boolean }): Promise<LogBatch[]>;

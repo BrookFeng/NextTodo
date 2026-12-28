@@ -4,7 +4,7 @@
 import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Recording, Repeat, SidebarContent, SidebarItem, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake, can.record);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake, can.record, can.fetch);
 
 const off = [
   nt.on("context", (c) => console.log(c.place, c.view && ("byFolder" in c.view ? c.view.byFolder : c.view.date))),
@@ -18,7 +18,7 @@ const off = [
   nt.on("filter", ({ page, filter }) => console.log(page, filter.tags)),
   nt.on("badge.action", ({ task, action }: { task: TaskId; action: string }) => console.log(task, action)),
   nt.on("card.action", async ({ card, action }: { card: string; action: string }) => {
-    await nt.cards.set(card, { title: "今天", text: action, html: `<b data-action="more" aria-label="再来一个">＋</b><i data-open="all" data-item="today">今天的</i>` });
+    await nt.cards.set(card, { title: "今天", text: action, html: `<b data-action="more" aria-label="再来一个">＋</b><i data-open="all" data-item="today">今天的</i><i data-shortcut="note">记一条</i>` });
   }),
   nt.on("card.refresh", () => nt.cards.set("today", { title: "今天", text: "0 个番茄" })),
 ];
@@ -149,11 +149,14 @@ async function draw() {
   const filtered: Omit<Filter, "name"> = await nt.filter.get("next");
   await nt.filter.set("calendar", { ...filtered, tags: ["早上"], except_folders: [] });
   await nt.filter.set("next", { due: "today", folders: [null], direct: true });
+  await nt.filter.set("next", { due: "week", days: 14, undated: true });
   await nt.ui.go("calendar", { date: "2026-12-21" });
   await nt.ui.go("search", { text: "报告" });
   await nt.ui.go("page", { id: "stats", plugin: "file/habits" });
   await nt.ui.go("page", { id: "all", item: "paper" });
   await nt.ui.go("plugin", { id: "file/habits" });
+  await nt.ui.go("shortcut", { id: "note" });
+  await nt.ui.showKeyboard();
   await nt.ui.go("done");
   await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });
   const swipes: SwipeAction | null = nt.context.swipe.left ?? nt.context.swipe.right;
@@ -179,6 +182,11 @@ if (can.keepAwake) await nt.device.keepAwake(true);
 if (can.location) {
   const { latitude, longitude }: { latitude: number; longitude: number } = await nt.device.location();
   console.log(latitude, longitude);
+}
+if (can.fetch) {
+  const stop = new AbortController();
+  const answer: Response = await nt.fetch(new URL("https://cal.example.org/"), { method: "PROPFIND", headers: { depth: "0" }, body: "<propfind/>", redirect: "manual", signal: stop.signal });
+  console.log(answer.ok, answer.status, answer.redirected, answer.headers.get("dav"), await answer.text());
 }
 if (can.record) {
   const recording: Recording = await nt.device.record({ seconds: 60 });

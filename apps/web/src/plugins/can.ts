@@ -1,7 +1,7 @@
 // What plugins can do on this device, `nt.context.can` (docs/design/plugins/runtime.md#这台设备); the app's own
 // notifications go by it too (ai-notices.ts).
 
-import { app, desktopOs, harmonyComputer, phoneApp } from "../api/http";
+import { app, desktopOs, harmonyComputer, phoneApp, webLocal } from "../api/http";
 
 export const can = {
   notify: phoneApp || app === "desktop",
@@ -23,4 +23,6 @@ export const can = {
   location: app === "ios" || app === "harmony" || (app !== "desktop" && "geolocation" in navigator && isSecureContext),
   // ArkWeb and WebKitGTK leave asking for the microphone to the apps, which don't; a browser gives it over HTTPS alone.
   record: app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "mediaDevices" in navigator && "MediaRecorder" in globalThis,
+  // The server makes them, the app's own too; the browser's own, in it, could no more than the plugin.
+  fetch: !webLocal,
 };

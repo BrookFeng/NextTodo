@@ -143,12 +143,15 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- From tools that open links, with the text to add: nexttodo://add?text=… -->
+            <!-- From tools that open links, with the text to add: nexttodo://add?text=…; or the window of a
+                 plugin's shortcut: nexttodo://shortcut/<plugin>/<id>. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="nexttodo" android:host="add" />
+                <data android:scheme="nexttodo" />
+                <data android:host="add" />
+                <data android:host="shortcut" />
             </intent-filter>
         </activity>
 

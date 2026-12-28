@@ -5,7 +5,7 @@
 import type { Events, Nt } from "./api";
 import { goBy } from "../zoned-date";
 import { takeOver } from "./own-sounds";
-import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
+import type { Backdrop, Call, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 if (start.zone !== null) goBy(start.zone);
@@ -75,6 +75,33 @@ function call<T>(name: Call, ...args: unknown[]): Promise<T> {
   const id = calls++;
   send({ nt: "call", id, call: name, args });
   return new Promise((resolve, reject) => waiting.set(id, { resolve: resolve as (value: unknown) => void, reject }));
+}
+
+/** The answers that have no body, to `HEAD` none having one. */
+const BODILESS = [204, 205, 304];
+/** How many `nt.fetch` made so far, each stopped by its number. */
+let fetches = 0;
+
+/** `nt.fetch`: the browser's own reads what is asked for and makes the answer, only the request itself NextTodo's. */
+async function fetched(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const request = new Request(input, init);
+  const { url, method, redirect, signal } = request;
+  const asked: Fetching = { url, method, redirect, headers: [...request.headers], body: await request.arrayBuffer() };
+  if (signal.aborted) throw signal.reason;
+  const n = fetches++;
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      void call("fetch.stop", n);
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    call<Fetched>("fetch", n, asked)
+      .then(({ status, headers, body, url, redirected }) => {
+        const response = new Response(method === "HEAD" || BODILESS.includes(status) ? null : body, { status, headers });
+        resolve(Object.defineProperties(response, { url: { value: url }, redirected: { value: redirected } }));
+      })
+      .catch(reject);
+  });
 }
 
 const listeners = new Map<keyof Events, Set<(value: never) => void>>();
@@ -177,6 +204,7 @@ const nt: Nt = {
     openUrl: (url) => call("ui.openUrl", url),
     close: (result) => call("ui.close", result),
     dialog: (id, { title, args }) => call("ui.dialog", id, { title, args }),
+    showKeyboard: () => call("ui.showKeyboard"),
     pickTime: ({ at, value, optional }) => {
       const { x, y, width, height } = at.getBoundingClientRect();
       return call("ui.pickTime", { at: { x, y, width, height }, value, optional });
@@ -211,6 +239,7 @@ const nt: Nt = {
   actions: {
     handle: (id, handler) => void handlers.set(id, handler),
   },
+  fetch: fetched,
   history: (options) => call("history", options ?? {}),
   undo: (batch) => call("undo", batch),
   files: {

@@ -48,6 +48,7 @@ import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Palettes
+import cn.juniexd.nexttodo.PluginShortcuts
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
@@ -344,6 +345,7 @@ private fun cardViews(context: Context, widget: Int, shown: CardShown, card: Plu
         val does = b.does
         val tapped = when (does) {
             is CardButton.Open -> opening(context, card.plugin, does)
+            is CardButton.Shortcut -> PendingIntent.getActivity(context, 0, PluginShortcuts.intent(context, card.plugin, does.id), PendingIntent.FLAG_IMMUTABLE)
             is CardButton.Act -> if (shown.acts) CardCalls.intent(context, widget, card.plugin, card.name, does.action) else continue
         }
         val button = RemoteViews(context.packageName, R.layout.widget_card_button)

@@ -249,12 +249,13 @@ export interface PluginCard {
   html?: string;
 }
 
-/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it: what it is read out
- * as, and its left, top, right and bottom, as shares of the card's sides (`PictureButton` in
- * `apps/web/src/mobile/card-picture.ts`). */
+/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it, or the window of its
+ * shortcut, none where an earlier version of the app drew it: what it is read out as, and its left, top, right and bottom, as
+ * shares of the card's sides (`PictureButton` in `apps/web/src/mobile/card-picture.ts`). */
 export interface PictureButton {
-  page: string;
+  page: string | null;
   item: string | null;
+  shortcut?: string | null;
   label: string;
   at: number[];
 }

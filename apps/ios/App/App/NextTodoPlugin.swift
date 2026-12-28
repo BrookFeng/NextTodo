@@ -30,7 +30,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
-        "appIcon", "setAppIcon", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
+        "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
         "log", "shareLog",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
@@ -124,6 +124,25 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     @objc func openAppSettings(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!)
+            call.resolve()
+        }
+    }
+
+    /// Has the menu of the app's icon list the plugins' `shortcuts`, each by its link (docs/ios.md#插件的快捷入口): the system
+    /// shows the first four.
+    @objc func setShortcuts(_ call: CAPPluginCall) {
+        struct Shortcut: Decodable {
+            let plugin, id, title: String
+            let of: String?
+        }
+        let shortcuts = try! JSONDecoder().decode([Shortcut].self, from: Data(call.getString("shortcuts")!.utf8))
+        DispatchQueue.main.async {
+            // No picture of a plugin's own: the system takes its symbols and those in the app alone.
+            let icon = UIApplicationShortcutIcon(systemImageName: "puzzlepiece.extension")
+            UIApplication.shared.shortcutItems = shortcuts.map {
+                let link = "nexttodo://shortcut/\($0.plugin)/\($0.id)" as NSString
+                return UIApplicationShortcutItem(type: "shortcut", localizedTitle: $0.title, localizedSubtitle: $0.of, icon: icon, userInfo: ["link": link])
+            }
             call.resolve()
         }
     }
