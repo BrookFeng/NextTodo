@@ -853,13 +853,13 @@ fn by_number(all: &mut [(usize, Value)]) {
     let mut named = HashMap::new();
     for (_, s) in all.iter_mut() {
         if let Some(number) = s["number"].as_i64()
-            && let Some(name) = s.as_object_mut().and_then(|fields| fields.remove("ref"))
+            && let Some(Value::String(name)) = s.as_object_mut().and_then(|fields| fields.remove("ref"))
         {
-            named.insert(name.to_string(), number);
+            named.insert(name, number);
         }
     }
     for r in all.iter_mut().flat_map(|(_, s)| links(s)).flatten() {
-        if let Some(&number) = named.get(&r.to_string()) {
+        if let Some(&number) = r.as_str().and_then(|name| named.get(name)) {
             *r = number.into();
         }
     }
@@ -1547,6 +1547,11 @@ mod tests {
         let got = parse(answer, &shown).unwrap();
         let [Suggestion::Edit(one), Suggestion::Create(new), Suggestion::Order(order)] = got.as_slice() else { panic!("{got:?}") };
         assert_eq!((one.task, &*new.after, &*order.order), (tid(1), &[tid(1)][..], &[tid(4), tid(3)][..]));
+        // Told apart from its number, it isn't another's.
+        let got =
+            parse(r#"{"suggestions": [{"number": 1, "ref": 3, "title": "建好官网"}, {"number": 2, "requires": [3]}]}"#, &shown).unwrap();
+        let [Suggestion::Edit(_), Suggestion::Edit(two)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!((two.task, &*two.after), (tid(2), &[tid(3)][..]));
         // What comes after one there is, as theirs, said twice or not; but not where another has it the other way round.
         let answer = r#"{"suggestions": [{"number": 1, "required_by": [3, 4, "a"], "reason": "先做"}, {"number": 3, "requires": [1]}, {"ref": "a", "title": "看竞品", "requires": [2]}]}"#;
         let got = parse(answer, &shown).unwrap();

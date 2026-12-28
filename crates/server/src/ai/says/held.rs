@@ -177,8 +177,10 @@ impl Says {
         if alone && !self.tags.is_empty() && !fields.contains_key("tags") {
             fields.insert("tags".into(), self.tags.iter().map(Tag::as_str).collect());
         }
-        // The day before, as it was said, rather than on that date: it goes with what it is of, put off.
-        if self.has("the day before")
+        // The day before, as it was said, rather than on that date: it goes with what it is of, put off. Of several, which it is said of
+        // isn't sure.
+        if alone
+            && self.has("the day before")
             && let Some(due) = text(fields, "due").get(..10).and_then(date)
         {
             each(fields.get_mut("remind"), |r| {
@@ -718,6 +720,7 @@ mod tests {
             ),
             ("11 月 5 日 20 点提醒我 6 日 16 点复核前一天的日志", json!({ "due": "2026-11-06 16:00", "remind": "2026-11-05 20:00" })),
             ("每天定时做饭", json!({ "title": "做饭", "due": "2026-11-04", "repeat": "1d" })),
+            ("每天自动提醒我写日报", json!({ "title": "写日报", "due": "2026-11-04", "repeat": "1d" })),
         ] {
             assert_eq!(held(says(text), fields.clone()), fields, "{text}");
         }
@@ -725,6 +728,10 @@ mod tests {
         {
             assert_eq!(held(says(text), json!({ "due": "2026-11-05 15:00" }))["remind"], 0, "{text}");
         }
+        // Of several, which it is said of isn't told.
+        let mut meeting = json!({ "title": "开会", "due": "2026-11-07", "remind": "2026-11-06 20:00" });
+        says("6 号交报告，前一天提醒我；7 号开会，6 号晚上八点提醒我").hold(meeting.as_object_mut().unwrap(), false);
+        assert_eq!(meeting["remind"], "2026-11-06 20:00");
         // As quick add takes them.
         for (text, tags) in [
             ("#宝宝 周六打疫苗，见 #3", json!(["宝宝"])),

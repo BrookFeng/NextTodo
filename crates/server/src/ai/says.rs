@@ -358,20 +358,22 @@ fn reminded_then(text: &str) -> bool {
     hours(text) + usize::from(from_now(text)) == 1 && !text.contains('前') && text.split(CLAUSE_ENDS).any(then)
 }
 
-/// Whether one of `words` is what `then` begins with, but for when: `提醒` in `晚上八点提醒我`.
-fn right_after(then: &str, words: &[&str]) -> bool {
-    let when = |c: char| c.is_whitespace() || digit(c) || "个天周月年日星期礼拜早晚上下中午夜半凌晨点分时:：再就".contains(c);
-    words.iter().any(|w| then.trim_start_matches(when).starts_with(w))
+/// What `then` goes on with once it has said when: `提醒我` of `晚上八点提醒我`.
+fn after_when(then: &str) -> &str {
+    then.trim_start_matches(|c: char| c.is_whitespace() || digit(c) || "个天周月年日星期礼拜早晚上下中午夜半凌晨点分时:：再就".contains(c))
 }
 
 /// Whether `text` asks to be reminded the day before: `前一天晚上八点提醒我`.
 fn reminded_the_day_before(text: &str) -> bool {
-    ["前一天", "前一晚", "头天"].iter().any(|day| text.split(day).skip(1).any(|then| right_after(then, &REMINDERS)))
+    let asks = |then: &str| REMINDERS.iter().any(|w| after_when(then).starts_with(w));
+    ["前一天", "前一晚", "头天"].iter().any(|day| text.split(day).skip(1).any(asks))
 }
 
-/// Whether all `text` says is done every so often goes on by itself: `每周自动备份`, `每天凌晨自动跑`.
+/// Whether all `text` says is done every so often goes on by itself: `每周自动备份`, `每天凌晨自动跑`; not `每天自动提醒我`, of what one does.
 fn by_itself(text: &str) -> bool {
-    text.contains('每') && text.split('每').skip(1).all(|then| right_after(then, &["自动"]))
+    let tells = |what: &str| ["提醒", "通知", "叫", "喊", "推送", "弹", "响"].iter().any(|w| what.starts_with(w));
+    text.contains('每')
+        && text.split('每').skip(1).all(|then| after_when(then).strip_prefix("自动").is_some_and(|what| !tells(what.trim_start())))
 }
 
 /// Whether `text` says till when, or for how long, something goes on: `到 12 月 20 号`, `坚持 21 天`, `考试前每天`, `这个月，天天`.
