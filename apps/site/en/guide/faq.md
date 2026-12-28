@@ -108,7 +108,7 @@ An app password can read and write your files on Nutstore: don't post screenshot
 
 ### Nutstore says "The drive denied access (HTTP 403)" {#jianguoyun-403}
 
-If the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information. Attachments and large pictures use it up fastest, and plugins that save data often use a good part too. If you'd rather not wait, upgrade your Nutstore plan or use another drive: stop syncing first, then turn it on with the new drive, see [Sync through a cloud drive](./local#drive). It can also be a folder you may not write to: try a folder of your own.
+From 1.8 on, where Nutstore gives the reason the message says it, such as "Nutstore's data allowance for this cycle is used up". Earlier versions only say HTTP 403: if the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information. Attachments and large pictures use it up fastest, and plugins that save data often use a good part too. If you'd rather not wait, upgrade your Nutstore plan or use another drive: stop syncing first, then turn it on with the new drive, see [Sync through a cloud drive](./local#drive). It can also be a folder you may not write to: try a folder of your own.
 
 ### Signing in with Nutstore's address says "Server error (501)" {#jianguoyun-501}
 
