@@ -17,6 +17,45 @@ describe("a due written in a title", () => {
     ["今晚8点看球", "今晚8点", "2026-12-08", "20:00", "看球"],
     ["明早 7:30 跑步", "明早 7:30", "2026-12-09", "07:30", "跑步"],
     ["明晚聚餐", "明晚", "2026-12-09", undefined, "聚餐"],
+    // The week said apart from its day.
+    ["下周周五下午3点开会", "下周周五下午3点", "2026-12-18", "15:00", "开会"],
+    ["下星期的星期一 9:00 复盘", "下星期的星期一 9:00", "2026-12-14", "09:00", "复盘"],
+    ["本周周日晚上7点聚餐", "本周周日晚上7点", "2026-12-13", "19:00", "聚餐"],
+    // A date without 日 before a time.
+    ["12月31晚上8点跨年", "12月31晚上8点", "2026-12-31", "20:00", "跨年"],
+    ["1月3 14:00 面试", "1月3 14:00", "2027-01-03", "14:00", "面试"],
+    ["明年1月3下午2点面试", "明年1月3下午2点", "2027-01-03", "14:00", "面试"],
+    ["Dentist Dec 28, Monday 9am", "Dec 28, Monday 9am", "2026-12-28", "09:00", "Dentist"],
+    ["两周后下午3点复查", "两周后下午3点", "2026-12-22", "15:00", "复查"],
+    ["1个月后换滤芯", "1个月后", "2027-01-08", undefined, "换滤芯"],
+    ["一周后续费", "一周后", "2026-12-15", undefined, "续费"],
+    ["一周后续计划下午3点聊", "下午3点", "2026-12-08", "15:00", "一周后续计划聊"],
+    ["两周后期末考试", "两周后", "2026-12-22", undefined, "期末考试"],
+    ["复习3周 后天考试", "后天", "2026-12-10", undefined, "复习3周考试"],
+    ["Checkup in 2 weeks at 3pm", "in 2 weeks at 3pm", "2026-12-22", "15:00", "Checkup"],
+    ["从明天开始跑步", "从明天开始", "2026-12-09", undefined, "跑步"],
+    ["今早八点开会", "今早八点", "2026-12-08", "08:00", "开会"],
+    ["今晚上8点看球", "今晚上8点", "2026-12-08", "20:00", "看球"],
+    ["晚8点看球", "晚8点", "2026-12-08", "20:00", "看球"],
+    ["周五晚 7.30 看演出", "周五晚 7.30", "2026-12-11", "19:30", "看演出"],
+    ["明天早八点半出发", "明天早八点半", "2026-12-09", "08:30", "出发"],
+    ["傍晚6点散步", "傍晚6点", "2026-12-08", "18:00", "散步"],
+    ["周五凌晨2点抢票", "周五凌晨2点", "2026-12-11", "02:00", "抢票"],
+    ["今晚12点截止", "今晚12点", "2026-12-08", "23:59", "截止"],
+    ["周五24点前交报告", "周五24点前", "2026-12-11", "23:59", "交报告"],
+    ["今晚1点看球", "今晚1点", "2026-12-09", "01:00", "看球"],
+    ["周五晚上12点半看球", "周五晚上12点半", "2026-12-12", "00:30", "看球"],
+    ["今晚凌晨2点看球", "今晚凌晨2点", "2026-12-09", "02:00", "看球"],
+    ["今天凌晨2点看球", "今天凌晨2点", "2026-12-09", "02:00", "看球"],
+    ["半夜5点出发", "半夜5点", "2026-12-09", "05:00", "出发"],
+    ["夜里11点浇花", "夜里11点", "2026-12-08", "23:00", "浇花"],
+    ["一大早6点起床", "一大早6点", "2026-12-09", "06:00", "起床"],
+    ["Watch the game tonight 1am", "tonight 1am", "2026-12-09", "01:00", "Watch the game"],
+    ["Watch the game 1am tonight", "1am tonight", "2026-12-09", "01:00", "Watch the game"],
+    ["Submit it by 12am tonight", "by 12am tonight", "2026-12-08", "23:59", "Submit it"],
+    ["明天的例会", "明天的", "2026-12-09", undefined, "例会"],
+    ["周五前的周报", "周五前的", "2026-12-11", undefined, "周报"],
+    ["9.45 开会", "9.45", "2026-12-09", "09:45", "开会"],
     ["中午1点吃饭", "中午1点", "2026-12-08", "13:00", "吃饭"],
     ["周五开会", "周五", "2026-12-11", undefined, "开会"],
     ["星期二交", "星期二", "2026-12-08", undefined, "交"],
@@ -327,9 +366,79 @@ describe("a due written in a title", () => {
   });
 
   // Read over and over, a table's empty cells would hold up the page for seconds.
-  test.each(["12月25日", "25日", "明天", "上周五", "周五到", "周五、", "12月", "2026年", "Jan 19", "next week", "25-"])("long blanks after %s are read past at once", (day) => {
+  test.each(["12月25日", "25日", "明天", "上周五", "周五到", "周五、", "12月", "2026年", "Jan 19", "next week", "25-", "周一", "第1周", "下周", "两周", "每月1", "每两周", "从明天", "mon"])("long blanks after %s are read past at once", (day) => {
     const text = `${day}${" ".repeat(100_000)}交报告`;
     expect(findDue(text, now, "monday")?.date).toBe(findDue(`${day} 交报告`, now, "monday")?.date);
+  });
+
+  // As many as a pasted page can have.
+  test.each(["mon wed ", "周一、", "1天后、"])("%s over and over is several days", (days) => {
+    expect(findDue(days.repeat(20_000), now, "monday")).toBeNull();
+  });
+
+  test("the night's small hours are today's once it is past midnight", () => {
+    const late = { today: "2026-12-08", time: "00:30" };
+    expect(findDue("今晚1点看球", late, "monday")).toMatchObject({ date: "2026-12-08", time: "01:00" });
+    expect(findDue("明晚1点看球", late, "monday")).toMatchObject({ date: "2026-12-10", time: "01:00" });
+    for (const text of ["今天凌晨1点看球", "今晚凌晨1点看球"]) expect(findDue(text, late, "monday"), text).toMatchObject({ date: "2026-12-08", time: "01:00" });
+  });
+
+  test("最早, 最晚, 春晚 and 晚一点 say no part of the day, and 如今 no day", () => {
+    expect(read("最晚8点前交")).toMatchObject({ written: "8点前", time: "08:00" });
+    expect(read("春晚8点开始")).toMatchObject({ written: "8点", time: "08:00" });
+    expect(["晚一点去", "早点睡", "如今天气冷", "前晚8点"].map((text) => findDue(text, now, "monday"))).toEqual([null, null, null, null]);
+  });
+
+  test.each([
+    "次日8点集合",
+    "第二天早上8点出发",
+    "婚礼当晚8点彩排",
+    "前一天晚上8点收拾行李",
+    "补充第3-5点意见",
+    // By a name, or by the lunar calendar.
+    "元旦早上9点给妈打电话",
+    "国庆每天9点打卡",
+    "双十一晚上8点付尾款",
+    "大年初一早上8点拜年",
+    "八月十五晚上8点赏月",
+    "农历八月十五日晚上8点赏月",
+    "Christmas 9am church",
+    "Open gifts 9am on Christmas Day",
+    "Black Friday 9am shopping",
+    "上周周五下午3点的会",
+    "第三周周五下午3点考试",
+    "月初早上9点交房租",
+    "12月中旬下午3点体检",
+    "过两天下午3点取快递",
+    "两三天后下午3点取快递",
+    "两周后周五下午3点复查",
+    "三个月后的1号下午3点还款",
+    "Checkup in 2 weeks on Friday 3pm",
+    "三个月后勤保障方案",
+    "三个月后期制作预算",
+    "Pay rent in 3 months on the 1st at 9am",
+    "Review in 3 months on the last Friday at 3pm",
+    // Several.
+    "周六周日加班",
+    "Gym mon, wed and fri 7pm",
+    "Gym mon wed fri 7pm",
+    "1天后、3天后、7天后复习",
+    "一到两周后下午3点复查",
+    "3-5天后下午3点取快递",
+    "12月30日到31日每天9点查岗",
+    "下周每天早上7点跑步",
+    "下周一到周五每天早上7点跑步",
+    "mon-fri every day 9am standup",
+    "Run every day from Jan 1 to Jan 5 at 7am",
+    "从下个月开始每天9点打卡",
+    "每天从下个月开始早上8点吃药",
+    "每天从明年开始晚上9点写日记",
+    "每天从周一到周五开始早上8点打卡",
+    "Check sensors every day starting Monday through Friday at 9am",
+    "Review files every week from Jan 1 until Jan 31 at 3pm",
+    "从元旦起每天早上8点吃药",
+  ])("no day nor time to go by in %s", (text) => {
+    expect(findDue(text, now, "monday")).toBeNull();
   });
 
   test("one written as tomorrow says so, for the hours after midnight", () => {
@@ -431,6 +540,23 @@ describe("how often, written in a title", () => {
     ["Payroll every other week", "every other week", "2026-12-08", undefined, [2, "week"], "Payroll"],
     ["Rent every month on the 1st", "every month on the 1st", "2027-01-01", undefined, [1, "month"], "Rent"],
     ["Meds 9pm every day", "9pm every day", "2026-12-08", "21:00", [1, "day"], "Meds"],
+    // Every day of those named.
+    ["周一到周五每天早上7点跑步", "周一到周五每天早上7点", "2026-12-09", "07:00", [1, "week", [1, 2, 3, 4, 5]], "跑步"],
+    ["周六周日每天10点练琴", "周六周日每天10点", "2026-12-12", "10:00", [1, "week", [6, 7]], "练琴"],
+    ["工作日每晚8点背单词", "工作日每晚8点", "2026-12-08", "20:00", [1, "week", [1, 2, 3, 4, 5]], "背单词"],
+    ["每周一到周五每天早上7点跑步", "每周一到周五每天早上7点", "2026-12-09", "07:00", [1, "week", [1, 2, 3, 4, 5]], "跑步"],
+    // From the day said.
+    ["从明天开始每天早上7点跑步", "从明天开始每天早上7点", "2026-12-09", "07:00", [1, "day"], "跑步"],
+    ["每天从明天开始背单词", "每天从明天开始", "2026-12-09", undefined, [1, "day"], "背单词"],
+    ["每周从下周一开始 9:00 跑步", "每周从下周一开始 9:00", "2026-12-14", "09:00", [1, "week"], "跑步"],
+    ["1月1日起每周五交周报", "1月1日起每周五", "2027-01-01", undefined, [1, "week"], "交周报"],
+    ["Run every day starting tomorrow 7am", "every day starting tomorrow 7am", "2026-12-09", "07:00", [1, "day"], "Run"],
+    ["Sync Friday every 2 weeks 3pm", "Friday every 2 weeks 3pm", "2026-12-11", "15:00", [2, "week"], "Sync"],
+    // How often said last.
+    ["Pay rent on the 1st every month", "on the 1st every month", "2027-01-01", undefined, [1, "month"], "Pay rent"],
+    ["Pay on the 1st and 15th of each month", "on the 1st and 15th of each month", "2026-12-15", undefined, [1, "month", [1, 15]], "Pay"],
+    ["Reconcile on the last day of every month", "on the last day of every month", "2026-12-31", undefined, [1, "month", [31]], "Reconcile"],
+    ["Board first Monday of every month 10am", "first Monday of every month 10am", "2027-01-04", "10:00", [1, "month", [1], { nth: [1] }], "Board"],
   ])("%s", (text, written, date, time, repeat, rest) => {
     expect(often(text)).toEqual({ written, date, time, repeat, rest });
   });
@@ -459,6 +585,17 @@ describe("a span written in a title", () => {
     ["下午3点到4点开会", "下午3点到4点", "2026-12-08", "15:00", "16:00"],
     ["上午11点到下午1点 午餐", "上午11点到下午1点", "2026-12-08", "11:00", "13:00"],
     ["今晚8点到10点看球", "今晚8点到10点", "2026-12-08", "20:00", "22:00"],
+    ["今晚10点到12点看球", "今晚10点到12点", "2026-12-08", "22:00", "23:59"],
+    // From midnight on, the day after.
+    ["今晚12点到2点施工", "今晚12点到2点", "2026-12-09", "00:00", "02:00"],
+    ["夜里3点到5点停水", "夜里3点到5点", "2026-12-09", "03:00", "05:00"],
+    // In short.
+    ["下午3-5点开会", "下午3-5点", "2026-12-08", "15:00", "17:00"],
+    ["周五晚上七到九点上课", "周五晚上七到九点", "2026-12-11", "19:00", "21:00"],
+    ["Meeting 3-5pm", "3-5pm", "2026-12-08", "15:00", "17:00"],
+    ["Meeting 11:30-1pm", "11:30-1pm", "2026-12-08", "11:30", "13:00"],
+    ["Watch it tonight 1-2am", "tonight 1-2am", "2026-12-09", "01:00", "02:00"],
+    ["Watch it 12-2am tonight", "12-2am tonight", "2026-12-09", "00:00", "02:00"],
     // Started already today, tomorrow's, as a time alone.
     ["3点到4点半 打球", "3点到4点半", "2026-12-09", "03:00", "04:30"],
     ["两点到三点 午休", "两点到三点", "2026-12-09", "02:00", "03:00"],
@@ -476,6 +613,7 @@ describe("a span written in a title", () => {
   test("one ending no later than it starts, or the next day, is read as nothing, not even its start", () => {
     expect(span("15:00-14:00 开会")).toBeNull();
     expect(span("晚上10点到2点 夜车")).toBeNull();
+    expect(span("22:00到次日6:00 停机")).toBeNull();
   });
 
   test("a time followed by 到 and no other time is a time alone", () => {

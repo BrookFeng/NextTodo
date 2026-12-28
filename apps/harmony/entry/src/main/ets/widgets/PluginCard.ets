@@ -1,8 +1,8 @@
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { scaleOf, signedIn, toneOf } from './Frame';
-import { AppKept, Card, cardsOf, PluginCard } from './Kept';
-import { CardView, PluginCardView } from './View';
+import { AppKept, Card, cardsOf, PictureButton, PluginCard } from './Kept';
+import { CardView, PluginCardButton, PluginCardView } from './View';
 
 /** The “插件卡片” card (docs/android/widgets.md#插件卡片, docs/harmonyos.md#小组件): the card of a plugin's that was
  * picked, as Android draws it; the one the plugin draws itself as the page drew it, once it has. */
@@ -41,6 +41,16 @@ function fitted(p: PluginCard, height: number, scale: number): PluginCardView {
   };
 }
 
+/** `b`, on a card that `opens` its plugin, as links open a page of it (`apps/web/src/mobile/links.ts`). */
+const buttonOf = (opens: string, b: PictureButton): PluginCardButton => ({
+  opens: `${opens}?page=${encodeURIComponent(b.page)}${b.item === null ? '' : `&item=${encodeURIComponent(b.item)}`}`,
+  label: b.label,
+  left: b.at[0],
+  top: b.at[1],
+  width: b.at[2] - b.at[0],
+  height: b.at[3] - b.at[1],
+});
+
 /** What the card `id`, of `c`, shows: the card picked, opening its plugin; or how to pick one, opening the app's page
  * to, as none is or the one picked is gone; or that the app is signed out. */
 export function cardView(id: string, c: Card, kept: AppKept, say: resourceManager.ResourceManager, told?: string): CardView {
@@ -63,6 +73,7 @@ export function cardView(id: string, c: Card, kept: AppKept, say: resourceManage
   if (plugin !== undefined && drawn !== undefined && drawn.plugin === shown?.plugin && drawn.html === shown?.html) {
     plugin.day = drawn.day;
     plugin.night = drawn.night;
+    plugin.buttons = drawn.buttons?.map((b) => buttonOf(opens, b));
   }
   return {
     kind: 'card',

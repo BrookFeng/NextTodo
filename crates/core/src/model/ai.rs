@@ -3,9 +3,10 @@
 use crate::tr;
 
 use super::{
-    AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime, Occurrence, Picks,
-    Remind, RemindAt, Tag, TaskId, Time, Title, line, nullable,
+    ActionId, AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime,
+    MutationId, Occurrence, Picks, PluginId, Remind, RemindAt, RunId, Tag, TaskId, Time, Title, line, nullable,
 };
+use crate::ops::Op;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -238,6 +239,71 @@ pub struct Was {
     pub folder_id: Option<FolderId>,
 }
 
+/// What of a job is for plugins to do, by the actions they give (docs/ai.md#用插件的功能).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ForPlugins {
+    /// In the order they are to be done.
+    pub calls: Vec<PluginCall>,
+    /// What organizing would have added in their place, as the changes that add it: for the user to have that instead.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Op>>", optional)]
+    pub instead: Vec<Op>,
+    /// What was asked of them that they can't do, as the model says it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub cannot: Vec<String>,
+}
+
+/// An action of a plugin's for a job, as the model wrote it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginCall {
+    pub id: RunId,
+    pub plugin: PluginId,
+    pub action: ActionId,
+    #[ts(type = "Record<string, unknown>")]
+    pub args: serde_json::Map<String, serde_json::Value>,
+    /// What it does, in a sentence.
+    pub summary: String,
+    /// Tasks that are in the plugin instead once it is done, deleted then.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<TaskId>>", optional)]
+    pub moved: Vec<TaskId>,
+    pub state: CallState,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CallState {
+    /// For the user to have it done.
+    Waiting,
+    Running,
+    /// `made`, the changes it made and those applied for it before, are undone with it.
+    Done {
+        made: Vec<MutationId>,
+    },
+    /// `unsure`: it may have been done all the same, in part or whole; `made`, as of one done, what of it was seen.
+    Failed {
+        why: String,
+        unsure: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<MutationId>>", optional)]
+        made: Vec<MutationId>,
+    },
+}
+
+impl CallState {
+    /// The changes to undo with the one it ended by.
+    pub fn made(&self) -> &[MutationId] {
+        match self {
+            CallState::Done { made } | CallState::Failed { made, .. } => made,
+            CallState::Waiting | CallState::Running => &[],
+        }
+    }
+}
+
 /// What a recap's report goes over: the days from `from` to `to`, both in, and of the user's tasks those
 /// the recap's filter on the device that asked lets through.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -251,7 +317,15 @@ pub struct RecapOf {
     pub filter: Picks,
 }
 
-/// Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come;
+impl ForPlugins {
+    /// The calls not done yet.
+    pub fn left(&self) -> impl Iterator<Item = &PluginCall> {
+        self.calls.iter().filter(|c| !matches!(c.state, CallState::Done { .. }))
+    }
+}
+
+/// Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come, or stays for what
+/// plugins are to do of it;
 /// or to tidy the folder's open tasks, which stays with its suggestions until they are taken; or a
 /// request for a report on some days, which stays with the report.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -275,6 +349,10 @@ pub struct AiJob {
     /// Only when ready; none for a recap, as an empty list.
     #[serde(default)]
     pub suggestions: Option<Vec<Suggestion>>,
+    /// Only while ready, or running: its calls being done then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugins: Option<ForPlugins>,
     pub created_at: i64,
     pub updated_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]

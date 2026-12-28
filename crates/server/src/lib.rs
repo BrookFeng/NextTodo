@@ -318,6 +318,7 @@ pub fn app(state: AppState) -> Router {
         .route("/ai/test", post(ai::settings::test))
         .route("/ai/models", post(ai::settings::models))
         .route("/ai/jobs/{id}/run", post(ai::run))
+        .route("/ai/jobs/{id}/calls", post(ai::actions::run))
         .route("/ai/complete", post(ai::plugin::complete).layer(DefaultBodyLimit::max(ai::plugin::MAX_BODY)))
         .route("/ai/notes", get(ai::notes::get_notes).put(ai::notes::put_note))
         .route("/ai/usage", get(ai::usage::get_usage));

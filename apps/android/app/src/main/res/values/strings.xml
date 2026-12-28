@@ -187,6 +187,7 @@
     <string name="reading_changes">Reading the changes from the widgets and reminders</string>
     <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>
     <string name="updating_widgets">Updating the widgets</string>
+    <string name="adding_widget">Adding the widget</string>
     <string name="setting_widget_filter">Setting the widget\'s filter</string>
     <string name="naming_widget">Naming the widget</string>
     <string name="setting_widget_titled">Setting whether the widget shows titles</string>

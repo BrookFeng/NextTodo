@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { apply } from "./apply";
 import { type Data, emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
-import { copyFolder, copyName, copyTasks } from "./copy";
+import { copyFolder, copyName, copyPlace, copyTasks } from "./copy";
 import { checkFolderName } from "./text";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -19,6 +19,20 @@ test("a copy is named after the folder, or as a copy of it when that is taken", 
   const long = "長".repeat(100);
   expect([...copyName(long, taken([long]))]).toEqual([..."長".repeat(97), ..." 副本"]);
   expect(checkFolderName(copyName(long, taken([long, `${"長".repeat(97)} 副本`]))).ok).toBe(true);
+});
+
+test("a copy goes beside the folder, out of what is archived, into which nothing moves either", () => {
+  const d = fromSnapshot(emptySnapshot());
+  const [school, english, words] = [id(1), id(2), id(3)];
+  apply(d, [
+    { op: "folder.create", id: school, name: "学校" },
+    { op: "folder.create", id: english, name: "英语", parent_id: school },
+    { op: "folder.create", id: words, name: "词汇", parent_id: english },
+  ], cx);
+  expect([copyPlace(board(d), words), board(d).canMove(school, null), board(d).takes(english)]).toEqual([english, true, true]);
+  apply(d, [{ op: "folder.update", id: english, archived: true }, { op: "folder.create", id: id(4), name: "数学" }], cx);
+  expect([copyPlace(board(d), words), copyPlace(board(d), english)]).toEqual([school, school]);
+  expect([english, words, school].map((into) => board(d).canMove(id(4), into))).toEqual([false, false, true]);
 });
 
 test("a folder copies with all in it, open again, and its attachments referred to anew", () => {

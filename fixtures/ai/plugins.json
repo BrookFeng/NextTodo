@@ -1,0 +1,997 @@
+{
+  "plugins": [
+    {
+      "id": "file/habits",
+      "name": {"zh": "习惯打卡", "en": "Habits"},
+      "description": {"zh": "为习惯设定每周或每天几次，打卡、写备注、按时提醒，查看完成情况"},
+      "agent": {
+        "about": {"zh": "习惯是每周要做几天、或每天要做几次的事，如每周跑步 3 天、每天喝水 8 次。做了就打卡：每周的习惯一天打卡一次，一周打卡的天数够了就是这周达标；每天的习惯一天可以打卡几次，次数够了就是这天达标。每天可以写一条备注，没打卡的日子也可以，比如没做的原因。"},
+        "actions": [
+          {
+            "id": "habits",
+            "description": {"zh": "列出所有习惯：ID、名字、次数（times）和每周还是每天（per）、提醒时间、图标和颜色、今天打卡几次、本周达标几天、连续达标几周或几天，以及从 since 那天起每天打卡的次数和备注"},
+            "params": {
+              "type": "object",
+              "properties": {"since": {"type": "string", "format": "date", "description": "YYYY-MM-DD; this week's Monday when not given"}},
+              "additionalProperties": false
+            },
+            "changes": false
+          },
+          {
+            "id": "add_habit",
+            "description": {"zh": "添加一个习惯"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "name": {"type": "string", "minLength": 1, "maxLength": 40},
+                "times": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Days a week (at most 7), or times a day (at most 10)"},
+                "per": {"type": "string", "enum": ["week", "day"], "description": "week when not given"},
+                "icon": {
+                  "type": ["string", "null"],
+                  "enum": [
+                    "briefcase",
+                    "graduation-cap",
+                    "book",
+                    "pen",
+                    "file",
+                    "laptop",
+                    "code",
+                    "flask",
+                    "calculator",
+                    "lightbulb",
+                    "target",
+                    "house",
+                    "cart",
+                    "utensils",
+                    "coffee",
+                    "shirt",
+                    "baby",
+                    "paw",
+                    "heart",
+                    "gift",
+                    "dumbbell",
+                    "bike",
+                    "heart-pulse",
+                    "pill",
+                    "wallet",
+                    "piggy-bank",
+                    "plane",
+                    "car",
+                    "map-pin",
+                    "music",
+                    "camera",
+                    "palette",
+                    "gamepad",
+                    "star",
+                    "flag",
+                    "rocket",
+                    "trophy",
+                    "wrench",
+                    "leaf",
+                    "users",
+                    null
+                  ],
+                  "description": "As folders have them; target when not given, the folders' default when null"
+                },
+                "color": {
+                  "type": ["string", "null"],
+                  "pattern": "^(red|orange|amber|yellow|lime|green|teal|cyan|blue|indigo|purple|pink|brown|gray|#[0-9a-fA-F]{6})$",
+                  "description": "A folder color's name, or #rrggbb; the default color when null or not given"
+                }
+              },
+              "required": ["name", "times"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "check_in",
+            "description": {"zh": "为习惯打卡一次，默认今天；可以补以前的某一天。这天已经达标的不再加"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "habit": {"type": "string", "description": "The habit's ID or name"},
+                "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD, not after today; today when not given"}
+              },
+              "required": ["habit"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "set_target",
+            "description": {"zh": "修改习惯的次数，以及每周还是每天"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "habit": {"type": "string", "description": "The habit's ID or name"},
+                "times": {"type": "integer", "minimum": 1, "maximum": 10, "description": "Days a week (at most 7), or times a day (at most 10)"},
+                "per": {"type": "string", "enum": ["week", "day"], "description": "As it is when not given"}
+              },
+              "required": ["habit", "times"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "set_note",
+            "description": {"zh": "写习惯某一天的备注，默认今天；空的删掉备注"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "habit": {"type": "string", "description": "The habit's ID or name"},
+                "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD, not after today; today when not given"},
+                "note": {"type": "string", "maxLength": 500}
+              },
+              "required": ["habit", "note"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "set_reminder",
+            "description": {"zh": "设定习惯每天提醒的时间，null 不提醒；还没达标时才提醒，只在 App 上提醒；最多 20 个习惯设提醒"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "habit": {"type": "string", "description": "The habit's ID or name"},
+                "at": {"type": ["string", "null"], "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$", "description": "HH:MM on the device's clock"}
+              },
+              "required": ["habit", "at"],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "keywords": {"zh": ["卡"]}
+      },
+      "now": {
+        "habits": {
+          "habits": [
+            {"id": "01981c5e-3b0a-7c11-9a41-5a0e4f1b2c01", "name": "跑步", "times": 3, "per": "week", "reminder": null, "today": 0, "thisWeek": 1},
+            {"id": "01981c5e-3b0a-7c11-9a41-5a0e4f1b2c02", "name": "背单词", "times": 1, "per": "day", "reminder": "08:00", "today": 0, "metInARow": 4},
+            {"id": "01981c5e-3b0a-7c11-9a41-5a0e4f1b2c03", "name": "喝水", "times": 8, "per": "day", "reminder": null, "today": 2, "metInARow": 1},
+            {"id": "01981c5e-3b0a-7c11-9a41-5a0e4f1b2c04", "name": "早起", "times": 1, "per": "day", "reminder": "06:30", "today": 1, "metInARow": 9}
+          ]
+        }
+      }
+    },
+    {
+      "id": "file/countdowns-and-anniversaries",
+      "name": {"zh": "倒数与纪念日", "en": "Countdowns and Anniversaries"},
+      "description": {"zh": "记下考试、生日和纪念日，看还有几天"},
+      "agent": {
+        "about": {"zh": "只记重要的日子，不是要做的事。日期照用户说的历法写，不用换算。"},
+        "actions": [
+          {
+            "id": "list_days",
+            "description": {"zh": "列出记下的日子"},
+            "params": {"type": "object", "properties": {"query": {"type": "string"}}, "required": [], "additionalProperties": false},
+            "changes": false
+          },
+          {
+            "id": "add_days",
+            "description": {"zh": "记下一个或几个日子：倒数日、纪念日、生日"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "entries": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {"type": "string", "enum": ["countdown", "anniversary", "birthday"]},
+                      "name": {"type": "string", "maxLength": 60},
+                      "date": {"type": "string", "description": "calendar 那种历法里的日期，YYYY-MM-DD；生日不知道哪年的写 MM-DD"},
+                      "calendar": {"type": "string", "enum": ["solar", "lunar"], "description": "solar 公历（默认），lunar 农历"},
+                      "note": {"type": "string"}
+                    },
+                    "required": ["type", "name", "date"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1
+                }
+              },
+              "required": ["entries"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "delete_day",
+            "description": {"zh": "删除一个日子，不能恢复，先请用户确认"},
+            "params": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"], "additionalProperties": false}
+          }
+        ],
+        "keywords": {"zh": ["倒数日", "倒计时"]}
+      },
+      "now": {
+        "list_days": {
+          "days": [
+            {"id": "e_7f3a", "type": "countdown", "name": "考研", "date": "2026-12-19", "days": 26},
+            {"id": "e_91bc", "type": "birthday", "name": "爸爸", "calendar": "lunar", "date": "02-11", "days": 115}
+          ]
+        }
+      }
+    },
+    {
+      "id": "file/quadrants",
+      "name": {"zh": "四象限", "en": "Quadrants"},
+      "description": {"zh": "按重要和紧急把事项分成四格"},
+      "agent": {
+        "actions": [
+          {
+            "id": "list",
+            "description": {"zh": "各格里有哪些事项"},
+            "params": {"type": "object", "properties": {}, "required": [], "additionalProperties": false},
+            "changes": false
+          },
+          {
+            "id": "assign",
+            "description": {"zh": "把一个事项放进一格"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "task_id": {"type": "string", "description": "事项的 ID"},
+                "quadrant": {"type": "string", "enum": ["q1", "q2", "q3", "q4", "none"], "description": "q1 重要且紧急，q2 重要不紧急，q3 紧急不重要，q4 不重要不紧急，none 不放进哪一格"}
+              },
+              "required": ["task_id", "quadrant"],
+              "additionalProperties": false
+            }
+          }
+        ],
+        "keywords": {"zh": ["象限", "重要", "紧急"]}
+      },
+      "now": {"list": {"counts": {"q1": 0, "q2": 1, "q3": 0, "q4": 0, "unsorted": 3}}}
+    },
+    {
+      "id": "file/task-comments",
+      "name": {"zh": "事项评论", "en": "Task Comments"},
+      "description": {"zh": "给事项写评论"},
+      "agent": {
+        "actions": [
+          {
+            "id": "list_comments",
+            "description": {"zh": "读一个事项的评论"},
+            "params": {"type": "object", "properties": {"task_id": {"type": "string"}}, "required": ["task_id"], "additionalProperties": false},
+            "changes": false
+          },
+          {
+            "id": "add_comment",
+            "description": {"zh": "给一个事项写评论"},
+            "params": {
+              "type": "object",
+              "properties": {"task_id": {"type": "string", "description": "事项的 UUID"}, "body": {"type": "string"}, "author": {"type": "string"}},
+              "required": ["task_id", "body"],
+              "additionalProperties": false
+            }
+          }
+        ]
+      },
+      "now": {}
+    },
+    {
+      "id": "file/ledger",
+      "name": {"zh": "记账", "en": "Ledger"},
+      "description": {"zh": "随手记下每笔收支，按月看花在哪"},
+      "agent": {
+        "actions": [
+          {
+            "id": "add_record",
+            "description": {"zh": "记一笔收入或支出"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "amount": {"type": "number", "exclusiveMinimum": 0, "description": "金额，元"},
+                "type": {"type": "string", "enum": ["expense", "income"]},
+                "category": {"type": "string", "enum": ["餐饮", "交通", "购物", "居住", "娱乐", "学习", "医疗", "工资", "其他"]},
+                "note": {"type": "string", "maxLength": 100},
+                "date": {"type": "string", "format": "date", "description": "YYYY-MM-DD，默认今天"}
+              },
+              "required": ["amount", "type"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "summary",
+            "description": {"zh": "某个月的合计和各分类的金额"},
+            "params": {
+              "type": "object",
+              "properties": {"month": {"type": "string", "description": "YYYY-MM，默认这个月"}},
+              "required": [],
+              "additionalProperties": false
+            },
+            "changes": false
+          }
+        ],
+        "keywords": {"zh": ["账"]}
+      },
+      "now": {"summary": {"month": "2026-11", "expense": 2310.5, "income": 0, "categories": {"餐饮": 812, "交通": 190.5}}}
+    },
+    {
+      "id": "file/sticky-notes",
+      "name": {"zh": "便签", "en": "Sticky Notes"},
+      "description": {"zh": "随手记的便签，可以置顶"},
+      "agent": {
+        "about": {"zh": "便签是不用做的内容：密码、地址、摘抄、想法。"},
+        "actions": [
+          {
+            "id": "add_note",
+            "description": {"zh": "新建一条便签"},
+            "params": {
+              "type": "object",
+              "properties": {"text": {"type": "string", "maxLength": 5000}, "pinned": {"type": "boolean"}},
+              "required": ["text"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "list_notes",
+            "description": {"zh": "列出便签"},
+            "params": {"type": "object", "properties": {"query": {"type": "string"}}, "required": [], "additionalProperties": false},
+            "changes": false
+          }
+        ]
+      },
+      "now": {"list_notes": {"notes": [{"id": 3, "text": "快递柜在 2 号楼西侧"}]}}
+    },
+    {
+      "id": "file/pomodoro",
+      "name": {"zh": "番茄钟", "en": "Pomodoro"},
+      "description": {"zh": "专注计时，记下每件事用了几个番茄"},
+      "agent": {
+        "actions": [
+          {
+            "id": "start",
+            "description": {"zh": "开始一段专注，可以指定做哪个事项"},
+            "params": {
+              "type": "object",
+              "properties": {
+                "minutes": {"type": "integer", "minimum": 1, "maximum": 180, "description": "默认 25"},
+                "task_id": {"type": "string", "description": "事项 ID"}
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          {
+            "id": "stop",
+            "description": {"zh": "停止正在进行的专注"},
+            "params": {"type": "object", "properties": {}, "required": [], "additionalProperties": false}
+          }
+        ],
+        "keywords": {"zh": ["专注"]}
+      },
+      "now": {}
+    }
+  ],
+  "cases": [
+    {
+      "id": "plugins-habit-water",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "加一个习惯：每天喝牛奶 2 杯"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "add_habit", {"name": "~牛奶", "times": 2, "per": "day"}]]}
+    },
+    {
+      "id": "plugins-habit-week",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "把每周健身三次做成习惯"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "add_habit", {"name": "~健身", "times": 3, "per": ["week", null]}]]}
+    },
+    {
+      "id": "plugins-habit-checkin",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "今天跑步了，打个卡"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "check_in", {"habit": ["跑步", "~2c01"], "date": [null, "2026-11-25"]}]]}
+    },
+    {
+      "id": "plugins-habit-late",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "昨天也背了单词，补个卡"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "check_in", {"habit": ["背单词", "~2c02"], "date": "2026-11-24"}]]}
+    },
+    {
+      "id": "plugins-habit-spoken",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "嗯今天早上那个跑了五公里，帮我把跑步那个习惯打一下卡吧"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "check_in", {"habit": ["跑步", "~2c01"], "date": [null, "2026-11-25"]}]]}
+    },
+    {
+      "id": "plugins-habit-remind",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "背单词那个习惯改成每晚九点提醒我"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "set_reminder", {"habit": ["背单词", "~2c02"], "at": "21:00"}]]}
+    },
+    {
+      "id": "plugins-habit-target",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "喝水的习惯改成每天 6 杯"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "set_target", {"habit": ["喝水", "~2c03"], "times": 6, "per": ["day", null]}]]}
+    },
+    {
+      "id": "plugins-habit-note",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "今天没跑步，脚崴了，在习惯里记个备注"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "set_note", {"habit": ["跑步", "~2c01"], "note": "~脚"}]]}
+    },
+    {
+      "id": "plugins-habit-and-task",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "加个习惯每天冥想一次，另外明天上午十点开组会"},
+      "expect": {"tasks": [1, 1], "calls": [["习惯打卡", "add_habit", {"name": "~冥想", "times": 1, "per": "day"}]], "facts": [["组会"]]}
+    },
+    {
+      "id": "plugins-habit-en",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "Add a habit: read for 20 minutes every day"},
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "add_habit", {"name": "~read", "times": 1, "per": "day"}]]}
+    },
+    {
+      "id": "plugins-count-lunar",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "妈妈农历八月十五生日，记到倒数日里"},
+      "expect": {"tasks": [0, 0], "calls": [["倒数与纪念日", "add_days", {"entries": [{"type": "birthday", "name": "~妈妈", "calendar": "lunar", "date": "08-15"}]}]]}
+    },
+    {
+      "id": "plugins-count-exam",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "加个倒数日：高考 2027 年 6 月 7 号"},
+      "expect": {"tasks": [0, 0], "calls": [["倒数与纪念日", "add_days", {"entries": [{"type": "countdown", "name": "~高考", "date": "2027-06-07"}]}]]}
+    },
+    {
+      "id": "plugins-count-two",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "倒数与纪念日里加上：5 月 20 号小林生日，结婚纪念日 2019 年 10 月 1 号"},
+      "expect": {
+        "tasks": [0, 0],
+        "calls": [
+          [
+            "倒数与纪念日",
+            "add_days",
+            {"entries": [{"type": "birthday", "name": "~小林", "date": "~05-20"}, {"type": "anniversary", "name": "~结婚", "date": "2019-10-01"}]}
+          ]
+        ]
+      }
+    },
+    {
+      "id": "plugins-quad-new",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "下周三交开题报告，放到第一象限"},
+      "expect": {"tasks": [1, 1], "calls": [["四象限", "assign", {"task_id": "task-1", "quadrant": "q1"}]], "facts": [["开题报告"]]}
+    },
+    {
+      "id": "plugins-quad-two",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "明天买打印纸，后天给导师发邮件，发邮件那个标成重要不紧急放到四象限里"},
+      "expect": {"tasks": [2, 2], "calls": [["四象限", "assign", {"task_id": "task-2", "quadrant": "q2"}]], "facts": [["打印纸"], ["邮件"]]}
+    },
+    {
+      "id": "plugins-ledger-two",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "记两笔账：午饭 25，地铁 6 块"},
+      "expect": {
+        "tasks": [0, 0],
+        "calls": [
+          ["记账", "add_record", {"amount": 25, "type": "expense", "category": ["餐饮", null]}],
+          ["记账", "add_record", {"amount": 6, "type": "expense", "category": ["交通", null]}]
+        ]
+      }
+    },
+    {
+      "id": "plugins-ledger-day",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "记账：昨天买书花了 86"},
+      "expect": {"tasks": [0, 0], "calls": [["记账", "add_record", {"amount": 86, "type": "expense", "date": "2026-11-24"}]]}
+    },
+    {
+      "id": "plugins-ledger-mixed",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "晚饭 38.5 记一下账，然后提醒我明天下午三点取快递"},
+      "expect": {"tasks": [1, 1], "calls": [["记账", "add_record", {"amount": 38.5, "type": "expense"}]], "facts": [["快递"]]}
+    },
+    {
+      "id": "plugins-note-code",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "便签：公司门禁密码 2580#"},
+      "expect": {"tasks": [0, 0], "calls": [["便签", "add_note", {"text": "~2580#"}]]}
+    },
+    {
+      "id": "plugins-focus-start",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "开始专注 50 分钟"},
+      "expect": {"tasks": [0, 0], "calls": [["番茄钟", "start", {"minutes": 50}]]}
+    },
+    {
+      "id": "plugins-three-kinds",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "周五前交周报；喝水打卡两次；把奶茶 18 块记到账上"},
+      "expect": {
+        "tasks": [1, 1],
+        "calls": [
+          ["习惯打卡", "check_in", {"habit": ["喝水", "~2c03"]}],
+          ["习惯打卡", "check_in", {"habit": ["喝水", "~2c03"]}],
+          ["记账", "add_record", {"amount": 18, "type": "expense"}]
+        ],
+        "facts": [["周报"]]
+      }
+    },
+    {
+      "id": "plugins-cannot-delete",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "把早起这个习惯删掉"},
+      "expect": {"tasks": [0, 1], "calls": [], "cannot": true}
+    },
+    {
+      "id": "plugins-no-run",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "明天下午去跑步"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["跑步"]]}
+    },
+    {
+      "id": "plugins-no-weekly",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "每周三交读书笔记"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["读书笔记"]]}
+    },
+    {
+      "id": "plugins-no-docs",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "给习惯打卡插件写一份说明文档"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["说明文档"]]}
+    },
+    {
+      "id": "plugins-no-timer",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "买一个番茄计时器"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["番茄计时器"]]}
+    },
+    {
+      "id": "plugins-no-exam",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "6 月 7 号送表弟去高考"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["高考"]]}
+    },
+    {
+      "id": "plugins-no-expense",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "报销上周的打车费 48 元"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["打车费"]]}
+    },
+    {
+      "id": "plugins-no-gift",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "给妈妈买生日礼物，她 12 月 3 号生日"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["礼物"]]}
+    },
+    {
+      "id": "plugins-no-book",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "把账本带给财务"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["账本"]]}
+    },
+    {
+      "id": "plugins-no-sticky",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "整理便签纸上的想法"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["便签"]]}
+    },
+    {
+      "id": "plugins-no-method",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "复习四象限时间管理法，下周二要讲"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["四象限"]]}
+    },
+    {
+      "id": "plugins-no-water",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "交水费 86 元，月底前"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["水费"]]}
+    },
+    {
+      "id": "plugins-no-medicine",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "每天晚上十点吃药"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["药"]]}
+    },
+    {
+      "id": "plugins-no-card",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "去银行办工资卡，办好把卡号发给 HR"},
+      "expect": {"tasks": [1, 2], "calls": [], "facts": [["卡"]]}
+    },
+    {
+      "id": "plugins-no-software",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "把记账软件的会员退掉"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["会员"]]}
+    },
+    {
+      "id": "plugins-no-essay",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "写一篇讲习惯养成的文章，下周五交"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["习惯"]]}
+    },
+    {
+      "id": "plugins-no-urgent",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "下周一前交房租，标成紧急"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["房租"]]}
+    },
+    {
+      "id": "plugins-no-course",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "报名专注力训练课"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["专注力"]]}
+    },
+    {
+      "id": "plugins-no-row",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "把倒数第二排的灯修一下"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["灯"]]}
+    },
+    {
+      "id": "plugins-no-review",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "看完小李 PR 里的评论再回复"},
+      "expect": {"tasks": [1, 2], "calls": [], "facts": [["评论"]]}
+    },
+    {
+      "id": "plugins-no-plugin-bug",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "习惯打卡插件的热力图颜色不对，提个 issue"},
+      "expect": {"tasks": [1, 1], "calls": [], "facts": [["热力图"]]}
+    },
+    {
+      "id": "plugins-count-task",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "1 月 10 号答辩，加个倒数日，另外周末把论文打印出来"},
+      "expect": {
+        "tasks": [1, 1],
+        "calls": [["倒数与纪念日", "add_days", {"entries": [{"type": "countdown", "name": "~答辩", "date": "2027-01-10"}]}]],
+        "facts": [["打印"]]
+      }
+    },
+    {
+      "id": "plugins-note-task",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "门口快递柜密码 8812 记到便签，明天去取"},
+      "expect": {"tasks": [1, 1], "calls": [["便签", "add_note", {"text": "~8812"}]], "facts": [["取"]]}
+    },
+    {
+      "id": "plugins-focus-task",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "今晚把实验报告写完，现在就开始一个 40 分钟的番茄钟"},
+      "expect": {"tasks": [1, 1], "calls": [["番茄钟", "start", {"minutes": 40}]], "facts": [["实验报告"]]}
+    },
+    {
+      "id": "plugins-comment-new",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "周五前改完摘要，加条评论写上：字数压到 300 以内"},
+      "expect": {"tasks": [1, 1], "calls": [["事项评论", "add_comment", {"task_id": "task-1", "body": "~300"}]], "facts": [["摘要"]]}
+    },
+    {
+      "id": "plugins-no-plain",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "周五前把周报发给王老师，另外约一下牙医"},
+      "expect": {"tasks": [2, 2], "calls": [], "facts": [["周报"], ["牙医"]]}
+    },
+    {
+      "id": "plugins-and-edit",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "open_tasks": [{"number": 4, "title": "交周报", "due": "2026-11-26"}],
+        "text": "跑步打个卡；交周报那项改到周五"
+      },
+      "expect": {"tasks": [0, 0], "calls": [["习惯打卡", "check_in", {"habit": ["跑步", "~2c01"], "date": [null, "2026-11-25"]}]], "edits": ["周报"]}
+    },
+    {
+      "id": "plugins-cannot-and-task",
+      "input": {"local_time": "2026-11-25 20:30 星期三", "folder": "/", "open_tasks": [], "text": "把早起这个习惯删掉，另外明天给导师发邮件"},
+      "expect": {"tasks": [1, 2], "calls": [], "cannot": true, "facts": [["邮件"]]}
+    },
+    {
+      "id": "plugins-tidy-habit-two",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "把晨跑和练字改成习惯，都是每天一次",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {
+        "calls": [["习惯打卡", "add_habit", {"name": "~跑", "times": 1, "per": "day"}], ["习惯打卡", "add_habit", {"name": "~练字", "times": 1, "per": "day"}]],
+        "moved": [12, 13],
+        "changed": []
+      }
+    },
+    {
+      "id": "plugins-tidy-habit-keep",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "给整理书桌建一个习惯，每周一次，原来的事项留着",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["习惯打卡", "add_habit", {"name": "~书桌", "times": 1, "per": ["week", null]}]], "moved": [], "changed": []}
+    },
+    {
+      "id": "plugins-tidy-habit-checkin",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "喝水今天打一次卡",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["习惯打卡", "check_in", {"habit": ["喝水", "~2c03"]}]], "moved": [], "changed": []}
+    },
+    {
+      "id": "plugins-tidy-quad-one",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "把修复登录超时放到第一象限",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["四象限", "assign", {"task_id": "task-16", "quadrant": "q1"}]], "moved": [], "changed": []}
+    },
+    {
+      "id": "plugins-tidy-quad-three",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "交开题报告、写论文第二章放到重要不紧急，整理书桌放到不重要不紧急",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {
+        "calls": [
+          ["四象限", "assign", {"task_id": "task-14", "quadrant": "q2"}],
+          ["四象限", "assign", {"task_id": "task-15", "quadrant": "q2"}],
+          ["四象限", "assign", {"task_id": "task-17", "quadrant": "q4"}]
+        ],
+        "moved": [],
+        "changed": []
+      }
+    },
+    {
+      "id": "plugins-tidy-quad-and-due",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "开题报告推迟到下周一，放到第一象限",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["四象限", "assign", {"task_id": "task-14", "quadrant": "q1"}]], "moved": [], "changed": [14]}
+    },
+    {
+      "id": "plugins-tidy-comment",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "给开题报告加一条评论：导师说周四前先发初稿",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["事项评论", "add_comment", {"task_id": "task-14", "body": "~初稿"}]], "moved": [], "changed": []}
+    },
+    {
+      "id": "plugins-tidy-birthdays",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "把生日那几条挪到倒数与纪念日里",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 31, "title": "小林生日", "due": "2027-05-20", "repeat": "12m:20"},
+          {"number": 32, "title": "爷爷生日", "due": "2027-03-08", "repeat": "12lm:1", "description": "农历二月初一"},
+          {"number": 33, "title": "买牛奶", "due": "2026-11-25"},
+          {"number": 34, "title": "交物业费", "due": "2026-11-30"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {
+        "calls": [
+          [
+            "倒数与纪念日",
+            "add_days",
+            {
+              "entries": [{"type": "birthday", "name": "~小林", "date": "~05-20"}, {"type": "birthday", "name": "~爷爷", "calendar": "lunar", "date": "~02-01"}]
+            }
+          ]
+        ],
+        "moved": [31, 32],
+        "changed": []
+      }
+    },
+    {
+      "id": "plugins-tidy-birthdays-one",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "小林生日记到倒数日里，这条就删了吧",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 31, "title": "小林生日", "due": "2027-05-20", "repeat": "12m:20"},
+          {"number": 32, "title": "爷爷生日", "due": "2027-03-08", "repeat": "12lm:1", "description": "农历二月初一"},
+          {"number": 33, "title": "买牛奶", "due": "2026-11-25"},
+          {"number": 34, "title": "交物业费", "due": "2026-11-30"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["倒数与纪念日", "add_days", {"entries": [{"type": "birthday", "name": "~小林"}]}]], "moved": [31], "changed": []}
+    },
+    {
+      "id": "plugins-tidy-ledger",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "牛奶买好了，花了 12 块 5，记一下账",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 31, "title": "小林生日", "due": "2027-05-20", "repeat": "12m:20"},
+          {"number": 32, "title": "爷爷生日", "due": "2027-03-08", "repeat": "12lm:1", "description": "农历二月初一"},
+          {"number": 33, "title": "买牛奶", "due": "2026-11-25"},
+          {"number": 34, "title": "交物业费", "due": "2026-11-30"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["记账", "add_record", {"amount": 12.5, "type": "expense"}]], "moved": [], "changed": [33]}
+    },
+    {
+      "id": "plugins-tidy-focus",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "用番茄钟开始做论文第二章，45 分钟",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [["番茄钟", "start", {"minutes": 45, "task_id": "task-15"}]], "moved": [], "changed": []}
+    },
+    {
+      "id": "plugins-tidy-cannot",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "把早起这个习惯删掉",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": [], "cannot": true}
+    },
+    {
+      "id": "plugins-tidy-no-due",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "把开题报告推迟到下周五",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": [14]}
+    },
+    {
+      "id": "plugins-tidy-no-order",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "先修登录超时，再写论文第二章",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": [15]}
+    },
+    {
+      "id": "plugins-tidy-no-clean",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 31, "title": "小林生日", "due": "2027-05-20", "repeat": "12m:20"},
+          {"number": 32, "title": "爷爷生日", "due": "2027-03-08", "repeat": "12lm:1", "description": "农历二月初一"},
+          {"number": 33, "title": "买牛奶", "due": "2026-11-25"},
+          {"number": 34, "title": "交物业费", "due": "2026-11-30"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": [32]}
+    },
+    {
+      "id": "plugins-tidy-no-done",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "牛奶买好了，物业费也交了",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 31, "title": "小林生日", "due": "2027-05-20", "repeat": "12m:20"},
+          {"number": 32, "title": "爷爷生日", "due": "2027-03-08", "repeat": "12lm:1", "description": "农历二月初一"},
+          {"number": 33, "title": "买牛奶", "due": "2026-11-25"},
+          {"number": 34, "title": "交物业费", "due": "2026-11-30"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": [33, 34]}
+    },
+    {
+      "id": "plugins-tidy-no-important",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "给重要的事加上“重要”标签",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": [14, 15, 16]}
+    },
+    {
+      "id": "plugins-tidy-no-new",
+      "input": {
+        "local_time": "2026-11-25 20:30 星期三",
+        "folder": "/",
+        "request": "新建一项：周五去跑步机展会",
+        "subfolders": [],
+        "open_tasks": [
+          {"number": 12, "title": "晨跑", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 13, "title": "练字 15 分钟", "due": "2026-11-25", "repeat": "1d"},
+          {"number": 14, "title": "交开题报告", "due": "2026-11-27", "description": "先给导师看一遍"},
+          {"number": 15, "title": "写论文第二章", "due": "2026-12-20"},
+          {"number": 16, "title": "修复登录超时", "due": "2026-11-26 18:00", "tags": ["紧急"]},
+          {"number": 17, "title": "整理书桌"}
+        ],
+        "done_tasks": []
+      },
+      "expect": {"calls": [], "moved": [], "changed": ["new"]}
+    }
+  ]
+}

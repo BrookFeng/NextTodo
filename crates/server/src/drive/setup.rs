@@ -330,7 +330,7 @@ pub async fn delete(State(st): State<AppState>, auth: Auth, query: Result<Query<
             // Syncs on as before, through the same drive.
             Drive::start(&st, dir.clone(), drive.remote()).await.map_err(internal)?;
             if let Some(drive) = st.drive.current().await {
-                crate::ai::cut_rounds(&st, &drive, ended, &crate::ai::stopped());
+                crate::ai::cut_rounds(&st, &drive, ended, crate::ai::stopped());
             }
             return Err(e);
         }

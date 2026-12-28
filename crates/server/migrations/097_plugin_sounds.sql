@@ -1,0 +1,2 @@
+-- Plugins' packages may have sounds (docs/design/plugins/runtime.md#声音). The tables stay as they are, but older versions
+-- must turn down snapshots and backups with them.

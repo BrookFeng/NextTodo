@@ -134,6 +134,12 @@ export function set(d: Data, e: Effect, side: "before" | "after") {
   else items.delete(id);
 }
 
+/** What is in the place of what `e` changed, if anything. */
+export function inPlaceOf(d: Data, e: Exclude<Effect, { kind: "prefs" }>): Item<List> | null {
+  const { list, key }: Kind<List> = KINDS[e.kind];
+  return (d[list] as Map<string, Item<List>> | undefined)?.get(key((e.before ?? e.after)!)) ?? null;
+}
+
 /** Equal as data: entities and their fields are plain JSON, their keys in whatever order they were given, as the
  * server compares them. */
 export function same(a: unknown, b: unknown): boolean {

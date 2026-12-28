@@ -5,7 +5,7 @@ use crate::VERSION;
 use clap::{Args, Parser, Subcommand};
 use nexttodo_core::tr;
 use serde::{Serialize, Serializer};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -48,6 +48,8 @@ pub enum Command {
     Log(LogArgs),
     #[command(about = tr!("AI 整理的请求：等待、正在整理和失败的"))]
     Jobs,
+    #[command(name = "ai-notes", about = tr!("AI 说明：给 AI 整理的长期要求。不指定说明时列出，指定时设置该文件夹的"))]
+    AiNotes(AiNotesArgs),
     #[command(about = tr!("用户的设备：手机还是电脑、哪种 App；网页和桌面 App 另显示隐私锁和锁定状态"))]
     Devices,
     #[command(about = tr!("修改一台设备的名称或备注"))]
@@ -64,6 +66,8 @@ pub enum Command {
     Scope(ScopeArgs),
     #[command(name = "auto-update", about = tr!("设置从 GitHub 安装的插件是否每天自动更新"))]
     AutoUpdate(AutoUpdateArgs),
+    #[command(name = "plugin-ai", about = tr!("设置 App 里的 AI 怎么使用有动作的插件：先确认、直接执行或不使用"))]
+    PluginAi(PluginAiArgs),
     #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或更新已安装的插件"))]
     Install(InstallArgs),
     #[command(about = tr!("将插件退回上一个版本，数据恢复到更新前"))]
@@ -94,10 +98,10 @@ pub enum Command {
     Skip(TasksArgs),
     #[command(about = tr!("稍后提醒：到时候提醒我一次，不改事项的提醒设置"))]
     Snooze(SnoozeArgs),
-    #[command(about = tr!("暂停事项：等别人回复、先放一放，期间不在 next 中，也不提醒"))]
+    #[command(about = tr!("暂停事项（编号），或归档文件夹（路径）：期间不在 next 中，也不提醒"))]
     Pause(PauseArgs),
-    #[command(about = tr!("恢复暂停的事项：重复的截止已过时从今天接着算"))]
-    Resume(TasksArgs),
+    #[command(about = tr!("恢复暂停的事项或归档的文件夹：重复的截止已过时从今天接着算"))]
+    Resume(ResumeArgs),
     #[command(about = tr!("新建文件夹，缺少的上级一并新建"))]
     Mkdir(MkdirArgs),
     #[command(about = tr!("文件夹或附件改名"))]
@@ -630,13 +634,20 @@ pub struct TasksArgs {
 
 #[derive(Args, Serialize)]
 pub struct PauseArgs {
-    #[arg(required = true, value_parser = task, help = task_help())]
-    pub tasks: Vec<String>,
+    #[arg(required = true, help = tr!("要暂停的事项和要归档的文件夹"))]
+    #[serde(skip)]
+    pub items: Vec<String>,
     #[arg(long, allow_hyphen_values = true, conflicts_with = "no_note", help = tr!("在等什么，如“等房东回复”；已暂停的也可再改"))]
     pub note: Option<String>,
     #[arg(long, help = tr!("清除在等什么"))]
     #[serde(skip_serializing_if = "unset")]
     pub no_note: bool,
+}
+
+#[derive(Args)]
+pub struct ResumeArgs {
+    #[arg(required = true, help = tr!("要恢复的事项和文件夹"))]
+    pub items: Vec<String>,
 }
 
 #[derive(Args, Serialize)]
@@ -652,6 +663,16 @@ pub struct DescribeArgs {
     #[arg(required_unless_present = "clear", allow_hyphen_values = true, help = tr!("描述，Markdown"))]
     pub description: Option<String>,
     #[arg(long, conflicts_with = "description", help = tr!("清除描述"))]
+    pub clear: bool,
+}
+
+#[derive(Args)]
+pub struct AiNotesArgs {
+    #[arg(help = tr!("文件夹路径：仅指定它时，列出适用于它的说明；/ 的说明适用于所有文件夹"))]
+    pub folder: Option<String>,
+    #[arg(allow_hyphen_values = true, help = tr!("新的说明，最多 2000 字，整段替换"))]
+    pub text: Option<String>,
+    #[arg(long, requires = "folder", conflicts_with = "text", help = tr!("清除该文件夹的说明"))]
     pub clear: bool,
 }
 
@@ -841,6 +862,14 @@ pub struct AutoUpdateArgs {
 }
 
 #[derive(Args)]
+pub struct PluginAiArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
+    #[arg(value_name = "use", value_parser = ["confirm", "run", "off"], help = tr!("confirm 先确认，run 直接执行，off 不使用"))]
+    pub ai: String,
+}
+
+#[derive(Args)]
 pub struct ScopeArgs {
     #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
     pub plugin: String,
@@ -973,6 +1002,17 @@ pub fn is_task(item: &str) -> bool {
 /// Splits arguments into tasks and folder paths.
 pub fn items(items: &[String]) -> (Vec<&str>, Vec<&str>) {
     items.iter().map(String::as_str).partition(|item| is_task(item))
+}
+
+/// `args` with the tasks and folders among `list`, as `move` takes them; none of either not sent, as `unset` has it.
+pub fn with_items(mut args: Value, list: &[String]) -> Value {
+    let (tasks, folders) = items(list);
+    for (key, given) in [("tasks", tasks), ("folders", folders)] {
+        if !given.is_empty() {
+            args[key] = given.into();
+        }
+    }
+    args
 }
 
 /// Whether a flag or list wasn't given; it is then not sent, as servers before it turn down arguments they

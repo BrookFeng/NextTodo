@@ -48,6 +48,8 @@ struct Index {
         .domStorageAccess(true)
         .databaseAccess(true)
         .fileAccess(false)
+        // Sounds before the page is touched, as the other apps let it.
+        .mediaPlayGestureAccess(false)
         // Local mode's server is at http://127.0.0.1.
         .mixedMode(MixedMode.All)
         .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)

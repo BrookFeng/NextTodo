@@ -8,7 +8,7 @@ mod lists;
 mod plugins;
 mod task;
 
-pub use account::{ai_usage, devices, jobs, prefs};
+pub use account::{ai_notes, ai_usage, devices, jobs, prefs};
 pub use agenda::{agenda, recap};
 pub use graph::graph;
 pub use history::log;
@@ -20,13 +20,13 @@ use std::collections::HashMap;
 
 use nexttodo_core::board::{Board, Snapshot};
 use nexttodo_core::model::{BadgePlace, Enabled, FilterDue, FilterState, Filters, Package, Picks, PluginId, Share, TaskId};
-use nexttodo_core::{i18n, tr};
+use nexttodo_core::{filter, i18n, tr};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::args::Asked;
 use super::text::{self, usernames};
-use super::{assignee, find_folder};
+use super::{assignee, find_folder, open_folder};
 use crate::error::ApiError;
 use crate::store;
 
@@ -91,7 +91,7 @@ fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDu
         .collect::<Result<_, _>>()?;
     let picks = Picks {
         starred: a.starred,
-        folders: if all { Vec::new() } else { paths.iter().map(|f| find_folder(b, f)).collect::<Result<_, _>>()? },
+        folders: if all { Vec::new() } else { paths.iter().map(|f| open_folder(b, f)).collect::<Result<_, _>>()? },
         direct: a.direct,
         tags: a.tags.to_vec(),
         except_folders,
@@ -119,10 +119,10 @@ fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterD
             tr!("未找到筛选“{{name}}”，现有 {{names}}", name = name, names = names.join(&tr!("、")))
         }));
     };
-    if !f.folders.is_empty() && !f.folders.iter().any(|f| f.is_none_or(|id| b.in_tree(id))) {
-        return Err(ApiError::not_found(tr!("筛选“{{name}}”所选的文件夹已不在", name = name)));
-    }
     let mut picks = f.picks();
+    if filter::folders_gone(b, &picks) {
+        return Err(ApiError::not_found(tr!("筛选“{{name}}”所选的文件夹已不在或已归档", name = name)));
+    }
     // By the badges the devices filter by, of the plugins on on any.
     let filters = |p: &PluginId| {
         let by = |k: &Package| k.manifest.badges.as_ref().is_some_and(|b| b.filter);

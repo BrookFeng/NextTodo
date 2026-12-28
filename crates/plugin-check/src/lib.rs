@@ -387,6 +387,8 @@ const CSS_SIZE: usize = 8 * 1024;
 const SCREENSHOT_SIZE: usize = 1024 * 1024;
 /// The biggest a theme's sound is to be (docs/design/plugins/package.md#插件包).
 const SOUND_SIZE: usize = 200 * 1024;
+/// The biggest a sound of the plugin's own is to be (docs/design/plugins/runtime.md#声音).
+const OWN_SOUND_SIZE: usize = 1024 * 1024;
 /// The biggest a theme's font or picture is to be (docs/design/plugins/theme.md).
 const THEME_FILE_SIZE: usize = 4 * 1024 * 1024;
 
@@ -409,7 +411,7 @@ pub fn is_svg(b: &[u8]) -> bool {
 }
 
 /// The icons of package `u` that are not SVG, its screenshots not PNG, JPEG or WebP, as they are shown, or too big; and
-/// its themes' sounds not MP3 or WAV, pictures not PNG, JPEG or WebP and fonts not WOFF2, or too big.
+/// its own and its themes' sounds not MP3 or WAV, pictures not PNG, JPEG or WebP and fonts not WOFF2, or too big.
 fn media(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
@@ -434,6 +436,13 @@ fn media(u: &Unpacked) -> Vec<String> {
             said.push(tr!("音效 {{file}} 应为 MP3 或 WAV 文件", file = p.as_str()));
         } else if bytes(p).len() > SOUND_SIZE {
             said.push(tr!("音效 {{file}} 不应超过 200 KB", file = p.as_str()));
+        }
+    }
+    for p in m.sounds.iter().flatten().map(|s| &s.file).collect::<BTreeSet<_>>() {
+        if !audio(bytes(p)) {
+            said.push(tr!("音效 {{file}} 应为 MP3 或 WAV 文件", file = p.as_str()));
+        } else if bytes(p).len() > OWN_SOUND_SIZE {
+            said.push(tr!("音效 {{file}} 不应超过 1 MB", file = p.as_str()));
         }
     }
     for p in m.themes.iter().flat_map(PluginTheme::backgrounds).flat_map(|i| [&i.light, &i.dark]).collect::<BTreeSet<_>>() {
@@ -552,6 +561,7 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("nt.device.paste", "clipboard", !asked(Permission::Clipboard) && uses(html, "nt.device.paste(")),
         ("nt.backup", "backup", !asked(Permission::Backup) && uses(html, "nt.backup(")),
         ("nt.device.location", "location", !asked(Permission::Location) && uses(html, "nt.device.location(")),
+        ("nt.device.record", "microphone", !asked(Permission::Microphone) && uses(html, "nt.device.record(")),
         ("nt.auth.signIn", "network", !asked(Permission::Network) && uses(html, "nt.auth.signIn(")),
     ]
     .into_iter()

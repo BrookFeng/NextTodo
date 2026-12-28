@@ -25,9 +25,13 @@ export function copyName(name: string, taken: (n: string) => boolean): string {
   }
 }
 
-/** Where a copy of `f` goes unless said: beside it, or, shared with the user, at their root. */
-export const copyPlace = (board: Board, f: FolderId): FolderId | null =>
-  board.sharedWithMe().some((s) => s.id === f) ? null : board.parent(f);
+/** Where a copy of `f` goes unless said: beside it, out of an archived folder, or, shared with the user, at their root. */
+export function copyPlace(board: Board, f: FolderId): FolderId | null {
+  if (board.sharedWithMe().some((s) => s.id === f)) return null;
+  let place = board.parent(f);
+  for (let away = board.archived(place); away; away = board.archived(place)) place = board.parent(away);
+  return place;
+}
 
 /** The changes that copy folder `f` into `parent` as folder `root`, named `name`, at `sort_key`
  * there: its subfolders, its tasks open again, the dependencies between them, and their attachments;

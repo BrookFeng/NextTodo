@@ -5,6 +5,7 @@ mod common;
 
 mod accounts;
 mod ai;
+mod ai_plugins;
 mod api;
 mod apply;
 mod attachments;

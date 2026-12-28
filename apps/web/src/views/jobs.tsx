@@ -2,29 +2,35 @@
 // at the top of their folder and of what is next; and what can be done with each. See
 // docs/ai.md#整理请求.
 
-import { CircleAlert, FilePlus, Lightbulb, LoaderCircle, RotateCw, Sparkles, WandSparkles } from "lucide-react";
+import { CircleAlert, FilePlus, Lightbulb, LoaderCircle, Play, RotateCw, Sparkles, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useAiVision } from "../ai";
 import type { AiJob } from "../api/types/AiJob";
 import { isPicture, seesAny } from "../attach";
+import { callsLeft, failureOf, hasInstead } from "../domain/calls";
 import { asIs, filesOf, firstLine, originalTaskOps } from "../domain/jobs";
 import type { Board } from "../domain/board";
 import { blank, checkJobText } from "../domain/text";
 import { jobReminders } from "../remind-settings";
 import { useCommit, useConnection, useSession, useUndo, useView } from "../session";
 import { Modal, useFeedback } from "../ui/feedback";
-import { Icon, Trash2 } from "../ui/icons";
+import { Icon, Puzzle, Trash2 } from "../ui/icons";
 import { ContextMenu, type MenuItem } from "../ui/menu";
+import { Calls, pluginNamed, useCallActions, useRunCalls } from "./calls";
 import { useTidy } from "./FolderMenu";
 import { Suggestions } from "./suggestions";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 
 /** A job's row's title: its text's first line; with none, what its files are (docs/ai.md#附件); for a
- * tidying, what it is. */
+ * tidying, what it is; for one plugins are to do something of, what. */
 function heading(j: AiJob, board: Board): string {
   if (j.kind === "tidy") return tr("整理已有事项");
+  if (j.plugins) {
+    const calls = callsLeft(j);
+    return calls.length === 1 ? calls[0].summary : calls.length ? tr("{{count}} 个插件动作", { count: calls.length }) : (j.plugins.cannot?.[0] ?? "");
+  }
   const line = firstLine(j);
   if (line) return line;
   const files = filesOf(j, board);
@@ -33,10 +39,19 @@ function heading(j: AiJob, board: Board): string {
   return files.every((a) => isPicture(a.type)) ? tr("{{count}} 张图片", { count: files.length }) : tr("{{count}} 个附件", { count: files.length });
 }
 
-function status(j: AiJob): string {
+function status(j: AiJob, board: Board): string {
   if (j.state === "waiting") return tr("等待整理");
-  if (j.state === "running") return tr("正在整理");
-  if (j.state === "ready") return j.suggestions!.length ? tr("{{count}} 条建议，待确认", { count: j.suggestions!.length }) : tr("无需修改");
+  if (j.state === "running") return j.plugins ? tr("正在执行") : tr("正在整理");
+  if (j.state === "ready") {
+    const calls = callsLeft(j);
+    const failed = calls.map(failureOf).find((f) => f !== null);
+    if (failed) return failed.unsure ? failed.why : tr("执行失败：{{why}}", { why: failed.why });
+    if (j.plugins && j.kind === "organize") return [calls.length ? [...new Set(calls.map((c) => pluginNamed(board, c.plugin)))].join(tr("、")) : tr("插件无法处理"), firstLine(j)].filter(Boolean).join(" · ");
+    const [suggested, asked] = [j.suggestions!.length, calls.length];
+    if (suggested && asked) return tr("{{suggestions}}、{{calls}}，待确认", { suggestions: tr("{{count}} 条建议", { count: suggested }), calls: tr("{{count}} 个插件动作", { count: asked }) });
+    if (asked) return tr("{{count}} 个插件动作，待确认", { count: asked });
+    return suggested ? tr("{{count}} 条建议，待确认", { count: suggested }) : (j.plugins?.cannot?.[0] ?? tr("无需修改"));
+  }
   // Not a failure: what was left for tidying the folder says so.
   return j.to_tidy ? `${j.error}` : tr("整理失败：{{error}}", { error: j.error });
 }
@@ -82,7 +97,9 @@ export function JobRows({ jobs, board, path }: { jobs: AiJob[]; board: Board; pa
         <JobRow key={j.id} job={j} board={board} path={path} onOpen={() => setOpen(j)} onTidy={() => tidy.start(j.folder_id, j)} />
       ))}
       {shown &&
-        (shown.state === "ready" ? (
+        (shown.plugins && shown.kind === "organize" ? (
+          <Calls job={shown} board={board} onRemove={() => actions.remove(shown)} onClose={close} />
+        ) : shown.state === "ready" ? (
           <Suggestions job={shown} board={board} onRetry={() => actions.retry(shown)} onClose={close} />
         ) : (
           // Afresh once left for tidying, with what was taken out of its text.
@@ -104,13 +121,22 @@ const TO_TIDY = tr("交给 AI 整理事项");
 
 function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Board; path?: boolean; onOpen(): void; onTidy(): void }) {
   const actions = useJobActions();
+  const run = useRunCalls();
+  const { asTasks } = useCallActions();
   const paths = useFolderPaths();
   const retries = j.state === "failed" && !j.to_tidy;
+  // What is for plugins alone, but for what they can't do.
+  const calls = j.kind === "organize" && j.plugins && j.state === "ready" ? callsLeft(j) : null;
+  // One that may have been done is looked at first.
+  const one = calls?.length === 1 && !failureOf(calls[0])?.unsure ? calls[0] : null;
+  const again = one && failureOf(one) ? tr("重试") : tr("执行");
   const menu: MenuItem[] = [
+    ...(one ? [{ icon: Play, label: again, onSelect: () => void run(j, [one]) }] : calls?.length ? [{ icon: Puzzle, label: tr("查看"), onSelect: onOpen }] : []),
+    ...(calls && hasInstead(j) ? [{ icon: FilePlus, label: tr("改为事项"), onSelect: () => asTasks(j) }] : []),
     ...(j.to_tidy ? [{ icon: WandSparkles, label: TO_TIDY, onSelect: onTidy }] : []),
     ...(retries ? [{ icon: RotateCw, label: tr("重试"), onSelect: () => actions.retry(j) }] : []),
     ...(retries && j.kind === "organize" && asIs(j, board) ? [{ icon: FilePlus, label: tr("按原文添加"), onSelect: () => actions.addAsIs(j, board) }] : []),
-    ...(j.state === "ready"
+    ...(j.state === "ready" && !calls
       ? [
           { icon: Lightbulb, label: tr("查看建议"), onSelect: onOpen },
           { icon: RotateCw, label: tr("重新整理"), onSelect: () => actions.retry(j) },
@@ -123,13 +149,13 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
       <div className={`row job ${j.state}`} onClick={onOpen}>
         <div className="row-inner">
           <span className="job-ic">
-            <Icon of={STATE_ICONS[j.state]} size={20} />
+            <Icon of={calls ? Puzzle : STATE_ICONS[j.state]} size={20} />
           </span>
           <button type="button" className="task-main">
             <span className="task-title">{heading(j, board)}</span>
             <span className="task-meta">
               {path && paths && j.folder_id && <span className="m-path">{board.place(j.folder_id)}</span>}
-              <span className="job-status">{status(j)}</span>
+              <span className="job-status">{status(j, board)}</span>
             </span>
           </button>
           {j.state === "failed" && (
@@ -146,8 +172,17 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
             </button>
           )}
           {j.state === "ready" && (
-            <button type="button" className="text-btn">
-              {tr("查看")}
+            <button
+              type="button"
+              className="text-btn"
+              onClick={(e) => {
+                if (!calls || (calls.length && !one)) return;
+                e.stopPropagation();
+                if (one) void run(j, [one]);
+                else actions.remove(j);
+              }}
+            >
+              {one ? again : calls && !calls.length ? tr("知道了") : tr("查看")}
             </button>
           )}
         </div>
@@ -210,7 +245,7 @@ function JobDetails({ job: j, board, onTidy, onClose }: { job: AiJob; board: Boa
         </>
       }
     >
-      <p className={`job-detail-status ${j.state}`}>{status(j)}</p>
+      <p className={`job-detail-status ${j.state}`}>{status(j, board)}</p>
       <label className="field">
         {tidy ? tr("要求") : tr("原文")}
         <textarea className="job-text" value={text} readOnly={!failed} onChange={(e) => setText(e.target.value)} rows={8} />

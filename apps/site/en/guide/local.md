@@ -148,7 +148,7 @@ Tap "Use a server instead" in "Settings → Local mode", and the app restarts on
 
 Backup files carry data between the device and a server:
 
-- **Device → server**: first tap "Backup" in "Settings → Local mode"; after switching to the server and signing in, tap your account (avatar and name) at the top of the settings, then "Import backup", and pick the file. The data is added to the account as a new copy, leaving what's there alone, so importing one file twice makes two copies; an import can be undone.
+- **Device → server**: first tap "Backup" in "Settings → Local mode"; after switching to the server and signing in, tap your account (avatar and name) at the top of the settings, then "Import backup", and pick the file. The data is added to the account as a new copy, leaving what's there alone, so importing one file twice makes two copies; settings such as tag colors and saved filters only fill in what the account doesn't have. An import can be undone.
 - **Server → device**: tap "Export backup" in the same place; in local mode, tap "Restore" in "Settings → Local mode" and pick the file. It replaces the device's data.
 
 An export has your own folders and tasks, with their attachments and done records; folders you share go along too, but without their members and assignees. Folders shared with you, history and tokens stay behind, so it isn't a backup of the whole server. An export can also be imported into another server or account.

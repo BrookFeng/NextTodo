@@ -8,6 +8,7 @@ import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
 import { formatToday, isoDate } from "../domain/dates";
+import { anew } from "../opened";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
@@ -19,22 +20,23 @@ import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
 import { Drawer } from "../ui/Drawer";
 import { Sheet } from "../ui/Sheet";
-import { app } from "../api/http";
+import { app, desktopOs } from "../api/http";
 import { NextTodo } from "../native";
 import { BackgroundTip } from "./Background";
 import { BatchBar, BatchButton, BatchHead, useBatch } from "./batch";
-import { CalendarBody, type CalendarPick, type CalendarView, useCalendarPick, useCalendarView } from "./calendar";
+import { CalendarBody, type CalendarPick, type CalendarView, useCalendarPick, useCalendarView } from "./calendar-view";
 import { Detail } from "./Detail";
+import { ArchivedNote } from "./archived";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
-import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { DoneViewSeg, RecapBody, useDoneView } from "./done-view";
+import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { type PagedFilter, pageLine, readyIn, takesNew, useFilter, useListedBy, waitingIn } from "../next-filter";
 import { addedAt, attachmentsAt, byItem, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
-import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
+import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
 import { UnsentNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
@@ -44,7 +46,7 @@ import { MoreTab } from "./MoreGrid";
 import { TAB, keyAt } from "./page-order";
 import { NextGone, type Page, PageIcon, isPage, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
-import { type Levels, levelNames } from "../plugins/host";
+import { type Levels, levelNames } from "../plugins/shown";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
@@ -156,10 +158,10 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     screen = next ? <NextScreen key="next" anim={anim} now={now} /> : <NextGone />;
   }
   // Gone meanwhile, out of the folder tree, or the plugin turned off here.
-  else if (listing && !board.inTree(listing)) screen = <Redirect to="/folders" replace />;
+  else if (listing && !board.known(listing)) screen = <Redirect to="/folders" replace />;
   else if (listing !== undefined && !attaching) screen = <Redirect to={folderUrl(listing)} replace />;
   else if (listing !== undefined) screen = <AttachmentsScreen key={`attachments ${listing}`} anim={anim} folder={listing} />;
-  else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
+  else if (folder && !board.known(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
   const bar = pages.shown.bar.filter((e) => e === TAB || isPage(e));
@@ -198,7 +200,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     setSide(false);
     const [path] = to.split("?");
     if (path !== location) setFromSide({ ...fromSide, asked: path });
-    navigate(to);
+    navigate(to, anew());
   };
   const shows = behind ?? pages.last;
   const tabButton = (p: Page) => (
@@ -252,6 +254,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   );
 }
 
+/** Whether the window's own buttons are in the bar, which leaves the large title a row under it (styles/shell.css). */
+const macWindow = app === "desktop" && desktopOs === "macOS";
+
 /** A page with a large title that gives way to a small one in a frosted bar once scrolled past. A first page, a tab's own or one
  * opened from the sidebar, has what opens that at its top left, in the title's row; one gone into from the page `up`, the way back
  * there, in a row over the title; and one with a plugin's levels to go back from, that back, where the other was.
@@ -274,6 +279,8 @@ function Screen(p: {
   const { title, up, level, anim = "", fill, head, choosing, children, after, away } = p;
   const openSide = useContext(OpenSide);
   const fromSide = useContext(FromSide);
+  // Whether the large title has come to the bar over it, and whether it has gone under it.
+  const [under, setUnder] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [arted, setArted] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -290,9 +297,16 @@ function Screen(p: {
     if (top !== undefined) scroller.current!.scrollTop = top;
   }, [places, location]);
   const art = useRef<HTMLImageElement | null>(null);
-  // The large title is under the bar 36 down, 20 from beside the button, past the theme's picture over it: one whose
-  // height changes as it loads or the scheme turns moves it, scrolling or not.
-  const measure = useCallback(() => setScrolled((scroller.current?.scrollTop ?? 0) > (art.current ? 36 + art.current.offsetHeight : first ? 20 : 36)), [first]);
+  // The large title comes to the bar 4 down and is under it 36 down, or 20 from beside the button, past the theme's picture over
+  // it: one whose height changes as it loads or the scheme turns moves it, scrolling or not.
+  const measure = useCallback(() => {
+    const top = scroller.current?.scrollTop ?? 0;
+    const over = art.current?.offsetHeight ?? 0;
+    const beside = first && !art.current && !macWindow;
+    const past = top > over + (beside ? 20 : 36);
+    setScrolled(past);
+    setUnder(past || (!beside && top > over + 4));
+  }, [first]);
   const watchArt = useCallback(
     (img: HTMLImageElement | null) => {
       art.current = img;
@@ -309,7 +323,7 @@ function Screen(p: {
     [measure],
   );
   return (
-    <section className={`screen${first ? " first" : ""}${arted ? " arted" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
+    <section className={`screen${first ? " first" : ""}${arted ? " arted" : ""}${under && !head ? " under" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
         {choosing ? (
           <BatchHead />
@@ -360,7 +374,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
             </button>
           </Tip>
           <FilterButton page="next" bare />
-          <ByFolderButton />
+          <GroupingButton />
           <NextBatchButton />
           <Tip label={tr("已完成")}>
             <button className="icon-btn" onClick={() => navigate("/done")}>
@@ -534,12 +548,13 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   const plugin = typeof view === "string" ? null : view;
   // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
   const viewing = !board.editable(folder);
+  const adds = !viewing && !board.archived(folder);
   const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
   // With “接下来” off here, the root's page has what it had and nothing else does (docs/ui/pages.md#排列).
   const next = useBuiltIn("next");
   const stands = folder === null && !next;
   return (
-    <Screen title={title} up={up} level={level} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={viewing ? undefined : !graph && !batch.on && !searching && <QuickAdd folder={folder} floats />}>
+    <Screen title={title} up={up} level={level} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={adds ? !graph && !batch.on && !searching && <QuickAdd folder={folder} floats /> : undefined}>
       {by && (
         <p className="over-title">
           {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只读")}
@@ -570,6 +585,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
           {app === "android" && <BackgroundTip />}
         </>
       )}
+      {f && !batch.on && <ArchivedNote folder={f.id} />}
       {f && !batch.on && <FolderDescription key={f.id} folder={f} />}
       {batch.on ? null : f ? (
         <div className="view-seg">

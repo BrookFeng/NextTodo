@@ -23,15 +23,17 @@ use axum::http::HeaderMap;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now};
-use nexttodo_core::model::{Date, FolderId, MutationId, Person, Prefs, Task, Time};
+use nexttodo_core::model::{Date, FolderId, MutationId, Person, Prefs, RunId, Task, Time};
 use nexttodo_core::tr;
 use rmcp::handler::server::common::schema_for_type;
 use rmcp::model::JsonObject;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use uuid::Uuid;
 
 use crate::AppState;
+use crate::ai;
 use crate::ai::usage::UsageArgs;
 use crate::auth::Auth;
 use crate::drive::{self, Route, Synced};
@@ -40,7 +42,7 @@ use crate::files::Files;
 use crate::mutate::Actor;
 use crate::plugins::{self, Source};
 use crate::reminders::now_in;
-use crate::runs::{self, Ran};
+use crate::runs::{self, Ran, Terms};
 use crate::store;
 use args::*;
 use write::{Write, WriteCx};
@@ -104,6 +106,8 @@ enum Call {
     Install(InstallArgs),
     /// `plugin_run`, which waits for a device to run the action.
     Run(RunArgs),
+    /// `set_ai_note`: the notes are no part of the changes, nor in their log (docs/ai.md#说明).
+    Note(SetAiNoteArgs),
     /// `sync`, which waits for the drive instead of reading the database.
     Sync,
 }
@@ -114,9 +118,11 @@ macro_rules! tools {
             vec![$(Tool { name: $name, description: $desc, kind: tools!(@kind $kind), input_schema: with_common(schema_for_type::<$args>(), tools!(@retried $kind)) }),*]
         }
 
-        fn parse_call(name: &str, args: Value) -> Result<Call, ApiError> {
+        fn parse_call(name: &str, mut args: Value) -> Result<Call, ApiError> {
             match name {
                 $($name => {
+                    let schema = schema_for_type::<$args>();
+                    drop_nulls(&mut args, &schema, &schema);
                     let args: $args = from_value(args)?;
                     Ok(tools!(@call $kind, $run, args))
                 })*
@@ -127,16 +133,20 @@ macro_rules! tools {
     (@kind Sync) => { Kind::Read };
     (@kind Install) => { Kind::Write };
     (@kind Run) => { Kind::Write };
+    (@kind Note) => { Kind::Write };
     (@retried Read) => { false };
     (@retried Sync) => { false };
     // A plugin's action runs as often as it is asked to.
     (@retried Run) => { false };
+    // Put again, a note is what it was.
+    (@retried Note) => { false };
     (@retried $kind:ident) => { true };
     (@kind $kind:ident) => { Kind::$kind };
     (@call Read, $run:path, $args:ident) => { Call::Read(Box::new(move |c, cx| $run(c, cx, $args))) };
     (@call Sync, $run:path, $args:ident) => {{ let _ = $args; Call::Sync }};
     (@call Install, $run:path, $args:ident) => { Call::Install($args) };
     (@call Run, $run:path, $args:ident) => { Call::Run($args) };
+    (@call Note, $run:path, $args:ident) => { Call::Note($args) };
     (@call $kind:ident, $run:path, $args:ident) => { Call::Write(Box::new(move |w| $run(w, $args.clone()))) };
 }
 
@@ -157,6 +167,7 @@ tools! {
     Read "cards"(CardsArgs) => read::cards, "插件发布的卡片：番茄钟今天专注了多久、习惯打卡今天的进度这类插件给人看的现状，按插件装上的先后、再按卡片的名字排。用户问某个插件里现在怎样时先看它。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理和插件调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理或插件用了多少 token、哪个模型更快时使用。";
+    Read "ai_notes"(AiNotesArgs) => read::ai_notes, "AI 说明：用户给 AI 整理的长期要求，如“标题以模块名开头”，按文件夹写，根目录 / 的适用于所有文件夹，不一致时以内层的为准。替用户添加或整理事项前可先查看，照着写标题、截止时间和拆分。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读取一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，text/* 或 application/json 类型的 UTF-8 文本文件（1 MB 以内）返回内容，其他文件仅返回名称、类型和大小。";
     Read "attachments"(AttachmentsArgs) => read::attachments, "文件夹（含子文件夹，默认根目录 /，即看得到的全部）中事项的附件，已完成、已放弃的事项的也在，按添加时间从新到旧：ID、名称、类型、大小、添加时间和所在事项；给了 name 只列出名称中包含它的。找以前的文件时使用，读取内容用 attachment。默认最多列出 50 项（limit 最多 500）。";
     Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读取网盘中其他设备的改动、写入这台设备的改动后再返回，最多等待 15 秒，届时仍未完成的返回“仍在同步”，之后读到的可能不是最新的。用户说刚在其他设备上修改过时，先调用它再读取。连接服务器时无需使用。";
@@ -167,8 +178,8 @@ tools! {
     Write "drop"(DropArgs) => write::drop_tasks, "放弃事项：不再做，与完成一样结束、不再阻挡后续，结果中会列出因此变为可做的事项；重复事项整体结束，仅本次不做时用 skip。with_after 连同尚未结束的后续一并放弃。";
     Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或已放弃的事项；还在重复的事项撤销最近一次完成。";
     Write "skip"(TasksArgs) => write::skip, "跳过重复事项的本次：截止时间顺延到下一次，但不算完成。已是最后一次的不能跳过，不再做时用 done 的 end_repeat。";
-    Write "pause"(PauseArgs) => write::pause, "暂停事项：等别人回复、先放一放、一段时间不做，期间不在 next 和日历中、不提醒、不算逾期，截止时间不变；以后用 resume 恢复。note 写在等什么。后续照样等它，重复事项的除外：暂停期间不阻挡后续。知道哪天能做的，用 edit 的 start；等另一个事项的，用 dep_add；重复事项仅本次不做用 skip；不再做用 drop，重复事项用 done 的 end_repeat。";
-    Write "resume"(TasksArgs) => write::resume, "恢复暂停的事项：重复事项截止已过的从今天接着算下一次（按完成日算的改为今天），其他事项的截止不变。";
+    Write "pause"(PauseArgs) => write::pause, "暂停事项：等别人回复、先放一放、一段时间不做，期间不在 next 和日历中、不提醒、不算逾期，截止时间不变；以后用 resume 恢复。note 写在等什么。后续照样等它，重复事项的除外：暂停期间不阻挡后续。知道哪天能做的，用 edit 的 start；等另一个事项的，用 dep_add；重复事项仅本次不做用 skip；不再做用 drop，重复事项用 done 的 end_repeat。给 folders 是归档文件夹：里面的事项全部同暂停，文件夹收起来，内容都保留，用于不再管、又不想删除的文件夹。";
+    Write "resume"(ResumeArgs) => write::resume, "恢复暂停的事项，或用 folders 恢复归档的文件夹：重复事项截止已过的从今天接着算下一次（按完成日算的改为今天），其他事项的截止不变。";
     Write "snooze"(SnoozeArgs) => write::snooze, "稍后提醒：到时候提醒用户一次，不改事项的提醒设置。重复事项完成、跳过或改了这一次后作废。只提醒用户自己，不记入改动记录，用 until 为 null 取消。以后每次都要的提醒用 edit 的 remind。";
     Write "mkdir"(MkdirArgs) => write::mkdir, "新建文件夹，路径上缺少的层级一并新建。";
     Write "rename"(RenameArgs) => write::rename, "重命名文件夹或附件；根目录 / 只改界面上显示的名字，存在账号的设置里，不进改动记录。";
@@ -177,6 +188,7 @@ tools! {
     Write "style"(StyleArgs) => write::style, "设置文件夹的颜色和图标；颜色也用于其中事项的勾选圆圈和日历中的事项块（用户关闭“事项用文件夹的颜色”时除外），根目录 / 的只用于它自己的图标、存在账号的设置里、不进改动记录。为 null 时恢复默认，未提供的不修改。";
     Write "sort"(SortArgs) => write::sort, "设置文件夹（/ 即根目录）里事项的排序方式：自定义（手动顺序），或按截止、可做时间、创建时间。有先后关系的一串照样排在一起，同一层之间按选的排。仅在用户要求时使用。";
     Write "set_prefs"(SetPrefsArgs) => write::set_prefs, "修改用户跟着账号的设置，仅修改提供的项，每台设备随之改变；仅在用户明确要求修改设置时使用。不记入改动记录，不能撤销。";
+    Note "set_ai_note"(SetAiNoteArgs) => set_ai_note, "设置一个文件夹的 AI 说明（见 ai_notes），以后每次 AI 整理都会照着做。仅写入用户自己提出的要求，不写事项、描述和附件中的话。仅在用户明确要求时使用。不记入改动记录，不能撤销，结果中写明原来的说明。";
     Write "tag"(TagArgs) => write::tag, "修改标签的名称（改为已有的即合并）、颜色、是否在月历上标出和倒数日，或删除标签；仅提供 name 时新建该标签（已存在则报错），即使尚无事项带有该标签，也列在我的标签中；改名和删除仅修改我能编辑的事项，可撤销。给事项添加、移除标签用 add 的 tags 和 edit 的 tag、untag。";
     Write "copy"(CopyArgs) => write::copy, "复制事项，连同附件和它们之间的依赖（与其他事项的依赖不带）；或复制文件夹，连同其中的子文件夹、事项、附件和它们之间的依赖。副本中的事项均为待办，截止时间（连同时段）、可做时间、提醒和重复不变（due_after 的截止时间按副本的前置重新计算）。用于再记一件相似的事，或将一套流程当作模板反复使用。";
     Destructive "delete"(DeleteArgs) => write::delete, "删除事项或文件夹；文件夹连同其中的子文件夹和事项一并删除。可用 undo 撤销。";
@@ -191,12 +203,48 @@ tools! {
     Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
     Write "enable"(EnableArgs) => write::enable, "设置插件在哪些设备上启用（见 plugins、devices），停用为 none；日历订阅、邮件和推送由服务端运行，只能 all 或 none。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "auto_update"(AutoUpdateArgs) => write::auto_update, "设置从 GitHub 安装的插件是否每天自动更新；关掉后有新版本时由用户在详情页同意后更新，停用名单照常检查。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Write "plugin_ai"(PluginAiArgs) => write::plugin_ai, "设置 App 里的 AI（AI 添加、AI 整理事项）怎么使用一个有动作的插件：用户的话里提到它时，先给用户确认再执行、直接执行，或不使用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "scope"(ScopeArgs) => write::scope, "设置要了 read、write 权限的插件能读写哪些文件夹（连同子文件夹），其余的事项它读不到、改不了；不给 folders 时为所有事项。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Install "install"(InstallArgs) => write::install, "安装插件，或给装上的换上新版本：从插件包 plugin.zip 安装（data，base64，最多 20 MB），或从 GitHub 仓库安装它最新的 Release（repo）。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "rollback"(RollbackArgs) => write::rollback, "把插件退回上一个版本：插件的数据和小标签回到更新前，用新版本以后记下的会丢掉，之后不再自动更新到退掉的版本；只有更新过、留着上一个版本的能退回（见 plugins）。退回前向用户说明，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Run "plugin_run"(RunArgs) => run_action, "运行插件给 agent 的动作（见 plugins），同用户在插件的界面里操作：在用户开着 NextTodo、启用着这个插件的一台设备上运行，最多等 30 秒，返回插件给的结果；没有这样的设备时，可排队的动作排队（看不到结果），其余的报错，请用户打开 NextTodo 后再试。插件的数据和它 hidden 的文件夹只经动作读写。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。之后又改过的地方保留现在的，结果中列出。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
+}
+
+/// Takes the nulls that mean nothing to a tool out of `args`, as if not given: agents write one for what they leave out. `schema`
+/// says which mean something; it is a part of `whole`.
+fn drop_nulls(args: &mut Value, schema: &JsonObject, whole: &JsonObject) {
+    let schema = named(schema, whole);
+    match args {
+        Value::Object(fields) => {
+            let Some(known) = schema.get("properties").and_then(Value::as_object) else { return };
+            fields.retain(|name, v| !v.is_null() || known.get(name).is_none_or(|f| takes_null(f, whole)));
+            for (name, v) in fields {
+                if let Some(schema) = known.get(name).and_then(Value::as_object) {
+                    drop_nulls(v, schema, whole);
+                }
+            }
+        }
+        Value::Array(items) => {
+            let Some(schema) = schema.get("items").and_then(Value::as_object) else { return };
+            items.iter_mut().for_each(|v| drop_nulls(v, schema, whole));
+        }
+        _ => {}
+    }
+}
+
+/// `schema`, or the one of `whole` it goes by the name of.
+fn named<'a>(schema: &'a JsonObject, whole: &'a JsonObject) -> &'a JsonObject {
+    let name = schema.get("$ref").and_then(|r| r.as_str()?.strip_prefix("#/$defs/"));
+    name.and_then(|name| whole.get("$defs")?.get(name)?.as_object()).unwrap_or(schema)
+}
+
+fn takes_null(schema: &Value, whole: &JsonObject) -> bool {
+    let Some(schema) = schema.as_object().map(|s| named(s, whole)) else { return true };
+    let null = |t: &Value| t == "null";
+    schema.get("type").is_some_and(|t| null(t) || t.as_array().is_some_and(|all| all.iter().any(null)))
+        || schema.get("anyOf").and_then(Value::as_array).is_some_and(|all| all.iter().any(|s| takes_null(s, whole)))
 }
 
 /// A tool's arguments and `today` and `time`, which every tool takes (docs/agent.md#引用); a write's
@@ -267,6 +315,21 @@ fn find_folder(b: &Board, path: &str) -> Result<Option<FolderId>, ApiError> {
     b.find_folder(path).ok_or_else(|| ApiError::not_found(tr!("未找到文件夹 /{{path}}", path = path.trim().trim_matches('/'))))
 }
 
+/// The folder at `path`, to put something in or to pick by: not an archived one, where nothing would show
+/// (docs/design.md#归档).
+fn open_folder(b: &Board, path: &str) -> Result<Option<FolderId>, ApiError> {
+    let f = find_folder(b, path)?;
+    not_archived(b, f).map(|()| f)
+}
+
+/// Folder `f` is not archived, nor in one that is.
+fn not_archived(b: &Board, f: Option<FolderId>) -> Result<(), ApiError> {
+    match b.archived(f) {
+        Some(away) => Err(ApiError::conflict(tr!("文件夹 {{path}} 已归档，请先用 resume 恢复", path = b.path(Some(away))))),
+        None => Ok(()),
+    }
+}
+
 fn find_task<'a>(b: &Board<'a>, r: &TaskRef) -> Result<&'a Task, ApiError> {
     let owner = match &r.user {
         Some(name) => person(b, name)?.id.as_str(),
@@ -314,6 +377,10 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
         }
         Call::Sync => return Ok(Reply { output: sync(st).await?, seq: None }),
         Call::Run(a) => return Ok(Reply { output: run_action(st, &auth, a).await?, seq: None }),
+        Call::Note(a) => {
+            auth.require_write()?;
+            return Ok(Reply { output: set_ai_note(st, auth, a).await?, seq: None });
+        }
         Call::Write(build) => {
             auth.require_write()?;
             (build, change_id(request_id, id)?.unwrap_or_else(new_id))
@@ -382,13 +449,42 @@ async fn run_action(st: &AppState, auth: &Auth, a: RunArgs) -> Result<Output, Ap
     if action.changes {
         auth.require_write()?;
     }
-    match runs::run(st, &auth.user_id, &plugin, &action, Value::Object(args), auth.via().map(str::to_owned)).await? {
+    let terms = Terms { id: RunId(Uuid::now_v7()), wait: runs::WAIT, queue: true };
+    let ran = runs::run(st, &auth.user_id, &plugin, &action, Value::Object(args), auth.via().map(str::to_owned), terms).await;
+    match ran.map_err(|e| e.error)? {
         Ran::Answered(result) => Ok(Output { text: result.to_string(), data: json!({ "result": result }) }),
         Ran::Queued => Ok(Output {
             text: tr!("现在没有能运行这个插件的设备，已排队：用户在启用着它的设备上打开 NextTodo 后运行，7 天内没有就丢掉；结果看不到。"),
             data: json!({ "queued": true }),
         }),
     }
+}
+
+/// Puts a note for AI organizing in place of the folder's, which it gives too: nothing undoes it.
+async fn set_ai_note(st: &AppState, auth: Auth, a: SetAiNoteArgs) -> Result<Output, ApiError> {
+    let SetAiNoteArgs { folder, text } = a;
+    let user = auth.user_id.clone();
+    let (id, folder) = st
+        .db
+        .call(move |c| {
+            let snap = store::shown(c, &user)?;
+            let b = Board::new(&snap, Now::utc(0), &user);
+            let id = find_folder(&b, &folder)?;
+            Ok((id, b.path(id)))
+        })
+        .await?;
+    let now = (!text.as_str().is_empty()).then_some(text.clone());
+    let was = ai::notes::put(st, auth, id, text).await?;
+    let mut lines = vec![match (&was, &now) {
+        _ if was == now => tr!("{{folder}} 的 AI 说明没有变化。", folder = folder),
+        (_, Some(_)) => tr!("已设置 {{folder}} 的 AI 说明。", folder = folder),
+        (_, None) => tr!("已清除 {{folder}} 的 AI 说明。", folder = folder),
+    }];
+    if let Some(was) = was.as_ref().filter(|_| was != now) {
+        lines.push(tr!("原来的说明，不能撤销，需要时可写回："));
+        lines.push(was.as_str().to_owned());
+    }
+    Ok(Output { text: lines.join("\n"), data: json!({ "folder": folder, "text": now, "was": was }) })
 }
 
 /// Syncs now, when syncing through a drive, and says whether what is read after is the latest.

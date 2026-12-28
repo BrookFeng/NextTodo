@@ -3,7 +3,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::Board;
-use nexttodo_core::model::{Attachment, Completion, Holder, Show, Task};
+use nexttodo_core::model::{Attachment, Completion, Holder, Task};
 use nexttodo_core::reminders::to_come;
 use nexttodo_core::tr;
 use rusqlite::Connection;
@@ -40,8 +40,9 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
         lines.push(tr!("截止：{{when}}", when = deadline));
     }
     let mut reminders = text::reminders(t);
-    let later = Local::of(&b, cx.now).and_then(|zone| {
-        let h = to_come(&b, t, &zone, cx.now)?;
+    let zone = Local::of(&b, cx.now);
+    let later = zone.as_ref().and_then(|zone| {
+        let h = to_come(&b, t, zone, cx.now)?;
         zone.clock(h.until?).map(|(date, time)| (h.asked, text::moment(&date, Some(&time))))
     });
     if let Some((asked, when)) = &later {
@@ -52,7 +53,7 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
     }
     if let Some(done_at) = t.done_at {
         let when = ago(cx.now, done_at);
-        lines.push(match (t.dropped, text::took(t)) {
+        lines.push(match (t.dropped, text::took(t, zone.as_ref())) {
             (true, _) => tr!("放弃：{{when}}", when = when),
             (false, None) => tr!("完成：{{when}}", when = when),
             (false, Some(took)) => tr!("完成：{{when}}，用时 {{took}}", when = when, took = took),
@@ -194,7 +195,7 @@ pub fn attachments(c: &Connection, cx: &Cx, a: AttachmentsArgs) -> Result<Output
             Holder::Task(t) => Some((at, b.task(t)?)),
             Holder::Job(_) => None,
         })
-        .filter(|(_, t)| b.in_subtree(t.folder_id, scope) && b.shows(t.folder_id, Show::Tree))
+        .filter(|(_, t)| b.listed_in(t.folder_id, scope))
         .collect();
     found.sort_by_key(|(at, _)| std::cmp::Reverse((at.created_at, at.id)));
     let total = found.len();

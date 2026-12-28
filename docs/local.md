@@ -205,7 +205,7 @@ local/
 ## Android
 
 - 服务端编译成 `arm64-v8a` 的动态库（`cargo-ndk`），打进 APK 的 `jniLibs`。真机和 Apple 芯片 Mac 上的模拟器都是 arm64，只出这一种。
-  - 用单独的 profile `android`：`lto = "fat"`、`codegen-units = 1`、`opt-level = "s"`、`strip = true`，动态库比不开这些小三分之一，17.3 MB（1.3.1261），安装包里压缩后 8.0 MB。按 16 KB 页对齐，Android 15 起的 16 KB 页设备也能加载。
+  - 编译配置见[构建发布](deploy.md#构建发布)，动态库 17.3 MB，安装包里压缩后 8.0 MB（1.3.1261）。按 16 KB 页对齐，Android 15 起的 16 KB 页设备也能加载。
   - Gradle 在构建前编译它（任务 `rust`），所以打 APK 还是一条命令。
   - APK 里压缩存放，安装时解压，见 [Android](android.md#构建和签名)。
 - JNI 的胶水代码放在单独的小 crate `crates/android` 里，对应 Kotlin 的 `LocalServer`，只有几个入口：启动、签发会话、备份、准备恢复、提交恢复。出错时抛出带着给用户看的原因的异常。
@@ -300,6 +300,8 @@ local/
 - 格式 35：[日历里的 AI 整理](ai.md#提示词和结果)请求可以带拖出的一段时间的开始 `from_time`。数据库升到版本 93，保存它。
 - 格式 36：提交的各项压缩了再写，见[网盘里的文件](local/drive.md#网盘里的文件)。[保存的筛选](design/tags.md#保存的筛选)可以按截止（`due`）、不含子文件夹（`direct`），可以做成一页（`page`），[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以不含子文件夹。处理提醒的 `reminder.handle` 和变化可以带 `asked`，即[稍后提醒](design/dates.md#提醒)。插件的[卡片](design/plugins/runtime.md#卡片)的 `html` 最多 16 KB，以前是 4 KB。数据库升到版本 94，处理提醒的记录记下它（`reminder_handles.asked`）。
 - 格式 37：保存的筛选可以按状态（`state`）、负责人（`assignee`）、多少天没动过（`idle`）选，标签可以要全部都带（`every_tag`），见[更多条件](ui/pages.md#更多条件)。不重复的事项也能[暂停](design.md#暂停)，可以写上在等什么（`pause_note`）；数据库升到版本 95，事项记下它（`tasks.pause_note`）。跟着账号的设置有固定的[时区](design/dates.md#时区) `fixed_time_zone`。
+- 格式 38：文件夹可以[归档](design.md#归档)，`folder.update` 可以带 `archived`。数据库升到版本 96，文件夹记下归档的时刻（`folders.archived_at`）。
+- 格式 39：插件包可以有[声音](design/plugins/runtime.md#声音)（`plugin.json` 的 `sounds`）。数据库升到版本 97（表不变），防止旧版本接收带它们的快照或备份。AI 整理请求可以有[要插件做的](ai.md#用插件的功能) `plugins`，插件可以设 AI 怎么用它（`ai`），改动多了 `plugin.ai`，`plugin.json` 的 `agent` 可以有 `keywords`；数据库升到版本 98，记下这两项（`ai_jobs.plugins`、`plugins.ai`）。
 
 ## 不做
 

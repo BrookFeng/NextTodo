@@ -10,8 +10,8 @@ import { Icon, Plus, X } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { tr } from "../i18n";
 import { AddFiles } from "./attachments";
-import { dueNote, followNote } from "./chain";
-import { pausedLabel } from "./rows";
+import { followMeta } from "./chain";
+import { PathMeta, asideMeta, dueMeta, waitMeta } from "./rows";
 import { useTaskColor } from "./folder-look";
 
 /** How many still open are listed before 全部 N 项. */
@@ -41,15 +41,10 @@ export function Links({ dir, task, list, board, now, onOpen, onRemove }: {
   const parts = all ? [ended, open] : some;
   const shown = (pred ? parts : [...parts].reverse()).flat();
   const folds = some.flat().length < list.length;
-  const follows = followNote(board, task, now, countdown);
-  const note = (o: Task) => {
-    if (o.done_at !== null) return null;
-    if (!pred) return follows(o);
-    if (o.paused) return <span className="chain-note">{pausedLabel(o)}</span>;
-    if (o.due) return dueNote(o, now, countdown);
-    const waits = board.waitingOn(o);
-    return waits > 0 ? <span className="chain-note">{tr("等 {{count}} 项", { count: waits })}</span> : null;
-  };
+  const waits = (o: Task) => board.waitingOn(o) > 0 && waitMeta(tr("等 {{count}} 项", { count: board.waitingOn(o) }));
+  const leads = (o: Task) => (board.aside(o) ? [asideMeta(board, o)] : [dueMeta(board, o, now, countdown(o)), waits(o)]);
+  const said = pred ? leads : followMeta(board, task, now, countdown);
+  const metaOf = (o: Task) => [o.folder_id !== task.folder_id && <PathMeta key="path" board={board} folder={o.folder_id} />, ...(o.done_at === null ? said(o) : [])].filter(Boolean);
   const live = pred ? shown.some(ready) : ready(task);
   return (
     <div className={`d-links ${dir}${live ? " live" : ""}`} role="group" aria-label={pred ? tr("前置") : tr("后续")}>
@@ -64,10 +59,11 @@ export function Links({ dir, task, list, board, now, onOpen, onRemove }: {
       </p>
       {shown.map((o) => {
         const status = board.status(o);
+        const meta = metaOf(o);
         const body = (
           <>
             <span className="dep-title">{o.title}</span>
-            {o.folder_id !== task.folder_id && <span className="dep-path">{board.place(o.folder_id)}</span>}
+            {meta.length > 0 && <span className="task-meta">{meta}</span>}
           </>
         );
         return (
@@ -82,7 +78,6 @@ export function Links({ dir, task, list, board, now, onOpen, onRemove }: {
             ) : (
               <span className="dep-main">{body}</span>
             )}
-            {note(o)}
             {onRemove && (
               <Tip label={tr("移除此依赖")}>
                 <button type="button" className="icon-btn sm" onClick={() => onRemove(o)}>

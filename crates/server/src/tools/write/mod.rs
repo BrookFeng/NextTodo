@@ -21,11 +21,11 @@ pub use folders::{describe, mkdir, rename, share, sort, style, unshare};
 pub(crate) use plan::{PlannedTask, plan_into};
 pub use plan::{add, apply};
 pub(crate) use plugins::plugin_named;
-pub use plugins::{auto_update, enable, install, rollback, scope, uninstall};
+pub use plugins::{auto_update, enable, install, plugin_ai, rollback, scope, uninstall};
 pub use tasks::{delete, dep_add, dep_remove, done, drop_tasks, move_to, pause, reopen, reschedule, resume, skip, snooze, undo};
 
 use nexttodo_core::board::{Board, Now};
-use nexttodo_core::model::{Date, Effect, FolderId, MutationId};
+use nexttodo_core::model::{Date, Effect, FolderId, MutationId, Updated};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
@@ -38,7 +38,7 @@ use crate::error::ApiError;
 use crate::files::Files;
 use crate::mutate::{self, Actor};
 use crate::store;
-use report::report;
+use report::{before, report};
 
 /// What write tools build from.
 pub struct WriteCx<'a> {
@@ -171,12 +171,18 @@ fn rendered(
     let effects: Vec<Effect> = effects.iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e.clone()).collect();
     let after = store::shown(c, user)?;
     let b = Board::new(&after, local(&after.prefs, given, now).unwrap_or_else(|| Now::utc(now)), user);
-    let names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
+    if let ([Effect::Prefs(Updated { after, .. })], true) = (&effects[..], ops.iter().all(|op| matches!(op, Op::PrefsSet(_)))) {
+        return Ok(report::settings(&b, batch, after));
+    }
+    let mut names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
+    names.asked(ops);
     let kept = match ops {
         [Op::Undo { mutation }] => log::kept(&mutate::delivered(c, user, *mutation)?, &after, &names),
         _ => (Vec::new(), Vec::new()),
     };
-    Ok(report(&b, names, &after.devices, now, batch, &effects, kept))
+    let was = before(&after, &effects);
+    let was = Board::new(&was, b.now().clone(), user);
+    Ok(report((&was, &b), names, &after.devices, now, batch, &effects, kept))
 }
 
 /// The user ids of people in shared folders given by username.

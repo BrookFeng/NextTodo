@@ -10,6 +10,7 @@ pub mod filter;
 pub mod holidays;
 pub mod i18n;
 pub mod lunar;
+pub mod mentions;
 pub mod model;
 pub mod ops;
 pub mod recap;

@@ -1,13 +1,15 @@
 import { navigate } from "wouter/use-browser-location";
-import { inCard } from "../api/http";
+import { app, beside, inCard } from "../api/http";
 import { App } from "../capacitor";
 import { day as parseDay, isoDate } from "../domain/dates";
 import { NextTodo } from "../native";
 import { signedIn } from "../plugins/auth";
+import { tooOld } from "../server-update";
 import { back } from "../ui/back";
+import { session } from "./session";
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
- * does, `nexttodo://plugin/<id>`,
+ * does, `nexttodo://plugin/<id>`, or a button of it a page of the plugin's, `?page=<id>&item=<item>`,
  * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
  * with the add box focused to add to it, at an hour of the time grid too,
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
@@ -18,7 +20,7 @@ function open(url: string) {
   const [, kind, id] = /^nexttodo:\/\/(task|plugin|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);
   else if (kind === "task") navigate(`/?open=${id}`);
-  else if (kind === "plugin") navigate(`/?plugin=${id}`);
+  else if (kind === "plugin") navigate(`/?plugin=${id.replace("?", "&")}`);
   else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {
@@ -39,4 +41,14 @@ export async function listen() {
       if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
     }),
   ]);
+  if (app === "android" && !beside) answerPings();
+}
+
+/** Answers the app asking whether this page runs (docs/android.md#停住的页面): in a task of its own, which waits while the page
+ * is stopped, though what the app calls in it runs then too. Not with no session to do what it is asked for in, nor with the server
+ * too old for the app, all that this page shows then. */
+function answerPings() {
+  const { port1, port2 } = new MessageChannel();
+  port1.onmessage = () => session() && !tooOld() && void NextTodo.pong();
+  void NextTodo.addListener("ping", () => port2.postMessage(null));
 }

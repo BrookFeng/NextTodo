@@ -1,9 +1,9 @@
 import { resourceManager } from '@kit.LocalizationKit';
-import { dated, lined, MOST, sameTime, titled } from './AgendaList';
+import { dated, lined, sameTime, titled } from './AgendaList';
 import { Colors } from './Colors';
 import { day, isoDay, label, midnight, overdue, timeLabel, upperFirst } from './Due';
 import { badgeViews, countdown, folderName, foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, Entry, listOf, occurrence, showing, timeDue, writtenDays } from './Kept';
+import { AppKept, Card, Completing, Entry, listOf, MOST_LISTED, occurrence, showing, timeDue, writtenDays } from './Kept';
 import { PlacedEntry, same, Spot, Ticked } from './NextList';
 import { languageOf } from './Say';
 import { DAYS_HIGH, headerHeight } from './Titles';
@@ -206,7 +206,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
   const today = isoDay(now);
   const l = lists(id, kept, now, ticking);
   const title = titleOf(id, card, kept, $r('app.string.widget_week'), say);
-  const list = dayLists(l, kept, say, now, ticking, MOST, card, headerHeight(title, look.refresh || look.add) + DAYS_HIGH * scaleOf(look));
+  const list = dayLists(l, kept, say, now, ticking, MOST_LISTED, card, headerHeight(title, look.refresh || look.add) + DAYS_HIGH * scaleOf(look));
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   const colorsOf = (e: Entry, isDark: boolean): Colors => new Colors(look, kept.colors, isDark, e.mine === false);

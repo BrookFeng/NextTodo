@@ -55,8 +55,8 @@ export interface Context {
   view?: View;
   /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
   args?: Json;
-  /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`); a `context` event as it is opened by
-   * another, or by its own, none then. Since 1.6. */
+  /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`), or the `data-item` of a button of its
+   * card; a `context` event as it is opened by another, or by its own, none then. Since 1.6. */
   item?: string;
   /** The user signed in. */
   user: string;
@@ -66,10 +66,10 @@ export interface Context {
   theme: { base: Theme; controls: Theme; motion: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3.
+  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3, `record` since 1.8.
    * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
    * window (`Notification.window`). */
-  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
    * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
@@ -200,7 +200,8 @@ export interface Card {
   /** How the plugin draws it in place of the rest, in phones' widgets too since 1.6: up to 16 KB of HTML (4
    * in 1.5) with the package's `cards.css`, cleaned as a badge's; the card is a container of its styles' `@container`.
    * Elements with `data-action` the background hears tapped in NextTodo's widgets, `card.action`, since 1.7; not on
-   * another plugin's page, whose clicks may be its own. */
+   * another plugin's page, whose clicks may be its own. Tapped anywhere, those with `data-open`, the id of one of the
+   * plugin's pages, open it, `nt.context.item` being their `data-item`, up to 64 characters, since 1.9. */
   html?: string;
 }
 
@@ -316,6 +317,15 @@ export interface Events {
   "card.refresh": undefined;
 }
 
+/** A recording going on, `nt.device.record`. Since 1.8. */
+export interface Recording {
+  /** The recording once it has ended, an audio file, M4A or, where the device records none, WebM: by `stop`, by the user, at its
+   * longest, or, on a phone, as NextTodo leaves the screen. Null of one cancelled, by `cancel` or as the plugin's page closed. */
+  file: Promise<File | null>;
+  stop(): void;
+  cancel(): void;
+}
+
 export interface Nt {
   readonly context: Context;
   on<E extends keyof Events>(event: E, listener: (value: Events[E]) => void | Promise<void>): () => void;
@@ -422,8 +432,11 @@ export interface Nt {
     /** Plays NextTodo's sound of a task done, of one that unlocks others or of the last of “接下来” done, as the user
      * chose the done sound and the theme's sounds: none with the done sound off. Since 1.5. */
     sound(sound: "done" | "unlock" | "clear"): Promise<void>;
+    /** Plays the sound with that id in plugin.json's `sounds`, as loud as NextTodo's own or as the user has the plugin's, for 60
+     * seconds at most, or with `loop` over and over, till stopped or what asked for it closes. Since 1.9. */
+    sound(sound: string, options?: { loop?: boolean }): Promise<{ stop(): void }>;
     /** Does what swiping task `task`'s row to `side` does on this device (`nt.context.swipe`), as in NextTodo's lists:
-     * done, deleted and starred at once, as those can be undone; the days to move it to or its menu under element
+     * done, deleted and starred at once, as those can be undone; “以后再做” (`reschedule`) or its menu under element
      * `at`; the folder picker to move it; its title copied. Nothing where that side does nothing, or the task can't have it
      * done, as one paused can't be done; one only to view tells the user it can't be changed. All but `copy` and `more`
      * within its scope only. Not in the background. Since 1.5. */
@@ -481,6 +494,11 @@ export interface Nt {
     /** Where the device is, roughly: latitude and longitude to two decimals, about a kilometre; with `location`, in the
      * background too. Asks the user the first time; throws `forbidden` when they don't allow it. Since 1.3. */
     location(): Promise<{ latitude: number; longitude: number }>;
+    /** Records with the microphone, with `microphone`: only as the user has just tapped for it in the plugin, one recording at a
+     * time in a window, for `seconds` at most, 600 unless it says, 1500 the most. Fulfilled once it goes on, the user having
+     * allowed it, asked the first time; throws `forbidden` when they don't. NextTodo shows that the plugin records, with a button to
+     * stop. Since 1.8. */
+    record(options?: { seconds?: number }): Promise<Recording>;
     /** Its own data on this device alone, as `storage` is but kept here, up to 20 KB counted as `storage` counts: what
      * is of this device, a pane's width say. None again once its data starts anew: rolled back, or removed and installed
      * again, its data kept or not. */

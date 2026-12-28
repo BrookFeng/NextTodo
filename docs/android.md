@@ -16,11 +16,13 @@ Android App（包括小米澎湃 OS）：Capacitor 外壳加载打包在安装�
 
 页面跑在系统的 WebView 里。没有谷歌服务的华为手机用华为自己的 WebView，内核较旧，网页端因此支持到 Chromium 99，见[网页端](web.md#浏览器)。WebView 比这旧时页面是一片空白，所以 App 和快速添加小窗打开时先看系统 WebView 的内核版本（User-Agent 里的 Chromium，华为、荣耀等厂商 WebView 的包版本号自成一套，不能用），低于 99 就不显示页面，改为原生的一页（`OldWebView.kt`）：“需要更新系统 WebView”，写出 WebView 的名字和内核版本，按钮打开应用商店里正在用的那个 WebView。不用 Capacitor 的 `minWebViewVersion` 和 `errorPath`：它按包版本号判断，荣耀的会误判；错误页从可替换的网页目录读，快速添加小窗随后还会盖掉它。
 
-页面铺满全屏，状态栏和底部导航栏盖在页面上，安全区由 Capacitor 的 SystemBars 写进 CSS 变量；这要 WebView 140 起，页面也声明了 `viewport-fit=cover`。系统栏是透明的：Android 15 起系统强制如此，之前的版本由启动画面的主题（`Theme.SplashScreen`）设成透明。WebView 更旧时（不少国产手机的系统 WebView 还是旧的）它改为给窗口留出系统栏的位置，页面不铺到下面，留出的地方露出窗口的底色。所以网页每次换主题、明暗、主题色时，把页面的底色（`--surface`）和深浅交给原生：
+页面铺满全屏，状态栏和底部导航栏透明地盖在页面上，各个系统版本、各个版本的 WebView 都一样（`PageInsets.kt`）：Android 15 起系统强制如此，之前的用 androidx 的 `enableEdgeToEdge`；系统栏和摄像头的开孔盖住了页面多少，由原生写进 CSS 变量（`--safe-area-inset-*`），每次变了、每个页面打开时各写一次，页面照它让开。不用 Capacitor 的 SystemBars 来写：WebView 低于 140 时（不少国产手机的系统 WebView 还是旧的）它把窗口缩到系统栏以内，留出的一条露出窗口的底色，和玻璃、插件主题的渐变、图片接不上；那是为了只看 `env()` 的页面，`env()` 在旧的 WebView 里是错的，我们的页面不靠它。键盘弹出时窗口在键盘上面结束，底部不再让。
 
-- 窗口设成同样的底色，看起来仍是一整片，不会是一条灰带；
+网页每次换主题、明暗、主题色时，把页面的底色（`--surface`）和深浅交给原生：
+
+- 窗口设成同样的底色，键盘出来、收起时露出的一块和页面一样；
 - 系统栏的图标按页面的深浅取浅色或深色，App 选的主题和系统的不同时也看得清；
-- 转屏等配置变化时 SystemBars 会把这两样改回系统的，原生随即再设一次。
+- 转屏等配置变化时 Capacitor 的 SystemBars 会把这两样改回系统的，原生随即再设一次。
 
 [启动画面](ui.md#启动画面)用 androidx 的 SplashScreen：图形是 `launch_icon`，颜色取自启动样式的 `launchMain` 和 `launchSoft`；样式 `Launch.<主题>.<主题色>` 每种组合一个，浅色在 `values`、深色在 `values-night`，后面带 `.Light`、`.Dark` 的不跟着系统，都由 `icons.js` 生成，连同 Kotlin 里按名字找样式的表（`LaunchLooks.kt`）。清单里写的是默认主题和主题色的那个，Android 13 起用 `setSplashScreenTheme` 给下次启动换成 App 的，页面在启动和换主题、主题色时告诉原生。系统的启动画面一直留到页面的接上：页面经 `nextTodoLaunch` 发来一条消息，原生等 WebView 画好那时的页面（`postVisualStateCallback`），再让系统的画面在 0.15 秒里淡出；从还没升级的服务端下载的旧版网页（见[更新](#更新)）不发这条消息，就等到它报告就绪（`webReady`）。`nextTodoLaunch` 是只给 App 自己的网址的 `WebMessageListener`，插件的 frame 里没有，在插件的 `load` 里、Capacitor 加载页面之前装上；页面也凭它在不在决定放不放自己的启动画面，所以快速添加小窗里没有。WebView 不支持这个接口时不等，系统的画面在 App 第一次画出时就撤掉。
 
@@ -103,6 +105,15 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
   - 小窗还开着时又被打开（被没盖满屏幕的窗口挡着，还没停下）：换成新的内容，页面重新载入。
   - 从点下去算起（模拟器）：App 的进程在时约 0.05 秒有空的卡片，0.3 秒键盘开始升，0.5 秒升到位、能打字；进程不在时约 0.7 秒有卡片，1.2 秒能打字。只画一张卡片、不登录不同步的页面快不了多少（约 0.15 到 0.3 秒），所以用完整的网页 App。
 
+## 停住的页面
+
+App 退到后台约一分钟后，WebView 停住它的页面（Android 17、WebView 145 实测）：定时器、网络和窗口之间的消息都停着，回到前台才接着跑。原生叫页面做事时看不出来：叫得到，页面里的代码也开始执行，只是一碰到要等的就停在那里；页面也不一定收得到 `freeze` 事件。所以要页面当场做的事，原生先问它在不在运行（`NextTodoPlugin.awake`）：发一个 `ping`，页面用一个新的任务（`MessageChannel`）回 `pong`，停住的页面不执行新任务，没有登录或打不开（如服务端太旧）的页面不回答；0.4 秒没有回答就换别的办法：
+
+- 点了[卡片上的按钮](android/widgets.md#卡片上的按钮)、插件的卡片要更新：交给没有窗口的页面。
+- [提醒卡片](android/reminders.md#弹窗提醒)上的“改期到明天”：打开 App。
+
+不急的照样留给它，回到前台再做，如提醒被系统扣住过。
+
 ## 原生发出的改动
 
 小组件勾选完成、通知和提醒卡片上的“完成”都不经过 App 的网页，由原生直接调用 `POST /mutations`，用同一套代码：
@@ -140,7 +151,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
   - `saveAttachment`：用 `ACTION_CREATE_DOCUMENT` 让用户选位置，复制进去。
   - `share`：社区插件的[系统分享](design/plugins/runtime.md#这台设备)（WebView 没有 Web Share），文件同样先写好，经 FileProvider 用 `ACTION_SEND`（几个文件时 `ACTION_SEND_MULTIPLE`）交给系统的分享面板，授予临时的读权限。
   - 这些文件在下次启动 App 时删掉。
-- 复制（App 里的和社区插件的）由原生用 `ClipboardManager` 写：Chromium 118 以前的 WebView 不让网页写，点按时也不让。社区插件读剪贴板（`paste`）同样由原生读，只取文字：WebView 不让网页读。插件的震动用 WebView 的 `navigator.vibrate`，为此声明 `VIBRATE` 权限。插件取位置（`location`）用 WebView 的 `navigator.geolocation`，由 Capacitor 第一次用时请求系统的定位权限；清单里声明大致的，精确的只声明到 Android 11：Capacitor 两个一起要，Android 12 以前只给了大致的也不让网页用；Android 12 起再要精确的，每次打开 App 都会问要不要改成精确位置。用户选“大致位置”就够，NextTodo 交给插件的只到小数点后两位。
+- 复制（App 里的和社区插件的）由原生用 `ClipboardManager` 写：Chromium 118 以前的 WebView 不让网页写，点按时也不让。社区插件读剪贴板（`paste`）同样由原生读，只取文字：WebView 不让网页读。插件的震动用 WebView 的 `navigator.vibrate`，为此声明 `VIBRATE` 权限。插件取位置（`location`）用 WebView 的 `navigator.geolocation`，由 Capacitor 第一次用时请求系统的定位权限；清单里声明大致的，精确的只声明到 Android 11：Capacitor 两个一起要，Android 12 以前只给了大致的也不让网页用；Android 12 起再要精确的，每次打开 App 都会问要不要改成精确位置。用户选“大致位置”就够，NextTodo 交给插件的只到小数点后两位。插件[录音](design/plugins/runtime.md#录音)用 WebView 的 `getUserMedia`，同样由 Capacitor 第一次用时请求系统的录音权限，它连 `MODIFY_AUDIO_SETTINGS` 一起要，清单里两个都声明。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。清单里要在 `<queries>` 里声明相机的 `IMAGE_CAPTURE`：Android 11 起不声明就找不到相机 App，Capacitor 会改为打开照片选择器。
 
 ## 更新
@@ -171,9 +182,10 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 App 里的文字和手机上别的 App 用同一个字体：用户在主题商店或显示设置里换上的，或厂商自带的；页面用着自带字体的[主题](ui/themes.md)（纸张、插件的）时照主题的。没有开关：换了字体的人多半想处处都是它。
 
 - 各厂商把换上的字体装进每个 App 的进程，代替系统默认的；WebView 只按系统的字体表（`fonts.xml`）找字体，网页里看不到。App 让一个文本框画一次“RgQ4一口国人”，看每个字是用哪个字体画的（`TextRunShaper`，Android 12 起），汉字和西文各用一个字体时是两个（`ChosenFont.kt`）。
-- 页面自己就画得出的不用给。这不能看它在不在系统的字体表里：有的厂商（OPPO、一加）把换上的也加进 App 看得到的那份表，WebView 照旧不用它。所以比画出来的样子：App 量出这几个字 250px 大时各自的四边，连同字体的地址，在页面的脚本运行前交给它（`addDocumentStartJavaScript`）；页面用自己的字体（`--system-font`）量同样的字，四边都差不过 2px 的就是同一个，不用；不一样的登记成 `FontFace`，名字写进 `--chosen-font`，排在 `--font` 最前面，没有的字照旧往后找（`chosen-font.ts`）。读进来之前先用原来的字体，读好就换上。
+- 页面自己就画得出的不用给。这不能看它在不在系统的字体表里：有的厂商（OPPO、一加）把换上的也加进 App 看得到的那份表，WebView 照旧不用它。所以比画出来的样子：App 量出这几个字 250px 大时各自的四边，连同字体的地址，在页面的脚本运行前交给它（`addDocumentStartJavaScript`）；页面用自己的字体（`--system-font`）量同样的字，四边都差不过 2px 的就是同一个，不用；不一样的登记成 `FontFace`，名字写进 `--chosen-font`，排在 `--font` 最前面，没有的字照旧往后找（`chosen-font.ts`）。读进来之前先用原来的字体，读好就换上。插件的界面各是一个文档，每次打开都要重新读一遍（几十兆的字体要零点几秒）：读好以前先不画字，免得字体在眼前变，最多等 0.8 秒，再久就先用原来的字体（`client.ts`）。
 - 汉字和西文是两个字体的，各管各的字：汉字的字体里也有西文，不用它的；中文界面里，西文的字体不管破折号、引号和省略号，它们要占一个字宽。中文界面的网页里，西文本来用汉字字体里的，换成手机上别处用的西文字体，也是这样来的。
 - 粗细：一个文件里各种粗细都有的（可变字体），从手机上设的粗细到 900 都用它的；只有一种粗细的，粗体由网页描粗。
+- 字体文件里写着平均字宽，网页的输入框没定宽度时按它的 20 倍算自己的宽度；汉字的字体这个数是西文的两倍，输入框会比手机还宽，连同它所在的行、弹窗和整个页面。所以输入框一律跟所在的地方一样宽，不用它自己的宽度（`base.css`）；插件的页面里最多同所在的地方一样宽（`frame.css`）。
 - 文件经 Capacitor 的本地地址（`/_capacitor_file_/…`）读；App 读不到的、只在内存里的，先存进缓存目录。
 - 换了字体没变样的：Android 11 及以前、WebView 太旧、几个字体装在一个文件里（`.ttc`）又不是第一个的，网页用不了。用的是哪个文件、页面换上了没有，写在[运行日志](#运行日志)里。
 - 插件的页面在隔离的框架里，也用它：框架里登记同样的 `FontFace`，用到时才读；框架的内容安全策略（`font-src`）只放行这几个文件的地址，App 只对它们的请求允许跨域，别的本地文件照旧读不到。每个显示着的框架各占一份字体大小的内存（模拟器上 32 MB 的字体，每多一个框架多 30 MB 左右），读进来约 0.2 秒，这之前先用默认的字体。

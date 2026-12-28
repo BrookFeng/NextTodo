@@ -325,6 +325,10 @@
       "value": "Reading the widgets"
     },
     {
+      "name": "adding_widget",
+      "value": "Adding the widget"
+    },
+    {
       "name": "setting_widget_filter",
       "value": "Setting the widget's filter"
     },

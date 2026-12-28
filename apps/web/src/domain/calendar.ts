@@ -10,6 +10,7 @@ import type { Due } from "../api/types/Due";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp, compareCompletion } from "./board";
+import { completionKey } from "./data";
 import { isoDate } from "./dates";
 import { daysBefore, movedOn, nextDue, plus, shifted } from "./repeat";
 import { tr } from "../i18n";
@@ -81,7 +82,7 @@ function byDay<T extends { task: Task }>(days: Map<string, T[]>, on: (item: T, d
 export function dueBetween(board: Board, from: string, to: string, shows = showsAll(board), just: Task[] = []): Map<string, DueOn[]> {
   const days = new Map<string, DueOn[]>();
   const done = new Set(just.map((t) => t.id));
-  const open = board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t) && (shows.later || !done.has(t.id)));
+  const open = board.snapshot.tasks.filter((t) => board.active(t) && shows.task(t) && (shows.later || !done.has(t.id)));
   for (const task of board.sortInNext([...open, ...just])) {
     if (!task.due) continue;
     // As it goes on when done each time, till a time begins after the days.
@@ -164,9 +165,13 @@ export function markedBetween(board: Board, from: string, to: string, marks: rea
   );
 }
 
-/** The open tasks `shown` on the calendar due before `day`, in the order of `Board.byDue`. */
-export const overdue = (board: Board, day: string, shown = (t: Task) => board.onCalendar(t)) =>
-  board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && t.due !== null && t.due.date < day && shown(t)));
+/** The open tasks `shown` on the calendar due before `day`, with those `just` done, as `dueBetween` has them, in the
+ * order of `Board.byDue`. */
+export function overdue(board: Board, day: string, shown = (t: Task) => board.onCalendar(t), just: Task[] = []): Task[] {
+  const done = new Set(just.map((t) => t.id));
+  const open = board.snapshot.tasks.filter((t) => board.active(t) && shown(t) && !done.has(t.id));
+  return board.byDue([...open, ...just].filter((t) => t.due && t.due.date < day));
+}
 
 /** What is due over `days` days from `from`, which may be before the board's today, by day in order;
  * and before them, what is `overdue`: the days before today have what is overdue from then on. With those `just`
@@ -174,9 +179,7 @@ export const overdue = (board: Board, day: string, shown = (t: Task) => board.on
 export function agenda(board: Board, from: string, days: number, shows = showsAll(board), just: Task[] = []) {
   const due = dueBetween(board, from, plus(from, days - 1), shows, just);
   const first = from < board.now.today ? from : board.now.today;
-  const done = new Set(just.map((t) => t.id));
-  const late = overdue(board, first, (t) => shows.task(t) && !done.has(t.id));
-  return { overdue: board.byDue([...late, ...just.filter((t) => t.due && t.due.date < first)]), days: [...due].sort(([a], [b]) => cmp(a, b)) };
+  return { overdue: overdue(board, first, shows.task, just), days: [...due].sort(([a], [b]) => cmp(a, b)) };
 }
 
 /** The record of the time that ended `task`, done for good the last time it repeated: its due date
@@ -254,6 +257,16 @@ export function doneInOrder(board: Board, list: DoneOn[]): DoneOn[] {
   return [...list].sort((a, b) =>
     a.record && b.record ? order.get(a.task.id)! - order.get(b.task.id)! || compareCompletion(b.record, a.record) : a.record ? 1 : b.record ? -1 : b.task.done_at! - a.task.done_at!,
   );
+}
+
+/** What tells one thing done from the rest: the task, or that time of it. */
+export const doneKey = ({ task, record }: DoneOn) => (record ? `record ${completionKey(record)}` : task.id);
+
+/** `done` without what was done just now, `just` as `dueBetween` has them, shown where it was still: of a repeating task
+ * that time alone, those before it staying. */
+export function withoutJust(board: Board, done: DoneOn[], just: Task[]): DoneOn[] {
+  const there = new Set(just.flatMap((task) => [{ task }, { task, record: endingRecord(board, task) }].map(doneKey)));
+  return done.filter((d) => !there.has(doneKey(d)));
 }
 
 /** How deep a day is tinted for `n` things done: 0 for none, then 1, 2–3, 4–6, 7 and more. */

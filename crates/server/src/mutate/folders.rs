@@ -13,7 +13,7 @@ use crate::store;
 use crate::tools::write::copy_name;
 
 use super::Cx;
-use super::done::Side;
+use super::done::{Around, Side};
 use super::places::Space;
 
 impl Cx<'_> {
@@ -47,13 +47,14 @@ impl Cx<'_> {
             description: description.clone(),
             created_at: self.now,
             updated_at: self.now,
+            archived_at: None,
             plugin,
         };
         self.create_folder(f, &owner)
     }
 
     pub(super) fn folder_update(&mut self, op: &FolderUpdate) -> Result<(), ApiError> {
-        let FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show, plugins } = op;
+        let FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, archived, show, plugins } = op;
         let (before, owner) = self.folder(*id)?;
         self.its_plugins(&before)?;
         let mut f = before.clone();
@@ -94,6 +95,9 @@ impl Cx<'_> {
         if let Some(description) = description {
             f.description = description.clone();
         }
+        if let Some(archived) = archived {
+            f.archived_at = archived.then(|| f.archived_at.unwrap_or(self.now));
+        }
         if let Some(parent_id) = parent_id {
             f.parent_id = *parent_id;
         }
@@ -111,15 +115,20 @@ impl Cx<'_> {
 
     /// Who sees a folder, it being in `space`, and how.
     fn folder_side(&self, f: &Folder, space: &Space) -> Result<Side, ApiError> {
-        let root_of = if space.root == Some(f.id) { Some((space.owner.clone(), self.area(f.id)?)) } else { None };
+        let root_of = if space.root == Some(f.id) {
+            Some(Around { owner: space.owner.clone(), area: self.area(f.id)?, archived: store::archived_around(self.c, f.id)? })
+        } else {
+            None
+        };
         Ok(Side { users: space.people(), root_of })
     }
 
     fn check_name(&self, owner: &str, f: &Folder) -> Result<(), ApiError> {
-        if store::folder_name_taken(self.c, owner, f)? {
-            return Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹", name = f.name.as_str())));
+        match store::folder_named(self.c, owner, f)? {
+            None => Ok(()),
+            Some(false) => Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹", name = f.name.as_str()))),
+            Some(true) => Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹，它已归档", name = f.name.as_str()))),
         }
-        Ok(())
     }
 
     /// Checks that folder `f`, a plugin's, is where it may be: a fenced one at the root, and none in one
@@ -172,7 +181,7 @@ impl Cx<'_> {
             && owner != self.user
             && (Folder { description: before.description.clone(), sort_by: before.sort_by, ..after.clone() }) != before
         {
-            return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
+            return Err(ApiError::forbidden(tr!("仅共享人可改名、移动、归档或删除共享的文件夹")));
         }
         let (new_owner, to) = if after.parent_id == before.parent_id {
             (owner.to_owned(), from.clone())
@@ -198,6 +207,12 @@ impl Cx<'_> {
             return Err(ApiError::conflict(tr!("已共享过名为“{{name}}”的文件夹", name = after.name.as_str())));
         }
         let before_side = self.folder_side(&before, &from)?;
+        // Those shared from within it are, to their members, archived as it is (Side::folder).
+        let shares = if shared || (after.parent_id, after.archived_at.is_some()) == (before.parent_id, before.archived_at.is_some()) {
+            Vec::new()
+        } else {
+            self.sides_within(before.id)?
+        };
         // A folder shared from within this one is, to its members, as the plugin's folder it is in
         // (Side::folder): that changing, they are told anew.
         let area = (after.plugin != before.plugin).then(|| self.area(before.id)).transpose()?;
@@ -223,8 +238,26 @@ impl Cx<'_> {
             }
         }
         let after_side = self.folder_side(&after, &to)?;
+        let id = after.id;
         self.push(Effect::Folder(Change::Updated { before, after }), before_side, after_side, false);
+        if !shares.is_empty() {
+            for ((f, was), (_, is)) in shares.into_iter().zip(self.sides_within(id)?) {
+                self.push(Effect::Folder(Change::Updated { before: f.clone(), after: f }), was, is, true);
+            }
+        }
         Ok(())
+    }
+
+    /// The folders shared from within folder `id`, with who sees them and how.
+    fn sides_within(&self, id: FolderId) -> Result<Vec<(Folder, Side)>, ApiError> {
+        store::shared_within(self.c, id)?
+            .into_iter()
+            .map(|id| {
+                let (f, owner) = self.folder(id)?;
+                let side = self.folder_side(&f, &self.space(&owner, Some(id))?)?;
+                Ok((f, side))
+            })
+            .collect()
     }
 
     /// Cuts the dependencies between the tasks in the subtree rooted at `id` and those outside it.
@@ -292,7 +325,7 @@ impl Cx<'_> {
         let space = self.space(owner, Some(id))?;
         if space.root == Some(id) {
             if owner != self.user {
-                return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
+                return Err(ApiError::forbidden(tr!("仅共享人可改名、移动、归档或删除共享的文件夹")));
             }
             for t in store::subtree_tasks(self.c, id)?.into_iter().filter(|t| !t.assignees.is_empty()) {
                 let after = Task { assignees: Vec::new(), ..t.clone() };

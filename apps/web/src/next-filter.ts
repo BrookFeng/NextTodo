@@ -380,11 +380,11 @@ export function setShown(user: string, part: Shown, on: boolean) {
 }
 
 /** Whether filter `f` saved goes by folders that are all gone. */
-export const foldersGone = (board: Board, f: Filter) => !!f.folders?.length && !f.folders.some((x) => board.inTree(x));
+export const foldersGone = (board: Board, f: Saved) => !!f.folders?.length && !f.folders.some((x) => board.inTree(x));
 
-/** Filter `f` as its page goes by it: with its folders all gone, none, for nothing to be listed rather than all
- * (docs/ui/pages.md#筛选页面). */
-export const pageFilter = (board: Board, f: PagedFilter): NextFilter => ({ ...savedFilter(board, f), ...(foldersGone(board, f) && { folders: [] }) });
+/** Filter `f` as its page goes by it, and a way reminders are sent: with its folders all gone, none, for nothing to be listed or sent
+ * rather than all (docs/ui/pages.md#筛选页面). */
+export const pageFilter = (board: Board, f: Saved): NextFilter => ({ ...savedFilter(board, f), ...(foldersGone(board, f) && { folders: [] }) });
 
 /** What “接下来” is filtered by here, or filter `of` on its page. */
 export function useListedBy(board: Board, of?: PagedFilter): NextFilter {
@@ -404,12 +404,12 @@ export function restsIn(board: Board, filter: NextFilter) {
   return (t: Task) => !ahead && board.doneToday(t, today) && board.making(t)!.date > today;
 }
 
-/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, paused too, as
- * it has it. */
+/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, put aside
+ * too, as it has it. */
 export function listedIn(board: Board, filter: NextFilter) {
   const [lets, rests] = [letsThrough(board, filter), restsIn(board, filter)];
   const { state } = filter;
-  const held = (t: Task) => ["waiting", "paused"].includes(board.status(t));
+  const held = (t: Task) => ["waiting", "paused", "archived"].includes(board.status(t));
   return (t: Task) => (state === undefined || held(t) === (state === "waiting")) && lets(t) && !rests(t);
 }
 

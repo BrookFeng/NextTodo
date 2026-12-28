@@ -60,6 +60,10 @@
     {
       "type": "object",
       "properties": {
+        "archived": {
+          "description": "Archives it with all in it, or takes it back out (docs/design.md#归档).",
+          "type": "boolean"
+        },
         "color": {
           "description": "`null` goes back to the default.",
           "anyOf": [
@@ -1449,6 +1453,28 @@
       ]
     },
     {
+      "description": "How the app's AI has plugin `plugin` do things for the user (docs/ai.md#用插件的功能).",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "plugin.ai"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        },
+        "use": {
+          "$ref": "#/$defs/AiUse"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin",
+        "use"
+      ]
+    },
+    {
       "description": "Installs a plugin, or puts another version in place of the one installed: `file`, a package as\n`POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its\nscreens say; an update stays where it was (docs/design/plugins/install.md).",
       "type": "object",
       "properties": {
@@ -1807,6 +1833,10 @@
           "items": {
             "$ref": "#/$defs/Action"
           }
+        },
+        "keywords": {
+          "description": "What the user says who means this plugin, besides its name, for the app's AI to think of it. Since 1.9.",
+          "$ref": "#/$defs/Keywords"
         }
       },
       "additionalProperties": false,
@@ -1825,6 +1855,26 @@
         "keep",
         "drop",
         "auto"
+      ]
+    },
+    "AiUse": {
+      "description": "How the app's AI has a plugin do things for the user (docs/ai.md#用插件的功能).",
+      "oneOf": [
+        {
+          "description": "Each shown first, for the user to have it done.",
+          "type": "string",
+          "const": "confirm"
+        },
+        {
+          "description": "At once.",
+          "type": "string",
+          "const": "run"
+        },
+        {
+          "description": "Never.",
+          "type": "string",
+          "const": "off"
+        }
       ]
     },
     "ApiVersion": {
@@ -2625,6 +2675,25 @@
       "maximum": 255,
       "minimum": 0
     },
+    "Keywords": {
+      "description": "Up to 20 words in each language, of up to 20 characters (docs/design/plugins/agent.md#关键词).",
+      "type": "object",
+      "properties": {
+        "en": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "zh": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "Language": {
       "description": "A language the interface is written in (docs/design/languages.md).",
       "type": "string",
@@ -2760,6 +2829,13 @@
         },
         "settings": {
           "$ref": "#/$defs/PackagePath"
+        },
+        "sounds": {
+          "description": "Since 1.9, asked for written empty too, as `dialogs`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PluginSound"
+          }
         },
         "themes": {
           "type": "array",
@@ -2997,7 +3073,8 @@
         "ai",
         "clipboard",
         "backup",
-        "location"
+        "location",
+        "microphone"
       ]
     },
     "Picks": {
@@ -3086,6 +3163,35 @@
     "PluginId": {
       "type": "string",
       "format": "PluginId"
+    },
+    "PluginSound": {
+      "description": "A sound the plugin plays (`nt.ui.sound`), as loud as the others or as the user has the plugin's\n(docs/design/plugins/runtime.md#声音). Since 1.9.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "In the package: MP3 or WAV, played for 60 seconds at most, or over and over.",
+          "$ref": "#/$defs/PackagePath"
+        },
+        "id": {
+          "$ref": "#/$defs/PlaceId"
+        },
+        "loudness": {
+          "description": "How loud it is to be against the others, in hundredths: 1 to 100, 100 unless said.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "title": {
+          "$ref": "#/$defs/Localized"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "file"
+      ]
     },
     "PluginTheme": {
       "description": "A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.",

@@ -402,6 +402,43 @@ async fn a_way_sends_what_of_which_tasks_and_when_its_settings_say() {
 }
 
 #[tokio::test]
+async fn a_way_sends_nothing_while_the_folders_it_goes_by_are_gone() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    verify(&t, &alice, "alice@example.com").await;
+    assert_eq!(t.mutate(&alice, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await.status, StatusCode::OK);
+    let work = "01890000-0000-7000-8000-0000000000f1";
+    let folder = async |op: Value| {
+        let mut op = op;
+        op["id"] = json!(work);
+        assert_eq!(t.mutate(&alice, json!([op])).await.status, StatusCode::OK);
+    };
+    folder(json!({ "op": "folder.create", "name": "工作" })).await;
+    let set = json!({ "filter": { "folders": [work] }, "digest": "20:31" });
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(set)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Each minute from 20:27, one in the folder and one outside it.
+    for minute in 27..=31 {
+        let due = format!("2025-11-01 20:{minute}");
+        t.ok(&alice, "add", json!({ "title": "体检", "due": due, "remind": 0 })).await;
+        t.ok(&alice, "add", json!({ "title": "周报", "folder": "/工作", "due": due, "remind": 0 })).await;
+    }
+    let sent = async || {
+        t.advance(60_000);
+        send_due(&t.state).await;
+        take(&t).into_iter().map(|(_, subject, _)| subject).collect::<Vec<_>>()
+    };
+    assert_eq!(sent().await, ["周报"]);
+    folder(json!({ "op": "folder.update", "archived": true })).await;
+    assert_eq!(sent().await, [""; 0], "rather than all there is");
+    folder(json!({ "op": "folder.update", "archived": false })).await;
+    assert_eq!(sent().await, ["周报", "周报"], "that of the minute before too, not too late yet");
+    folder(json!({ "op": "folder.delete" })).await;
+    assert_eq!(sent().await, [""; 0]);
+    assert_eq!(sent().await, [""; 0], "nor the digest");
+}
+
+#[tokio::test]
 async fn a_test_email_goes_to_the_address_verified() {
     let t = TestApp::with_mail();
     let alice = t.admin().await;

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs deploy/release.sh against stand-ins for git, gh, docker, curl and build.sh, for what a release must
 # keep however its steps end (docs/design/updates.md#下载源): GitHub's release goes public last, only as a draft
-# made public, once AtomGit has every file; AtomGit gets nothing before the image is out; a failure or Ctrl+C
-# stops the uploads still running before the script ends.
+# made public, once AtomGit has every file and the draft too; AtomGit gets nothing before the image is out; a failure or
+# Ctrl+C stops the uploads still running before the script ends.
 set -euo pipefail
 # Started with SIGINT ignored (an `&` job of a script), bash can't take it back, and the Ctrl+C cases' release.sh
 # would ignore their Ctrl+C too.
@@ -46,10 +46,17 @@ case "$1 $2" in
     cat > /dev/null
     [[ " $* " == *" --draft "* ]] || { echo "gh public release" >> "$LOG"; exit; }
     echo "gh draft start" >> "$LOG"
-    for file in "$@"; do [[ $file != target/release-assets/* ]] || echo "gh draft has ${file##*/}" >> "$LOG"; done
+    for file in "$@"; do
+      [[ $file != target/release-assets/* ]] || { echo "gh draft has ${file##*/}" >> "$LOG"; [[ -n ${FAIL_GH:-} ]] && break; }
+    done
     [[ -z ${FAIL_GH:-} ]] || exit 1
     if [[ $HOLD == *gh* ]]; then sleep 60 & wait; else await "atomgit check"; fi
     echo "gh draft end" >> "$LOG" ;;
+  "release view") [[ ${FAIL_GH:-} != create ]] || exit 1; sed -n "s/^gh draft has \(.*\)/\1 0/p" "$LOG" ;;
+  "release upload")
+    echo "gh again ${4##*/}" >> "$LOG"
+    [[ ${FAIL_GH:-} != always && $(grep -cx "gh again ${4##*/}" "$LOG") -gt 1 ]] || exit 1
+    echo "gh draft has ${4##*/}" >> "$LOG" ;;
   "release edit") [[ " $* " != *" --draft=false "* ]] || echo "gh publish" >> "$LOG" ;;
 esac'
 # AtomGit turns away what comes without the token, as it often does, and lists what was put to each file's address; MISS
@@ -69,7 +76,7 @@ case "$*" in
     if [[ -n ${STALE:-} ]]; then echo "[{\"tag_name\": \"v1.1.5\"}]"; else echo "[]"; fi ;;
   *) echo "atomgit check" >> "$LOG"; jq -R . "$tmp/uploaded" | jq -s "{assets: map({name: .})}" ;;
 esac'
-export tmp
+export tmp RETRY_AFTER=0
 cd "$repo"
 
 failed=0
@@ -174,8 +181,18 @@ never "atomgit release"
 run atomgit_misses MISS=NextTodo-ios.ipa
 refused
 
-run github_fails FAIL_GH=1
+# Broken off after the first file: the second again, till it is there.
+run github_breaks_off FAIL_GH=once
+before "gh draft has NextTodo-ios.ipa" "gh publish"
+never "gh again NextTodo-android.apk"
+ends "gh publish" 0
+
+run github_fails FAIL_GH=always
 refused
+
+run github_makes_none FAIL_GH=create
+refused
+never "gh again NextTodo-android.apk"
 
 HOLD=docker,gh INT=1 run ctrl_c
 refused

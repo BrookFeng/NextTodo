@@ -252,7 +252,7 @@ async fn a_shared_folder_moves_and_is_renamed_only_by_its_owner() {
     let s = shared().await;
     let t = &s.t;
     let r = t.tool(&s.bob, "rename", json!({ "folder": "@alice/装修", "name": "新家" })).await;
-    assert_eq!(r.body["message"], "仅共享人可改名、移动或删除共享的文件夹");
+    assert_eq!(r.body["message"], "仅共享人可改名、移动、归档或删除共享的文件夹");
     // Its subfolders are everyone's to change.
     t.ok(&s.bob, "rename", json!({ "folder": "@alice/装修/水电", "name": "水电改造" })).await;
     // Bob sees it at the top of his tree, wherever Alice keeps it.
@@ -263,6 +263,64 @@ async fn a_shared_folder_moves_and_is_renamed_only_by_its_owner() {
     assert!(t.snapshot(&s.bob).await["folders"].as_array().unwrap().iter().all(|f| f["parent_id"].is_null() || f["name"] == "水电改造"));
     let r = t.tool(&s.bob, "mkdir", json!({ "path": "@alice/装修/软装" })).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+#[tokio::test]
+async fn a_shared_folder_is_put_aside_for_its_members_with_the_one_it_is_in() {
+    let s = shared().await;
+    let (outer, inner) = (id(), id());
+    let ops = json!([
+        { "op": "folder.create", "id": outer, "name": "家里" },
+        { "op": "folder.create", "id": inner, "name": "房子", "parent_id": outer },
+        { "op": "folder.update", "id": s.home, "parent_id": inner },
+        { "op": "task.create", "id": id(), "title": "扔垃圾", "folder_id": s.home, "due": { "date": "2025-11-01", "repeat": { "every": 1, "unit": "day", "from": "due" } } },
+    ]);
+    assert_eq!(s.t.mutate(&s.alice, ops).await.status, StatusCode::OK);
+    let archive = async |folder: &str, archived: bool| {
+        let r = s.t.mutate(&s.alice, json!([{ "op": "folder.update", "id": folder, "archived": archived }])).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    };
+    // What Bob is told of it, how the folder comes to him anew, and what he has to do.
+    let bobs = async |since: i64| {
+        let told = s.t.call("GET", &format!("/changes?since={since}"), Some(&s.bob), None).await.body;
+        let told: Vec<Value> = told["changes"].as_array().unwrap().iter().flat_map(|m| m["effects"].as_array().unwrap().clone()).collect();
+        let snap = s.t.snapshot(&s.bob).await;
+        let folder = snap["folders"].as_array().unwrap().iter().find(|f| f["id"] == s.home).unwrap().clone();
+        let next = s.t.ok(&s.bob, "next", json!({})).await["data"]["total"].clone();
+        (told, folder, next)
+    };
+
+    let since = seq(&s.t, &s.bob).await;
+    archive(&outer, true).await;
+    let (told, folder, next) = bobs(since).await;
+    assert_eq!((folder["archived_at"].is_i64(), &folder["parent_id"], &next), (true, &Value::Null, &json!(0)));
+    assert_eq!(told, [json!({ "kind": "folder", "before": told[0]["before"], "after": folder })]);
+    assert_eq!(told[0]["before"]["archived_at"], Value::Null);
+    let log = s.t.ok(&s.bob, "log", json!({ "limit": 1 })).await;
+    assert!(text(&log).ends_with("归档文件夹 @alice/装修"), "{}", text(&log));
+    // What he changes of it meanwhile he can take back.
+    let r = s.t.mutate(&s.bob, json!([{ "op": "folder.update", "id": s.home, "description": "钥匙在门垫下" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    s.t.ok(&s.bob, "undo", json!({ "batch": r.body["seq"] })).await;
+    // Renamed meanwhile, it is archived to him still; and it stays so while a folder around it is.
+    let ops = json!([{ "op": "folder.update", "id": s.home, "name": "新家" }]);
+    assert_eq!(s.t.mutate(&s.alice, ops).await.status, StatusCode::OK);
+    archive(&inner, true).await;
+    archive(&outer, false).await;
+    let (_, folder, next) = bobs(since).await;
+    assert_eq!((&folder["name"], folder["archived_at"].is_i64(), &next), (&json!("新家"), true, &json!(0)));
+    // Not his to take up.
+    let r = s.t.mutate(&s.bob, json!([{ "op": "folder.update", "id": s.home, "archived": false }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(bobs(since).await.1["archived_at"].is_i64());
+
+    // Moved out, it is there again.
+    let since = seq(&s.t, &s.bob).await;
+    let ops = json!([{ "op": "folder.update", "id": s.home, "parent_id": null }]);
+    assert_eq!(s.t.mutate(&s.alice, ops).await.status, StatusCode::OK);
+    let (told, folder, next) = bobs(since).await;
+    assert_eq!((&folder["archived_at"], told.len(), &next), (&Value::Null, 1, &json!(2)));
+    assert_eq!(told[0]["after"], folder);
 }
 
 #[tokio::test]

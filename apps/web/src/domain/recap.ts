@@ -22,7 +22,8 @@ export interface Recapped {
 }
 
 export interface Recap {
-  /** By folder, in the order of the folders, then by the day last done. */
+  /** By folder, in the order of the folders, then by when last done: of a day, those repeating first, of which only the day is
+   * known. */
   done: Recapped[];
   /** Open, due from `from` to `to` and past due now, by when. */
   overdue: Task[];
@@ -36,6 +37,8 @@ export function recap(board: Board, from: string, to: string, dayOf: (ms: number
   const kept = (t: Task) => board.mine(t) && board.shows(t.folder_id, "tree") && keep(t);
   const days = new Map<Task, string[]>();
   const add = (t: Task, d: string) => days.set(t, [...(days.get(t) ?? []), d]);
+  // When, known only of one done for good.
+  const at = new Map<Task, number>();
   for (const r of board.snapshot.completions) {
     const t = board.task(r.task_id);
     if (t && !r.deleted && kept(t) && within(r.done)) add(t, r.done);
@@ -44,17 +47,19 @@ export function recap(board: Board, from: string, to: string, dayOf: (ms: number
   for (const t of board.snapshot.tasks) {
     if (t.done_at === null || t.dropped || !kept(t)) continue;
     const d = dayOf(t.done_at);
-    if (within(d) && !endingRecord(board, t)) add(t, d);
+    if (!within(d) || endingRecord(board, t)) continue;
+    add(t, d);
+    at.set(t, t.done_at);
   }
   const order = board.sort([...days.keys()]);
   const rank = new Map(order.map((t, i) => [t, i]));
   const folders = new Map<string | null, number>();
   for (const t of order) if (!folders.has(t.folder_id)) folders.set(t.folder_id, folders.size);
   const done = [...days].map(([task, list]): Recapped => ({ task, count: list.length, last: list.reduce((a, b) => (a > b ? a : b)) }));
-  done.sort((a, b) => folders.get(a.task.folder_id)! - folders.get(b.task.folder_id)! || cmp(a.last, b.last) || rank.get(a.task)! - rank.get(b.task)!);
+  done.sort((a, b) => folders.get(a.task.folder_id)! - folders.get(b.task.folder_id)! || cmp(a.last, b.last) || (at.get(a.task) ?? 0) - (at.get(b.task) ?? 0) || rank.get(a.task)! - rank.get(b.task)!);
   const { today, time } = now;
   const past = (t: Task) => t.due!.date < today || (t.due!.date === today && t.due!.time !== undefined && time !== undefined && t.due!.time <= time);
-  const overdue = board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && t.due && within(t.due.date) && past(t) && kept(t)));
+  const overdue = board.byDue(board.snapshot.tasks.filter((t) => board.active(t) && t.due && within(t.due.date) && past(t) && kept(t)));
   return { done, overdue };
 }
 

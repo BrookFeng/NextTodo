@@ -4,24 +4,20 @@
 import { CalendarRange, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { useLocation, useSearchParams } from "wouter";
-import { completionKey } from "../domain/data";
-import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
+import { type DoneOn, type DueOn, agenda, doneByDay, doneInOrder, doneKey, dueBetween, endedBetween, heat, overdue, withoutJust } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearAround, yearTitle } from "../domain/dates";
 import { plus } from "../domain/repeat";
 import type { Board } from "../domain/board";
 import { type Block, type Slot, weekBlocks } from "../domain/timegrid";
 import type { Task } from "../api/types/Task";
-import { inPanel, openMain, widgetLabel, widgetTitlesKey } from "../desktop";
-import { useKept, useKeptOn } from "../kept";
+import { openMain, widgetLabel } from "../desktop";
+import { useKeptOn } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
-import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
-import { draft, quickAddPlace } from "../sync/drafts";
 import { Batches } from "../ui/batches";
-import { Seg, Select } from "../ui/controls";
+import { Select } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
 import { RootContext, Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -32,80 +28,20 @@ import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { BatchButton, GroupChoice, useBatch, useChoice, useListed } from "./batch";
 import { movable, useCalendarDrag, useStretchDrag } from "./calendar-drag";
+import { type CalendarProps, type CalendarView, useMonthTitles, useViews } from "./calendar-view";
 import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
-import { useMarks } from "./marks";
+import { useJustDone, useMarks } from "./marks";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./day-time";
-import { CALENDAR_VIEW, opensHere, useSelection } from "./nav";
-import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
+import { opensHere, useSelection } from "./nav";
+import { Occurrence, TaskRow, TimeDoneRow, beside } from "./rows";
 import { PluginPanels } from "./PluginPanels";
 import { TimeGrid, choosable } from "./timegrid";
-import { HandleOverdue } from "./overdue";
+import { useWalk } from "./overdue";
 import { tr } from "../i18n";
-
-const VIEWS = ["month", "week", "year", "time"] as const;
-export type CalendarView = (typeof VIEWS)[number];
-
-const TITLES_KEY = widgetLabel ? widgetTitlesKey(widgetLabel) : inPanel ? "nexttodo.panelTitles" : "nexttodo.monthTitles";
-
-/** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device, in the panel
- * and in each desktop widget apart; until then on a computer. */
-export function useMonthTitles(): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKept(TITLES_KEY);
-  const wide = useWide();
-  return [on === null ? wide || inPanel : on === "on", (v) => keep(v ? "on" : "off")];
-}
-
-/** Which of a month, a week, a year or the time grid the calendar shows, remembered on this device
- * under `key`, the panel's apart; the week once the time grid is turned off. */
-export function useCalendarView(key = CALENDAR_VIEW): [CalendarView, (v: CalendarView) => void] {
-  const [view, keep] = useKept(key);
-  const grid = useTimeGridOn();
-  return [view === "time" && !grid ? "week" : ((view as CalendarView | null) ?? "month"), keep];
-}
-
-function useViews(): [CalendarView, string][] {
-  const grid = useTimeGridOn();
-  return [["month", tr("月")], ["week", tr("周", { context: "view" })], ["year", tr("年")], ...(grid ? [["time", tr("时间轴")] satisfies [CalendarView, string]] : [])];
-}
-
-/** On a computer, the views side by side. */
-export function CalendarViewSeg() {
-  const [view, setView] = useCalendarView();
-  return <Seg<CalendarView> label={tr("日历的视图")} items={useViews()} value={view} onChange={setView} />;
-}
-
-/** The day picked in the calendar and, in the time grid, the half hour or stretch of it picked to add to: gone once
- * the calendar shows another `view`. Today until another day is picked, and again past midnight, a widget staying open
- * for days: but not while something is written to be added to that day. */
-export function useCalendarPick(now: Date, view: CalendarView) {
-  const { me } = useView().board;
-  const today = isoDate(now);
-  const [chosen, setChosen] = useState<{ date: string; on: string } | null>(null);
-  const [slot, setSlot] = useState<(Slot & { date: string }) | null>(null);
-  const [writing, setWriting] = useState(0);
-  if (view !== "time" && slot) setSlot(null);
-  const picked = chosen && (chosen.on === today || draft(me, quickAddPlace(undefined, chosen.date))) ? chosen.date : today;
-  return {
-    picked,
-    // Another day picked, it goes.
-    at: slot?.date === picked ? slot : null,
-    pick(date: string, at?: Slot) {
-      setChosen(date === today ? null : { date, on: today });
-      setSlot(at === undefined ? null : { ...at, date });
-    },
-    /** How many times what was picked was to be written to at once: by a tap on its frame, or with a mouse. Each time,
-     * the field to add takes the focus. A half hour picked by a finger doesn't, which would bring up the keyboard over
-     * the grid. */
-    writing,
-    write: () => setWriting((n) => n + 1),
-  };
-}
-
-export type CalendarPick = ReturnType<typeof useCalendarPick>;
 
 /** Day `date` moved `by` months, weeks (or `days` together) or years, as the view turns: the same day of the month, or
  * the last one where there is none. */
@@ -120,34 +56,8 @@ function turned(date: string, view: CalendarView, by: number, days = 7): string 
 /** The calendar in `view`, which the year turns into the month of a day picked in it. Its month and the
  * buttons beside it are the page's title row, in the page's `head` once there: on a phone (`hero`) with the views in a
  * menu and the days of the week under it, over what scrolls; on a computer the month written with titles filling the height. */
-export function CalendarBody({
-  now,
-  view,
-  onView,
-  pick: { picked, at, pick, write },
-  compact = false,
-  head,
-  hero = false,
-}: {
-  now: Date;
-  view: CalendarView;
-  onView(v: CalendarView): void;
-  pick: CalendarPick;
-  compact?: boolean;
-  head?: HTMLElement | null;
-  hero?: boolean;
-}) {
+export function CalendarBody({ now, view, onView, pick: { picked, at, pick, write }, compact = false, head, hero = false }: CalendarProps) {
   const { board } = useView();
-  // A view and a day in it, as the “时间轴” widget and the panel link to them (`?view=time&on=2026-11-26`):
-  // taken once, the link then put away.
-  const [params] = useSearchParams();
-  const [location, navigate] = useLocation();
-  const asked = params.get("view");
-  const linked = VIEWS.find((v) => v === asked);
-  const on = params.get("on");
-  // In the time grid, a half hour of it.
-  const slot = params.get("at");
-  const timeGrid = useTimeGridOn();
   const views = useViews();
   const noted = useDayShown();
   const color = useTaskColor();
@@ -156,17 +66,6 @@ export function CalendarBody({
   // The panel's and the desktop widgets' month with titles fills the window, as Android's month widget, with no list
   // under it: a title opens its task, and a day is picked to add to.
   const fills = titles && compact;
-  useEffect(() => {
-    if (asked === null) return;
-    if (linked) {
-      // With the time grid turned off, the week it would show.
-      onView(linked === "time" && !timeGrid ? "week" : linked);
-      // A day there is, from a link typed in too.
-      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on, slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) ? { time: slot } : undefined);
-    }
-    // `add` stays for the add box, which takes it once it shows.
-    navigate(params.has("add") ? `${location}?add` : location, { replace: true });
-  });
   const { selected, close } = useSelection();
   const wide = useWide();
   const today = isoDate(now);
@@ -186,8 +85,9 @@ export function CalendarBody({
         : [];
   const isoDays = days.map(isoDate);
   const shows = useCalendarShows(board);
+  const just = useJustDone().filter(shows.task);
   // The year shows only what was done; the time grid, blocks.
-  const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows);
+  const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows, just);
   const blocks = view === "time" || titles ? weekBlocks(board, isoDays, now, shows) : new Map<string, Block[]>();
   const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows.task);
   const marked = useMarked(isoDays[0] ?? today, isoDays[isoDays.length - 1] ?? today);
@@ -288,11 +188,9 @@ export function CalendarBody({
     const ended = endedBetween(board, date, date, shows).get(date) ?? [];
     const listed = new Set(ended.map(doneKey));
     return {
-      overdue: date === today ? overdue(board, today, shows.task) : [],
+      overdue: date === today ? overdue(board, today, shows.task, just) : [],
       due: due.get(date) ?? [],
-      ended,
-      // What was done that day and due then is with what is due, as in the grid (docs/design.md#日历).
-      done: shows.ended ? (done.get(date) ?? []).filter((d) => !listed.has(doneKey(d))) : [],
+      done: shows.ended ? doneInOrder(board, withoutJust(board, [...ended, ...(done.get(date) ?? []).filter((d) => !listed.has(doneKey(d)))], just)) : [],
     };
   };
   const lists = (view === "month" && !fills) || view === "week";
@@ -300,11 +198,13 @@ export function CalendarBody({
   // stay so, in their place by the time they are due (docs/ui/batch.md).
   const overdueShown = !useClosedGroups(board.me).has("calendar-overdue");
   const listedOn = lists ? picked : over;
-  const shownTasks = !choice.on ? [] : [...new Set([...choosable(board, [...blocks.values()].flat()), ...(listedOn === null ? [] : choosableOn(board, onDay(listedOn), overdueShown))])];
+  const choices = !choice.on ? [] : [...choosable(board, [...blocks.values()].flat()), ...(listedOn === null ? [] : choosableOn(board, onDay(listedOn), overdueShown))];
+  // Each once: in the grid as it is now, one done just now is in the list as it was.
+  const shownTasks = [...new Map(choices.map((t) => [t.id, t])).values()];
   // Those still in the calendar: moved out of what it is filtered by elsewhere, say, one is let go of, as from a list.
   const elsewhere = [...(choice.ids ?? [])]
     .flatMap((id) => (shownTasks.some((t) => t.id === id) ? [] : (board.task(id) ?? [])))
-    .filter((t) => shows.task(t) && (t.done_at === null ? !!t.due && !t.paused : shows.ended) && board.editable(t.folder_id));
+    .filter((t) => shows.task(t) && (t.done_at === null ? !!t.due && !board.aside(t) : shows.ended) && board.editable(t.folder_id));
   useListed(withByDue(shownTasks, board.byDue(elsewhere)));
   // The year has nothing to choose.
   const batch = useBatch();
@@ -505,31 +405,33 @@ export function AgendaBody({ now }: { now: Date }) {
   const { board } = useView();
   const shows = useCalendarShows(board);
   const actions = useTaskActions();
-  const { linger, was, leaving } = useMarks();
-  const just = [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null && shows.task(t));
-  const { overdue, days } = agenda(board, board.now.today, 7, shows, just);
+  const { leaving } = useMarks();
+  const { overdue, days } = agenda(board, board.now.today, 7, shows, useJustDone().filter(shows.task));
   // One across several days is under each.
   useListed([...new Set([...overdue, ...days.flatMap(([, due]) => dueTasks(due))])].filter((t) => board.editable(t.folder_id)));
   const tomorrow = plus(board.now.today, 1);
   if (!overdue.length && !days.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;
   /** `overdue`, it says which day it was due, which no heading does. */
-  const row = (task: Task, overdue = false) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} batchable={widgetLabel === null && task.done_at === null} dueTimeOnly={!overdue} leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
+  const row = (task: Task, next: ReturnType<typeof beside>, overdue = false) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} batchable={widgetLabel === null && task.done_at === null} dueTimeOnly={!overdue} leaving={task.done_at !== null && leaving.has(task.id)} selected={false} {...next} actions={actions} />;
   return (
     <>
       {overdue.length > 0 && (
         <section>
-          <Overdue tasks={overdue}>{overdue.map((t) => row(t, true))}</Overdue>
+          <Overdue tasks={overdue}>
+            {overdue.map((t, i) => row(t, beside(overdue, i), true))}
+          </Overdue>
         </section>
       )}
       {days.map(([date, due]) => {
         const d = day(date);
+        const rows = toDo(due);
         const heading = date === board.now.today ? tr("今天") : date === tomorrow ? tr("明天") : tr("{{weekday}} {{date}}", { weekday: weekdayName(d), date: monthDay(d) });
         return (
           <section key={date}>
             <h2 className="group-title day">{heading}</h2>
             <div className="group tasks">
-              {due.map(({ task, later }) =>
-                later ? <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
+              {due.map(({ task, later, due: on }, i) =>
+                later ? <Occurrence path key={`later ${task.id} ${on}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task, beside(rows, i)),
               )}
             </div>
           </section>
@@ -586,9 +488,9 @@ function Year(p: {
   );
 }
 
-/** The overdue `tasks` before the rest, folded away and back as “接下来”'s groups are: in the day's list
- * and the agenda alike, as on this device. */
-function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: ReactNode[] }) {
+/** The overdue `tasks` before the rest, `act` at the end of their title, folded away and back as “接下来”'s groups are: in the day's
+ * list and the agenda alike, as on this device. */
+function Overdue({ tasks, act, as, children }: { tasks: Task[]; act?: ReactNode; as?: "h3"; children: ReactNode[] }) {
   const { board } = useView();
   const choice = useChoice();
   const open = !useClosedGroups(board.me).has("calendar-overdue");
@@ -598,7 +500,7 @@ function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: 
       {choice.on ? (
         <GroupChoice as={as} label={tr("已逾期")} className="overdue" tasks={tasks.filter((t) => board.editable(t.folder_id))} open={open} onOpen={toggle} />
       ) : (
-        <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={<HandleOverdue tasks={tasks} />} onToggle={toggle} />
+        <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={act} onToggle={toggle} />
       )}
       <Fold open={open}>
         <div className="group tasks">
@@ -620,35 +522,37 @@ function withByDue(shown: Task[], others: Task[]): Task[] {
   return all;
 }
 
-/** What a day's list has: what is due on the day, what of that has `ended`, done or given up; what else was `done` that
- * day; and for today, what is `overdue`. */
+/** What a day's list has: what is still to do of what is `due` on the day; what was `done`, that day or of what was due
+ * then, or given up of that; and for today, what is `overdue`. */
 interface OnDay {
   overdue: Task[];
   due: DueOn[];
-  ended: DoneOn[];
   done: DoneOn[];
 }
 
-const doneKey = ({ task, record }: DoneOn) => (record ? `record ${completionKey(record)}` : task.id);
-
 /** Of what is done, the tasks as they are now, not the times repeating ones were done. */
 const doneTasks = (done: DoneOn[]) => done.flatMap((d) => (d.record ? [] : [d.task]));
-const dueTasks = (due: DueOn[]) => due.flatMap((d) => (d.later ? [] : [d.task]));
+/** What is due, row by row, none for a time due later. */
+const toDo = (due: DueOn[]) => due.map((d) => (d.later ? undefined : d.task));
+const dueTasks = (due: DueOn[]) => toDo(due).filter((t) => t !== undefined);
 
 /** The tasks of a day's list that can be chosen with others (docs/ui/batch.md), in its order: those `overdue` where they
  * show. */
-const choosableOn = (board: Board, on: OnDay, overdue: boolean) => [...(overdue ? on.overdue : []), ...dueTasks(on.due), ...doneTasks(on.ended), ...doneTasks(on.done)].filter((t) => board.editable(t.folder_id));
+const choosableOn = (board: Board, on: OnDay, overdue: boolean) => [...(overdue ? on.overdue : []), ...dueTasks(on.due), ...doneTasks(on.done)].filter((t) => board.editable(t.folder_id));
 
 /** What is due and done on `date`, with `action` beside its title. */
-function DayList({ date, now, on: { overdue, due, ended, done }, action }: { date: string; now: Date; on: OnDay; action: ReactNode }) {
+function DayList({ date, now, on: { overdue, due, done }, action }: { date: string; now: Date; on: OnDay; action: ReactNode }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const shown = useDayShown();
   const choice = useChoice();
-  const task = (t: Task) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} selected={selected === t.id} actions={actions} />;
+  const { leaving } = useMarks();
+  const task = (t: Task, next?: ReturnType<typeof beside>) => <TaskRow key={t.id} task={t} board={board} now={now} path theirs={!board.mine(t)} batchable={widgetLabel === null} leaving={t.done_at !== null && leaving.has(t.id)} selected={selected === t.id} {...next} actions={actions} />;
   const row = (d: DoneOn) => (d.record ? <TimeDoneRow key={doneKey(d)} task={d.task} record={d.record} actions={actions} /> : task(d.task));
   const title = (label: string, tasks: Task[]) => (choice.on ? <GroupChoice as="h3" label={label} tasks={tasks.filter((t) => board.editable(t.folder_id))} /> : <h3 className="group-title">{label}</h3>);
+  const rows = toDo(due);
+  const walk = useWalk(overdue, dueTasks(due), now);
   return (
     <section className="cal-day">
       <div className="cal-day-head">
@@ -658,35 +562,33 @@ function DayList({ date, now, on: { overdue, due, ended, done }, action }: { dat
         </h2>
         {action}
       </div>
-      {!overdue.length && !due.length && !ended.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
+      {!overdue.length && !due.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
-        <Overdue tasks={overdue} as="h3">
-          {overdue.map(task)}
+        <Overdue tasks={overdue} act={walk.act} as="h3">
+          {overdue.map((t, i) => task(t, beside(overdue, i)))}
         </Overdue>
       )}
-      {due.length + ended.length > 0 && (
+      {due.length > 0 && (
         <>
-          {title(tr("日程"), [...dueTasks(due), ...doneTasks(ended)])}
+          {title(tr("日程"), dueTasks(due))}
           <div className="group tasks" data-on={date}>
             <Batches name="due">
-              {[
-                ...due.map(({ task: t, later }) =>
-                  later ? <Occurrence path key={`later ${t.id}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t),
-                ),
-                ...ended.map(row),
-              ]}
+              {due.map(({ task: t, later, due: on }, i) =>
+                later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t, beside(rows, i)),
+              )}
             </Batches>
           </div>
         </>
       )}
       {done.length > 0 && (
         <>
-          {title(tr("完成"), doneTasks(done))}
+          {title(tr("已完成"), doneTasks(done))}
           <div className="group tasks">
             <Batches name="done">{done.map(row)}</Batches>
           </div>
         </>
       )}
+      {walk.dialog}
     </section>
   );
 }

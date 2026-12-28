@@ -2,6 +2,213 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.7.1448 · 2026-12-28
+
+### New features
+
+#### AI and agents
+
+- AI add and AI organize can have your plugins do the work, as in "Add a habit: 8 glasses of water a day", which Habits adds once you confirm and which can be undone as a whole; a plugin's page can set it to "Run right away" or "Never".
+
+### Improvements
+
+#### Tasks
+
+- For shifts, the row for the days you work is called "Days of the cycle" instead of "Days on".
+- Two tasks right after one another are joined by a line where the second waits for the first: in Next, filter pages, the calendar and the agenda.
+- Follow-ups shown in Next, and prerequisites and follow-ups in a task's details, say under the title both when they are due and what they wait for, no longer only one of the two.
+
+#### Next
+
+- Next can be grouped by tag or not at all too, as filter pages can.
+
+#### Calendar
+
+- In the list of the day picked, everything done or dropped is under "Done", and "Agenda" has only what is left to do; before, tasks due that day stayed under "Agenda" once done.
+
+#### Folders and tags
+
+- "Add a filter page" has "Starred" under "Common": one tap makes a page of the tasks with a star.
+
+#### Reminders
+
+- "Reminders…" under "More" in batch actions sets the reminders of several tasks at once.
+- The first time you have a task due at a time and have never used reminders, a tip in Next says that a due time doesn't remind you of itself, with a button to set a reminder.
+
+#### Widgets and quick windows
+
+- Each Next widget on a computer's desktop has its own grouping.
+
+#### Plugins
+
+- The plugin API is now 1.9.
+- Buttons on a plugin's card can open a page of the plugin directly, to add something or to see one thing on the card, say: in widgets, in the computer's menu bar window and on other plugins' pages.
+- Tapping the item of a plugin already chosen in the sidebar takes its page back to that item; before, once the page had gone elsewhere, nothing happened.
+- A plugin can have NextTodo play its sounds, as loud as the others.
+
+#### Apps
+
+- The settings have a new page, "Sound and haptics", with a slider for how loud the sound when done and each plugin's sounds are, from muted to twice as loud; "Sound when done" and "Haptic feedback" moved there too.
+- The sounds when done, themes' included, are now equally loud.
+
+### Fixes
+
+#### Tasks
+
+- On phones with an older system WebView, long titles of prerequisites and follow-ups in a task's details no longer cover the date and the remove button.
+- Completing a repeating task a second time in a day no longer makes "N done today" at the end of Next drop for a moment before it goes up.
+
+#### Plugins
+
+- On Android phones with a font of their own, a plugin's page no longer shows its text in another font first.
+- On HarmonyOS, plugins' sounds play even before you have touched the screen after opening the app, a focus session ending just then, say.
+
+#### Appearance
+
+- The marker of the bottom bar lines up with the first and last tabs: the one of Glass when the bar is docked, and the underline of themes such as Paper when it floats.
+- On Android phones with an older system WebView, the page now runs under the status and navigation bars too, so the background of Glass and other themes is no longer cut off there.
+
+#### Apps
+
+- On phones with Android 14 or earlier and a newer system WebView, there is no longer an extra blank band at the top and bottom of the page, nor a gap between the add bar and the keyboard.
+
+## 1.6.1425 · 2026-12-27
+
+### New features
+
+#### Folders and tags
+
+- Folders can be archived: they go under "Archived", their tasks no longer reminding you nor showing in Next and the calendar, with everything kept and restored at any time.
+- Chains of 4 or more tasks in a folder can be folded up to the ones whose turn it is.
+
+#### Widgets and quick windows
+
+- Add a widget to the home screen from "Settings → Widgets" in the Android app, and in the HarmonyOS app on 5.1 or later.
+
+#### Plugins
+
+- Plugins can ask to record with the microphone; a banner says which plugin is recording and can stop it any time.
+- "Settings → Plugins" can pause all community plugins, to find out what causes a problem.
+
+#### AI and agents
+
+- Agents and the command line can archive and restore folders.
+- Agents and the command line can read and change AI notes.
+
+### Improvements
+
+#### Tasks
+
+- "Reschedule" becomes "Later": moving a task to another day, skipping this time, hiding it until a day, having it wait for another task, pausing, snoozing and dropping it are all on that page, in the task menu, the details and swipes alike; batch actions have rescheduling, skipping and pausing.
+- The add box reads spans in short, such as 3-5pm, and more of the ways a time is written in Chinese, and takes a number that can't be a date, such as 9.45, for a time.
+- In the date dialog, a start can be picked after the due, which moves along, the span keeping its length.
+- The time a task took counts from when it was created, its span started or it became available, whichever is latest; before, only from when it was created.
+- On the web, sound and video attachments play in a new tab when clicked rather than being downloaded.
+
+#### Next
+
+- After going through the overdue tasks one by one, you can go on to plan those due today.
+
+#### Folders and tags
+
+- With a fixed folder set for quick add, adding in a folder still remembers the subfolder last picked there.
+
+#### Reminders
+
+- Snooze on the reminder card remembers the length last set by hand and lists it first next time, unless it is one of the usual ones.
+
+#### Widgets and quick windows
+
+- In the computer's quick window and desktop widgets, the menus of tasks and folders list the plugins' items too, which open in the main window.
+- Phone widgets list up to 40 tasks, up from 20 in Next and 30 in Agenda and Week.
+
+#### Plugins
+
+- The plugin API is now 1.8.
+
+#### Appearance
+
+- Stars are gold in both light and dark.
+- The Windows app draws its own title bar, in the colors of the theme; dragging, snap layouts, double-click to maximize and the right-click menu work as before.
+
+#### AI and agents
+
+- After an agent reopens a prerequisite or resumes a repeating one, the result says which tasks wait for it again.
+
+#### Apps
+
+- Smaller installers: the desktop apps by about a fifth, the HarmonyOS app by about a third.
+- The web app downloads about a quarter less the first time it opens.
+
+#### Server
+
+- Smaller server program and Docker image.
+
+### Fixes
+
+#### Tasks
+
+- Fixed the keyboard coming up and going down again on tapping the text field with a menu open, such as the one for attachments.
+- Fixed "Show in folder" being offered in a folder's own list in the menu a swipe opens.
+- Fixed the add box missing a day and taking the time after it as today's or tomorrow's, as in "in 2 weeks 3pm" or "Christmas 9am".
+- Fixed "on the 1st every month" in the add box repeating from today's date, and "mon, wed and fri" being read as Monday only; "every day starting tomorrow 7am" is now read whole.
+- Fixed the add box reading "tonight 12am" as the midnight gone by and, in Chinese, midnight tonight as noon and 6 in the evening as 6 in the morning.
+- Fixed a particle left at the start of the title when a day is written before it in Chinese.
+- Fixed the start of a span of days keeping the time the menu opened at when the due is given a time.
+- Fixed the days picked for a shift being lost when a longer cycle is typed.
+- Fixed the recap not listing tasks done on the same day in the order they were done.
+- Fixed screen readers not saying what is set on the buttons for reminders and the reason for pausing.
+
+#### Next
+
+- Fixed the date picker staying open, doing nothing when tapped, on going through overdue tasks when the task is dealt with on another device.
+
+#### Calendar
+
+- Fixed repeating tasks that go over midnight being listed more than once in later months of the calendar.
+
+#### Folders and tags
+
+- Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.
+- Fixed the graph staying empty with no word of why when it is first opened with the web page offline.
+- Fixed the history and undo saying "No change" after a tag no task has is deleted, renamed or merged into another.
+
+#### Reminders
+
+- Fixed "Reschedule to tomorrow" on the reminder card waiting for the app to be opened again once it had been in the background for a minute.
+- Fixed email, QQ and group bot reminders limited to chosen folders sending everything once those folders are deleted.
+
+#### Widgets and quick windows
+
+- Fixed plugin card widgets looking squashed, with buttons out of place, on some phones' home screens.
+- Fixed plugin card widgets briefly flashing black when a button on them is tapped, on some phones' home screens.
+- Fixed buttons on plugin card widgets doing nothing once the app had been in the background for a minute.
+- Fixed the dialog for choosing plugin cards in the computer's quick window closing on the first one picked, after all had been hidden.
+
+#### Appearance
+
+- Fixed pages with a search box, and dialogs such as the new folder one, reaching past the right edge of the screen and scrolling sideways on phones with another font.
+- Fixed titles such as Next, and choices in the filter, breaking over two lines, and the recap scrolling sideways, with larger system text on phones.
+- Fixed the recap's dates breaking over two lines on phones.
+- Fixed the date dialog scrolling sideways in English on narrow phones.
+- Fixed notices covering the buttons of an open dialog on phones.
+- Fixed the back button lying over the large title on phones on scrolling a page a little.
+- Fixed the marks of days off covering the date, and rows being cramped, in the date dialog with the largest system text.
+- Fixed an open dialog closing, with what wasn't saved, as the window is resized or a folding phone unfolded.
+- Fixed the phone layout sometimes staying after a folding phone is unfolded.
+- Fixed the focus sometimes jumping to the top of the page when a dialog closes, for those using the keyboard alone.
+
+#### AI and agents
+
+- Fixed AI add failing, and failing again on retry, when the model wrote null for a part it had nothing for.
+- Fixed the AI recap going by all tasks when the folders picked for it are deleted before it is written.
+- Fixed tools turning down agents that write null for arguments they leave out.
+
+#### Accounts and sync
+
+- Fixed importing a backup leaving out settings such as tag styles and saved filters; those the account hasn't set are now filled in from it.
+- Fixed exporting a backup only saying to try again when an attachment's file is lost, without saying which attachment.
+
 ## 1.5.1342 · 2026-12-25
 
 ### New features

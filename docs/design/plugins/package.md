@@ -18,7 +18,8 @@
 | `screens` | 适配了哪种设备：`phone`、`computer`，至少一个，见[适配的设备](../plugins.md#适配的设备) |
 | `one_device` | `true` 时只应在一台设备上启用，见[启用和设备](../plugins.md#启用和设备) |
 | `permissions` | 要的权限，见[权限](permissions.md) |
-| `agent` | 给 agent 的说明和动作，见[agent 和插件](agent.md)；`api` 要 1.1 或更高 |
+| `agent` | 给 agent 和 App 里的 AI 的说明、动作和[关键词](agent.md#关键词)，见[agent 和插件](agent.md)；`api` 要 1.1 或更高，写了 `keywords` 的要 1.9 |
+| `sounds` | 插件的声音 `{id, title, file, loudness?}`，用 `nt.ui.sound(id)` 播，见[声音](runtime.md#声音)，接口 1.9 起 |
 | `network` | 要连的网站：`["api.example.com", "*.example.org"]`，`["*"]` 是任意网站；要了 `network` 权限时必填 |
 | `network_reason` | 写给用户看的一句话：连这些网站做什么、发出去哪些内容，写法同 `name`；要了 `network` 权限时必填 |
 | `pages`、`views`、`panels`、`menus`、`dialogs`、`settings`、`background` | 各扩展点的 HTML 文件：页面 `{id, title, icon, file}`，文件夹视图 `{id, title, icon, file}`，面板 `{id, at: "detail" \| "next" \| "tray" \| "folder" \| "calendar" \| "done" \| "sidebar", file}`（`tray` 接口 1.2 起，`folder`、`calendar`、`done` 接口 1.5 起，`sidebar` 接口 1.6 起），可以有 `description`（同 `name` 的写法，一句话说这个面板显示什么，写在关掉它的开关下面，接口 1.6 起），菜单项 `{id, on: "task" \| "folder", title, file}`，对话框 `{id, file}`（`dialogs`，接口 1.2 起），设置页和后台各是一个文件 |

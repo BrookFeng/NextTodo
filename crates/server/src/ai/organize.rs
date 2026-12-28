@@ -54,7 +54,7 @@ fn seen(attachments: &[&Attachment], vision: bool) -> Vec<bool> {
         .collect()
 }
 
-/// The instructions. `examples/ai_eval.rs` tries others in their place (docs/ai.md#评测).
+/// The instructions. `examples/ai_eval` tries others in their place (docs/ai.md#评测).
 pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成待办事项。输入是一个 JSON 对象：
 - local_time：用户提交时的本地时间；
 - folder：这些事项要放进的文件夹；
@@ -346,7 +346,11 @@ pub fn chat(system: &str, input: &Value) -> Prompt {
     if last.is_some_and(|l| KEPT_MARKS.iter().any(|m| l.trim_start().starts_with(m))) {
         system = format!("{system}\n\n{KEPT}");
     }
-    let mut input = input.clone();
+    asked(system, input.clone())
+}
+
+/// The chat giving `input` under `system`: its `local_time` with the day in the lunar calendar too.
+pub fn asked(system: String, mut input: Value) -> Prompt {
     if let Some(local) = input["local_time"].as_str()
         && let Some(lunar) = local.split_whitespace().next().and_then(|d| Date::try_from(d.to_owned()).ok()?.lunar())
     {
@@ -384,6 +388,7 @@ pub fn sees_red(answer: &str) -> bool {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answer {
+    #[serde(default)]
     tasks: Vec<Value>,
     #[serde(default)]
     edits: Vec<String>,
@@ -396,20 +401,35 @@ pub struct Organized {
     pub edits: Vec<String>,
 }
 
+#[derive(Clone)]
 pub struct OrganizedTask {
     fields: PlanTask,
     done: Option<CompletionMark>,
     attachments: Vec<AttachmentId>,
 }
 
+impl OrganizedTask {
+    /// It, linked to none of `gone`.
+    pub fn without(&self, gone: &[&OrganizedTask]) -> Self {
+        let mut t = self.clone();
+        let stays = |r: &PlanRef| !matches!(r, PlanRef::Name(s) if gone.iter().any(|g| g.fields.name.as_ref() == Some(s)));
+        t.fields.after.retain(stays);
+        t.fields.before.retain(stays);
+        t
+    }
+}
+
 pub struct OrganizedPlan {
     pub ops: Vec<Op>,
-    first: TaskId,
+    /// The tasks', as the answer lists them.
+    pub ids: Vec<TaskId>,
+    /// The one that has what the model put under none.
+    pub first: TaskId,
     holders: HashMap<AttachmentId, TaskId>,
 }
 
 impl OrganizedPlan {
-    /// The task `attachment` goes under: the one the model put it under, else the first; none for a
+    /// The task `attachment` goes under: the one the model put it under, else `first`; none for a
     /// picture the model saw that is not to be kept (docs/ai.md#附件).
     pub fn holder(&self, attachment: AttachmentId, shown: &Shown) -> Option<TaskId> {
         let put = self.holders.get(&attachment).copied();
@@ -462,9 +482,9 @@ pub fn plan(
         }
         planned.push(task);
     }
-    let first = planned[0].id;
+    let ids: Vec<TaskId> = planned.iter().map(|t| t.id).collect();
     let ops = crate::tools::plan_into(b, folder, planned, &shown.tasks)?;
-    Ok(OrganizedPlan { ops, first, holders })
+    Ok(OrganizedPlan { ops, first: ids[0], ids, holders })
 }
 
 /// The folders the user can add tasks to, in the order of the folder tree: their own, and those shared
@@ -519,12 +539,23 @@ pub fn unwrap(answer: &str) -> &str {
     s
 }
 
+/// The object a model answered, without the fields it wrote as null, as models do for what they have nothing of.
+pub fn object(answer: &str) -> Result<Value, String> {
+    match serde_json::from_str(unwrap(answer)) {
+        Ok(Value::Object(mut fields)) => {
+            fields.retain(|_, f| !f.is_null());
+            Ok(Value::Object(fields))
+        }
+        Ok(_) => Err(tr!("模型返回的结果不符合格式：不是一个对象")),
+        Err(_) => Err(tr!("模型返回的不是合法的 JSON")),
+    }
+}
+
 /// The tasks in the model's answer, linked only to each other and to tasks in `shown`; with the refs of
 /// the attachments each lists. And what it left for tidying.
 pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
-    let v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
     let invalid = |e: ApiError| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe());
-    let Answer { tasks, edits } = from_value(v).map_err(invalid)?;
+    let Answer { tasks, edits } = from_value(object(answer)?).map_err(invalid)?;
     let edits: Vec<String> = edits.iter().map(|e| e.trim()).filter(|e| !e.is_empty()).map(str::to_owned).collect();
     if tasks.is_empty() && edits.is_empty() {
         return Err(tr!("模型未整理出事项"));
@@ -638,8 +669,11 @@ mod tests {
         assert_eq!(parse("好的", &shown).err().unwrap(), "模型返回的不是合法的 JSON");
         assert_eq!(parse(r#"{"tasks": []}"#, &shown).err().unwrap(), "模型未整理出事项");
         assert_eq!(parse(r#"{"tasks": [], "edits": [" "]}"#, &shown).err().unwrap(), "模型未整理出事项");
-        let left = parse(r#"{"tasks": [], "edits": [" 把买牛奶删掉 ", ""]}"#, &shown).unwrap();
-        assert!(left.tasks.is_empty() && left.edits == ["把买牛奶删掉"]);
+        for answer in [r#"{"tasks": [], "edits": [" 把买牛奶删掉 ", ""]}"#, r#"{"tasks": null, "edits": ["把买牛奶删掉"]}"#] {
+            let left = parse(answer, &shown).unwrap();
+            assert!(left.tasks.is_empty() && left.edits == ["把买牛奶删掉"]);
+        }
+        assert_eq!(parse(r#"{"tasks": [{"title": "交初稿"}], "edits": null}"#, &shown).unwrap().tasks.len(), 1);
         assert!(parse(r#"{"tasks": [{"title": " "}]}"#, &shown).err().unwrap().starts_with("模型返回的结果不符合格式：标题不能为空"));
         let empty = parse(r#"{"tasks": [{"title": "交初稿", "due": "", "description": null, "ref": " "}]}"#, &shown).unwrap();
         let empty = &empty.tasks[0].fields;

@@ -5,10 +5,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AiJob } from "../api/types/AiJob";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { Board } from "../domain/board";
+import { actsAtOnce, callsLeft, failureOf } from "../domain/calls";
 import { type Group, type LookChange, type Part, groups, ops } from "../domain/tidy";
 import { useCommit, useConnection, useSession, useUndo, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
+import { CallParts, usePickedCalls, useRunCalls } from "./calls";
 import { LookValue } from "./folder-look";
 import { tr } from "../i18n";
 
@@ -23,6 +25,7 @@ export function Tidied() {
   const shown = useSyncExternalStore(onVisibility, () => document.visibilityState === "visible");
   const commit = useCommit();
   const undo = useUndo();
+  const run = useRunCalls();
   const { snack } = useFeedback();
   // The result tried, by when it came.
   const tried = useRef(new Map<AiJobId, number>());
@@ -37,6 +40,13 @@ export function Tidied() {
       if (!j) continue;
       const parts = groups(j, board, (_, p) => p.now === undefined).flatMap((g) => g.parts);
       if (parts.some((p) => p.now !== undefined)) continue;
+      // What plugins are to do of it, had done along with it where the user has those do so without asking; else to be looked at.
+      const calls = callsLeft(j);
+      if (j.plugins?.cannot || calls.some((c) => failureOf(c) || !actsAtOnce(board.snapshot.plugins, c.plugin))) continue;
+      if (calls.length) {
+        void run(j, calls, ops(parts, j, board).filter((o) => o.op !== "ai_job.delete"), parts.length);
+        continue;
+      }
       const taking = ops(parts, j, board).map((o) => (o.op === "ai_job.delete" ? { ...o, if_updated_at: updated_at } : o));
       const r = commit(taking);
       if (r) snack({ text: parts.length ? tr("AI 整理已应用 {{count}} 处修改", { count: parts.length }) : tr("AI 整理完成，无需修改"), action: tr("撤销"), onAction: () => undo(r.id), news: true });
@@ -62,8 +72,15 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
   const shown = groups(j, board, isTaken);
   const taken = shown.flatMap((g) => g.parts.filter((p) => isTaken(g, p)));
   const toggle = (g: Group, p: Part) => setPicked((m) => new Map(m).set(choice(g, p), !isTaken(g, p)));
+  const calls = callsLeft(j);
+  const { picked: acts, isPicked, toggle: turn } = usePickedCalls(calls);
+  const run = useRunCalls();
 
   const apply = () => {
+    if (acts.length) {
+      void run(j, acts, ops(taken, j, board).filter((o) => o.op !== "ai_job.delete"), taken.length);
+      return onClose();
+    }
     const r = commit(ops(taken, j, board));
     if (!r) return;
     snack({ text: tr("已应用 {{count}} 处修改", { count: taken.length }), action: tr("撤销"), onAction: () => undo(r.id) });
@@ -87,14 +104,14 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
           <button className="tonal-btn" onClick={() => (onRetry(), onClose())}>
             {tr("重新整理")}
           </button>
-          <button className="filled-btn" disabled={!taken.length} onClick={apply}>
-            {tr("应用 {{count}} 处", { count: taken.length })}
+          <button className="filled-btn" disabled={!(taken.length + acts.length)} onClick={apply}>
+            {tr("应用 {{count}} 处", { count: taken.length + acts.length })}
           </button>
         </>
       }
     >
       <p className="empty">
-        {shown.length ? tr("勾选要采纳的修改，一并应用；应用后可撤销。") : tr("暂无可采纳的修改：AI 认为无需修改，或建议已不再适用。")}
+        {shown.length + calls.length ? tr("勾选要采纳的修改，一并应用；应用后可撤销。") : tr("暂无可采纳的修改：AI 认为无需修改，或建议已不再适用。")}
       </p>
       {shown.map((g) => (
         <section key={g.key} className="suggestion">
@@ -119,6 +136,7 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
           </div>
         </section>
       ))}
+      <CallParts job={j} calls={calls} board={board} isPicked={isPicked} toggle={turn} />
     </Modal>
   );
 }

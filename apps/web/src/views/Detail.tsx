@@ -33,7 +33,7 @@ import { FolderPicker, TaskPicker } from "./pickers";
 import { dueClass } from "./rows";
 import { AssigneePicker } from "./share";
 import { TagPicker } from "./tags";
-import { startTipSeen } from "./start-tip";
+import { startTipSeen } from "./next-tips";
 import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
 import { FolderPath, PropChips } from "./detail-head";
 import { tr } from "../i18n";
@@ -41,7 +41,7 @@ import { PluginPanels } from "./PluginPanels";
 import { DetailBar } from "./detail-bar";
 import { Adders, Links } from "./detail-links";
 
-const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), done: tr("已完成"), dropped: tr("已放弃") };
+const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), archived: tr("已归档"), done: tr("已完成"), dropped: tr("已放弃") };
 
 type Panel = "folder" | "tags" | "assignees" | "start" | "from" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
 
@@ -139,8 +139,8 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
   const ghost = !leaving.has(id) && was.get(id);
   const shown = ghost ? "done" : status;
   const shared = board.sharedRoot(t.folder_id);
-  // None while paused, nor overdue (docs/design.md#暂停); till the start of a span, till then.
-  const countdown = t.due && status !== "paused" && t.done_at === null ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
+  // None while put aside, nor overdue (docs/design.md#暂停); till the start of a span, till then.
+  const countdown = t.due && board.active(t) ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
   const spent = took(t);
@@ -198,7 +198,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
       <Links dir="pred" task={t} list={before} board={board} now={now} onOpen={(o) => onGo(o, "pred")} onRemove={viewing ? undefined : (o) => actions.unlink(o.id, t.id)} />
       <div className={["d-head", after.length && "to", status === "ready" && "live"].filter(Boolean).join(" ")} data-drag>
         <Check
-          status={shown}
+          status={t.paused ? "paused" : shown}
           color={color(t)}
           large
           pop={pop.has(t.id)}
@@ -212,15 +212,15 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
             {/* What it waits for. */}
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
-            {status === "paused" &&
+            {t.paused &&
               (viewing ? (
                 t.pause_note && <span>{t.pause_note}</span>
               ) : (
-                <button type="button" className="d-note" aria-label={tr("在等什么")} onClick={() => actions.notePause(t)}>
+                <button type="button" className="d-note" aria-label={t.pause_note && `${tr("在等什么")} ${t.pause_note}`} onClick={() => actions.notePause(t)}>
                   {t.pause_note ?? tr("写上在等什么")}
                 </button>
               ))}
-            {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
+            {countdown && <span className={dueClass(board, t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
             {today && <span>{tr("今天已完成")}</span>}
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&

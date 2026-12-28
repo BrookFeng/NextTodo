@@ -127,10 +127,10 @@ describe.each(Object.keys(ENGINES))("%s", (engine) => {
 
   test("scripts, links and what else is not kept go, with what is in them", async () => {
     const out = await drawn({
-      html: `<span onclick="alert(1)" id="x" title="t" data-action="go">a</span><script>alert(2)</script><a href="https://nexttodo.test/">b</a><svg onload="alert(4)"><a href="javascript:alert(5)"><text>c</text></a><script>alert(6)</script><foreignObject><b>d</b></foreignObject><animate attributeName="fill" onbegin="alert(7)"/><title>f</title><text>g<b>h</b></text></svg><iframe srcdoc="d"></iframe><style>* { color: red }</style><img src="javascript:alert(3)">e`,
+      html: `<span onclick="alert(1)" id="x" title="t" data-action="go" data-open="new" data-item="1" data-more="2">a</span><script>alert(2)</script><a href="https://nexttodo.test/">b</a><svg onload="alert(4)"><a href="javascript:alert(5)"><text>c</text></a><script>alert(6)</script><foreignObject><b>d</b></foreignObject><animate attributeName="fill" onbegin="alert(7)"/><title>f</title><text>g<b>h</b></text></svg><iframe srcdoc="d"></iframe><style>* { color: red }</style><img src="javascript:alert(3)">e`,
     });
     // The parser takes `<b>` out of the drawing, and what is after it with it.
-    expect(out.html).toBe(`<span data-action="go">a</span><svg><text>g</text></svg><b>h</b>e`);
+    expect(out.html).toBe(`<span data-action="go" data-open="new" data-item="1">a</span><svg><text>g</text></svg><b>h</b>e`);
   });
 
   test("the badge's host is the app's alone", async () => {

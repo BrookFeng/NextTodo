@@ -4,14 +4,15 @@ use nexttodo_core::board::Board;
 use nexttodo_core::model::{AiJob, JobKind, JobState, UNLOCK_WITHIN_MS};
 use nexttodo_core::tr;
 use rusqlite::Connection;
-use serde_json::json;
+use serde_json::{Value, json};
 
+use crate::ai::notes::notes_along;
 use crate::ai::usage::{self, UsageArgs};
 use crate::error::ApiError;
 use crate::store;
-use crate::tools::args::NoArgs;
+use crate::tools::args::{AiNotesArgs, NoArgs};
 use crate::tools::text::{self, ago, job_item};
-use crate::tools::{Cx, Output};
+use crate::tools::{Cx, Output, find_folder};
 
 /// The AI jobs not done yet, oldest first: done ones are tasks by now, but for tidyings with
 /// suggestions to take.
@@ -27,9 +28,24 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     for j in jobs {
         let state = match j.state {
             JobState::Waiting => tr!("等待整理"),
+            JobState::Running if j.plugins.is_some() => tr!("正在执行插件动作"),
             JobState::Running => tr!("正在整理"),
             JobState::Failed => tr!("整理失败：{{error}}", error = j.error.as_deref().unwrap_or_default()),
-            JobState::Ready => tr!("{{count}} 条建议待用户确认", count = j.suggestions.as_ref().map_or(0, Vec::len)),
+            JobState::Ready => {
+                let suggested = j.suggestions.as_ref().map_or(0, Vec::len);
+                let calls: Vec<&str> = j.plugins.iter().flat_map(|p| p.left()).map(|c| c.summary.as_str()).collect();
+                let cannot = j.plugins.iter().flat_map(|p| &p.cannot).map(|what| tr!("插件无法处理：{{what}}", what = what));
+                (suggested > 0 || j.plugins.is_none())
+                    .then(|| tr!("{{count}} 条建议待用户确认", count = suggested))
+                    .into_iter()
+                    .chain(
+                        (!calls.is_empty())
+                            .then(|| tr!("{{count}} 个插件动作待用户确认：{{calls}}", count = calls.len(), calls = calls.join(&tr!("、")))),
+                    )
+                    .chain(cannot)
+                    .collect::<Vec<_>>()
+                    .join(&tr!("；"))
+            }
         };
         let folder = b.path(j.folder_id);
         lines.push(format!("{} · {folder} · {state} · {}", job_item(j), ago(cx.now, j.updated_at)));
@@ -38,9 +54,43 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         if let Some(error) = &j.error {
             job["error"] = error.as_str().into();
         }
+        let calls: Vec<Value> = j
+            .plugins
+            .iter()
+            .flat_map(|p| p.left())
+            .map(|c| json!({ "plugin": c.plugin, "action": c.action, "args": c.args, "summary": c.summary }))
+            .collect();
+        if !calls.is_empty() {
+            job["plugin_calls"] = calls.into();
+        }
         data.push(job);
     }
     Ok(Output { text: lines.join("\n"), data: data.into() })
+}
+
+/// The user's notes for AI organizing, of the folders they see (docs/ai.md#说明): all of them, or those that go for one.
+pub fn ai_notes(c: &Connection, cx: &Cx, a: AiNotesArgs) -> Result<Output, ApiError> {
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let notes = store::ai_notes(c, cx.user)?;
+    let listed = match &a.folder {
+        Some(path) => notes_along(&b, &notes, find_folder(&b, path)?),
+        None => {
+            let mut all: Vec<_> = notes.iter().filter(|(f, _)| f.is_none_or(|f| b.folder(f).is_some())).collect();
+            all.sort_by_key(|(f, _)| b.path(**f));
+            all.into_iter().map(|(f, text)| json!({ "folder": b.path(*f), "text": text })).collect()
+        }
+    };
+    if listed.is_empty() {
+        let text = if a.folder.is_some() { tr!("没有适用于该文件夹的 AI 说明。") } else { tr!("暂无 AI 说明。") };
+        return Ok(Output { text, data: json!([]) });
+    }
+    let said = |n: &Value| {
+        let (folder, text) = (n["folder"].as_str().expect("a path"), n["text"].as_str().expect("a note"));
+        let folder = if folder == "/" { tr!("/（适用于所有文件夹）") } else { folder.to_owned() };
+        format!("{folder}\n{}", text.lines().map(|l| format!("  {l}")).collect::<Vec<_>>().join("\n"))
+    };
+    Ok(Output { text: listed.iter().map(said).collect::<Vec<_>>().join("\n"), data: listed.into() })
 }
 
 /// The user's devices, to turn plugins on for (docs/design/plugins.md#启用和设备), and the web and desktop

@@ -4,6 +4,9 @@ import { Files, named, read, remove, write } from './Files';
  * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` and
  * `CardsListed` by both, each its own. */
 
+/** The most tasks a card lists, the rest only counted, as on Android. */
+export const MOST_LISTED = 40;
+
 /** `2026-11-20`, with `18:00` or not. */
 export interface Dated {
   date: string;
@@ -245,13 +248,24 @@ export interface PluginCard {
   html?: string;
 }
 
+/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it: what it is read out
+ * as, and its left, top, right and bottom, as shares of the card's sides (`PictureButton` in
+ * `apps/web/src/mobile/card-picture.ts`). */
+export interface PictureButton {
+  page: string;
+  item: string | null;
+  label: string;
+  at: number[];
+}
+
 /** A card's `html`, its `plugin`'s, as the page drew it for one “插件卡片” card, by day and by night: the names of the
- * pictures (`Files.picture`). */
+ * pictures (`Files.picture`); and the buttons on them, none where an earlier version of the app drew it. */
 export interface Pictured {
   plugin: string;
   html: string;
   day: string;
   night: string;
+  buttons?: PictureButton[];
 }
 
 /** The card a “插件卡片” card shows: the plugin's ID, and the card's name. */
@@ -314,7 +328,8 @@ export function updateApp(change: (kept: AppKept) => void): void {
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
  * it was put there; how wide and high, in vp, as the system said then or as it was last resized, which its lines and a
- * plugin's picture go by, no width where 1.2 put it there; and what it was switched to. */
+ * plugin's picture go by, no width where 1.2 put it there; what it was switched to; and whether it is `offered` alone,
+ * shown in a page of the system's to add cards from. */
 export interface Card {
   kind: string;
   dimension: number;
@@ -322,6 +337,7 @@ export interface Card {
   width?: number;
   height: number;
   turned?: Turned;
+  offered?: boolean;
 }
 
 export const card = (id: string): Card | undefined => read<Card>(`card-${id}`);

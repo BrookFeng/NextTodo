@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use crate::common::{TestApp, id};
 use axum::http::StatusCode;
-use nexttodo_core::model::{AiJobId, JobState, SortKey};
+use nexttodo_core::model::{AiJobId, JobState, MutationId, SortKey};
 use nexttodo_server::mutate::{self, Actor};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
+use uuid::Uuid;
 
 mod random;
 
@@ -198,6 +199,10 @@ impl World {
         seen.insert("folders".into(), by("folders", &|f| self.name(&f["parent_id"])));
         seen.insert("folder_names".into(), by("folders", &|f| f["name"].clone()));
         seen.insert("sorts".into(), by("folders", &|f| f["sort_by"].clone()));
+        let mut archived: Vec<String> =
+            all("folders").iter().filter(|f| !f["archived_at"].is_null()).map(|f| self.names[f["id"].as_str().unwrap()].clone()).collect();
+        archived.sort();
+        seen.insert("archived".into(), archived.into());
         let descriptions: Map<String, Value> = all("folders")
             .iter()
             .filter(|f| f["description"] != "")
@@ -422,21 +427,19 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         w.given(&by, vec![op]).await;
     }
     for (job, _, state) in &c.jobs {
-        // On as the server's AI organizing takes it: from waiting to running, and then on.
-        let steps = match state {
-            JobState::Waiting => vec![],
-            JobState::Running => vec![(JobState::Waiting, JobState::Running)],
-            _ => vec![(JobState::Waiting, JobState::Running), (JobState::Running, *state)],
-        };
+        // On as the server's AI organizing takes it: from waiting to running, and then failed.
         let (user, id) = (w.ids[me].clone(), serde_json::from_value::<AiJobId>(json!(w.ids[job])).unwrap());
-        let now = w.t.state.clock.now();
+        let (state, now) = (*state, w.t.state.clock.now());
         w.t.state
             .db
             .call(move |c| {
                 let actor = Actor { user: &user, token_id: "", via: Some("AI 整理"), plugin: None };
-                for (from, to) in steps {
-                    let error = (to == JobState::Failed).then(|| "模型接口出错".to_owned());
-                    mutate::set_job_state(c, &actor, id, from, to, error, now)?;
+                let id_of = || MutationId(Uuid::now_v7());
+                if state != JobState::Waiting {
+                    mutate::step(c, &actor, id_of(), now, |c, a, now| mutate::started(c, a, id, now))?;
+                }
+                if state == JobState::Failed {
+                    mutate::step(c, &actor, id_of(), now, |c, a, now| mutate::failed(c, a, id, JobState::Running, "模型接口出错", now))?;
                 }
                 Ok(())
             })

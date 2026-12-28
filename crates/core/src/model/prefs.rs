@@ -185,6 +185,58 @@ impl Prefs {
         };
         &self.tidy_prompts.as_ref().unwrap_or(built_in).0
     }
+
+    /// These with those a backup brings (docs/local/backup.md#导入): each not set here, and, of the lists that go with its
+    /// folders and tags, what is not in them.
+    pub fn joined(self, backup: Prefs) -> Prefs {
+        let folders = |mut here: Vec<FolderId>, more: Vec<FolderId>| {
+            for f in more {
+                if !here.contains(&f) {
+                    here.push(f);
+                }
+            }
+            here
+        };
+        Prefs {
+            language: self.language.or(backup.language),
+            reminders: self.reminders.or(backup.reminders),
+            accent: self.accent.or(backup.accent),
+            // A plugin's is used in place of `theme`: not in place of one picked here.
+            plugin_theme: if self.theme.is_none() { self.plugin_theme.or(backup.plugin_theme) } else { self.plugin_theme },
+            theme: self.theme.or(backup.theme),
+            week_start: self.week_start.or(backup.week_start),
+            time_grid: self.time_grid.or(backup.time_grid),
+            holiday_region: self.holiday_region.or(backup.holiday_region),
+            task_colors: self.task_colors.or(backup.task_colors),
+            countdown_all: self.countdown_all.or(backup.countdown_all),
+            keep_done: self.keep_done.or(backup.keep_done),
+            keep_chains: self.keep_chains.or(backup.keep_chains),
+            add_to: self.add_to.or(backup.add_to),
+            new_tasks: self.new_tasks.or(backup.new_tasks),
+            root_sort_by: self.root_sort_by.or(backup.root_sort_by),
+            root_name: self.root_name.or(backup.root_name),
+            root_color: self.root_color.or(backup.root_color),
+            root_icon: self.root_icon.or(backup.root_icon),
+            hidden_from_next: both(self.hidden_from_next, backup.hidden_from_next, folders),
+            calendar_only_mine: both(self.calendar_only_mine, backup.calendar_only_mine, folders),
+            tidy_prompts: self.tidy_prompts.or(backup.tidy_prompts),
+            recap_prompts: self.recap_prompts.or(backup.recap_prompts),
+            ai_pictures: self.ai_pictures.or(backup.ai_pictures),
+            tag_styles: both(self.tag_styles, backup.tag_styles, TagStyles::joined),
+            filters: both(self.filters, backup.filters, Filters::joined),
+            fixed_time_zone: self.fixed_time_zone.or(backup.fixed_time_zone),
+            time_zone: self.time_zone.or(backup.time_zone),
+            system_language: self.system_language.or(backup.system_language),
+        }
+    }
+}
+
+/// The two `joined`, where there are two.
+fn both<T>(a: Option<T>, b: Option<T>, joined: impl FnOnce(T, T) -> T) -> Option<T> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(joined(a, b)),
+        (a, b) => a.or(b),
+    }
 }
 
 text_enum!(
@@ -444,6 +496,18 @@ impl TagStyles {
         TagStyles(kept.collect())
     }
 
+    /// With those of `more` for the tags not styled here, as far as there is room.
+    fn joined(mut self, more: TagStyles) -> TagStyles {
+        for style in more.0 {
+            match self.0.iter().position(|s| s.name == style.name) {
+                Some(i) if self.0[i] == TagStyle::bare(&style.name) => self.0[i] = style,
+                None if self.0.len() < MAX_TAG_STYLES => self.0.push(style),
+                _ => {}
+            }
+        }
+        self
+    }
+
     /// With tag `name` in the colour `color` gives, marked and counting down as `mark` and `countdown` say,
     /// where given; kept with none of them too, as a tag made before any task has it
     /// (docs/design/tags.md#标签是什么).
@@ -700,6 +764,17 @@ pub struct Filters(Vec<Filter>);
 impl Filters {
     pub fn get(&self) -> &[Filter] {
         &self.0
+    }
+
+    /// With those of `more` whose name and page are none's here, as far as there is room.
+    fn joined(mut self, more: Filters) -> Filters {
+        for filter in more.0 {
+            let here = |f: &Filter| f.name == filter.name || f.page.is_some() && f.page == filter.page;
+            if self.0.len() < MAX_FILTERS && !self.0.iter().any(here) {
+                self.0.push(filter);
+            }
+        }
+        self
     }
 }
 

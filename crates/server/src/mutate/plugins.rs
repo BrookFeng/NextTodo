@@ -1,9 +1,9 @@
 //! Plugins: installed, turned on, and what each keeps.
 
 use nexttodo_core::model::{
-    Access, Badge, BuiltIn, CARDS_MAX, Card, CardName, Change, DataKey, Date, Effect, Enabled, EnabledKind, FileId, FileSize, FolderId,
-    MARKS_MAX, Manifest, Mark, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginId, PluginMark, Previous,
-    TaskId,
+    Access, AiUse, Badge, BuiltIn, CARDS_MAX, Card, CardName, Change, DataKey, Date, Effect, Enabled, EnabledKind, FileId, FileSize,
+    FolderId, MARKS_MAX, Manifest, Mark, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginId, PluginMark,
+    Previous, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -29,7 +29,7 @@ impl Cx<'_> {
         self.on_devices(on)?;
         let mut after = match &before {
             Some(p) => Plugin { on: on.clone(), ..p.clone() },
-            None => Plugin { id: plugin.clone(), on: on.clone(), package: None, scope: None, auto_update: true },
+            None => Plugin { id: plugin.clone(), on: on.clone(), package: None, scope: None, auto_update: true, ai: AiUse::default() },
         };
         // Turned on, what it may do is agreed to.
         if let Some(k) = after.package.as_mut().filter(|_| *on != Enabled::OFF) {
@@ -53,6 +53,15 @@ impl Cx<'_> {
         }
         let before = store::load_plugin(self.c, self.user, plugin)?.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?;
         let after = Plugin { auto_update: on, ..before.clone() };
+        self.put_plugin(Some(before), after)
+    }
+
+    pub(super) fn plugin_ai(&mut self, plugin: &PluginId, ai: AiUse) -> Result<(), ApiError> {
+        if plugin.built_in().is_some() {
+            return Err(ApiError::invalid(tr!("内置插件无需设置 AI 使用"), Some("plugin".into())));
+        }
+        let before = store::load_plugin(self.c, self.user, plugin)?.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?;
+        let after = Plugin { ai, ..before.clone() };
         self.put_plugin(Some(before), after)
     }
 
@@ -131,6 +140,7 @@ impl Cx<'_> {
             package: Some(package),
             scope: before.as_ref().and_then(|p| p.scope.clone()),
             auto_update: before.as_ref().is_none_or(|p| p.auto_update),
+            ai: before.as_ref().map(|p| p.ai).unwrap_or_default(),
         };
         if after.on != Enabled::OFF {
             self.not_blocked(Some(&after))?;
@@ -381,7 +391,7 @@ impl Cx<'_> {
     pub(super) fn set_plugin(&mut self, b: BuiltIn, on: Enabled) -> Result<(), ApiError> {
         let id = PluginId::from(b);
         let before = store::load_plugin(self.c, self.user, &id)?;
-        self.put_plugin(before, Plugin { id, on, package: None, scope: None, auto_update: true })
+        self.put_plugin(before, Plugin { id, on, package: None, scope: None, auto_update: true, ai: AiUse::default() })
     }
 
     /// Puts plugin `after` in place of `before`, the user's: installed, turned on elsewhere, updated.

@@ -1,4 +1,4 @@
-//! Agents running the actions plugins give them, on a device of the user's with NextTodo open
+//! Agents, and the app's own AI (ai/actions.rs), running the actions plugins give them, on a device of the user's with NextTodo open
 //! (docs/design/plugins/agent.md). A device says over its sync connection which plugins' actions it
 //! runs; a run goes to one of those, which runs them one at a time and answers each the same way. A run is
 //! in `plugin_runs` while it waits for a device and from when it is handed over until it is answered, so the
@@ -17,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
 use ts_rs::TS;
-use uuid::Uuid;
 
 use crate::AppState;
 use crate::drive::Maker;
@@ -58,6 +57,28 @@ pub struct RanError {
 pub enum Ran {
     Answered(Value),
     Queued,
+}
+
+/// Why a run gave nothing.
+pub struct NotRun {
+    pub error: ApiError,
+    /// What the plugin itself said it was.
+    pub said: Option<String>,
+    /// No one knows whether it did something all the same.
+    pub unsure: bool,
+}
+
+impl From<ApiError> for NotRun {
+    fn from(error: ApiError) -> Self {
+        NotRun { error, said: None, unsure: false }
+    }
+}
+
+/// How a run goes: under which id, how long it is waited for, and whether it waits for a device where its action may.
+pub(crate) struct Terms {
+    pub id: RunId,
+    pub wait: Duration,
+    pub queue: bool,
 }
 
 type Say = mpsc::UnboundedSender<Result<ServerMessage, ApiError>>;
@@ -207,8 +228,8 @@ fn clean(c: &Connection, now: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Runs `action` of `plugin`'s with `args` for `user`, as `agent` asks: on a device that runs it, waiting
-/// `WAIT` for its answer; queued, should none run it now and the action wait.
+/// Runs `action` of `plugin`'s with `args` for `user`, as `agent` asks, on `terms`: on a device that runs it; queued, should none
+/// run it now.
 pub(crate) async fn run(
     st: &AppState,
     user: &str,
@@ -216,11 +237,12 @@ pub(crate) async fn run(
     action: &Action,
     args: Value,
     agent: Option<String>,
-) -> Result<Ran, ApiError> {
-    let (id, now) = (RunId(Uuid::now_v7()), st.clock.now());
+    terms: Terms,
+) -> Result<Ran, NotRun> {
+    let (id, now) = (terms.id, st.clock.now());
     // A device picked and the run kept in one go: one saying meanwhile what it runs takes it after, as it does
     // those waiting for a device. One that can't wait is kept only as it goes to a device.
-    let (runners, queue) = (st.runners.clone(), action.queue);
+    let (runners, queue) = (st.runners.clone(), action.queue && terms.queue);
     let row = (id, user.to_owned(), plugin.clone(), action.id.clone(), args.to_string(), agent.clone());
     let picked = st
         .db
@@ -239,9 +261,9 @@ pub(crate) async fn run(
         })
         .await?;
     let Some((seat, say)) = picked else {
-        return match action.queue {
+        return match queue {
             true => Ok(Ran::Queued),
-            false => Err(ApiError::unavailable(tr!("没有能运行这个插件的设备：请在一台启用着它的设备上打开 NextTodo，解锁后再试"))),
+            false => Err(ApiError::unavailable(tr!("没有能运行这个插件的设备：请在一台启用着它的设备上打开 NextTodo，解锁后再试")).into()),
         };
     };
     let (tell, answer) = oneshot::channel();
@@ -249,17 +271,27 @@ pub(crate) async fn run(
     st.runners.hand(seat, &[id]);
     // The connection may have closed meanwhile, the run gone with it.
     let _ = say.send(Ok(ServerMessage::Run { id, plugin: plugin.clone(), action: action.id.clone(), args, agent }));
-    let answer = rt::timeout(WAIT, answer).await;
+    let answer = rt::timeout(terms.wait, answer).await;
     st.runners.waiting().remove(&id);
     match answer {
         Ok(Ok(Ok(result))) => Ok(Ran::Answered(result)),
-        Ok(Ok(Err(e))) => Err(match e.code {
-            RanCode::Invalid => ApiError::invalid(e.message, Some("args".into())),
-            RanCode::Failed => ApiError::upstream(tr!("插件出错：{{message}}", message = e.message)),
-            RanCode::Unavailable => ApiError::unavailable(e.message),
+        Ok(Ok(Err(e))) => Err(NotRun {
+            said: (e.code == RanCode::Failed).then(|| e.message.clone()),
+            error: match e.code {
+                RanCode::Invalid => ApiError::invalid(e.message, Some("args".into())),
+                RanCode::Failed => ApiError::upstream(tr!("插件出错：{{message}}", message = e.message)),
+                RanCode::Unavailable => ApiError::unavailable(e.message),
+            },
+            unsure: false,
         }),
-        Ok(Err(_)) => Err(ApiError::unavailable(tr!("运行动作的设备断开了连接，动作可能已做了一部分：看改动记录确认后再试"))),
-        Err(_) => Err(ApiError::upstream(tr!("插件没有在 30 秒内回答，动作可能已经或稍后生效：看改动记录确认后再试"))),
+        Ok(Err(_)) => {
+            let error = ApiError::unavailable(tr!("运行动作的设备断开了连接，动作可能已做了一部分：看改动记录确认后再试"));
+            Err(NotRun { error, said: None, unsure: true })
+        }
+        Err(_) => {
+            let error = ApiError::upstream(tr!("插件没有在 30 秒内回答，动作可能已经或稍后生效：看改动记录确认后再试"));
+            Err(NotRun { error, said: None, unsure: true })
+        }
     }
 }
 

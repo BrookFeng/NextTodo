@@ -9,6 +9,7 @@ import { NextTodo } from "../../native";
 import { copyText } from "../../ui/clipboard";
 import { forUser } from "../../ui/feedback";
 import { can } from "../can";
+import { MOST_SECONDS, type Recorded, SECONDS, record, recordingNow } from "../recording";
 import { type Awake, type CallsOf, denied, device, Refused, text } from "./asking";
 
 /** Where this device was found last for `nt.device.location`, and when. */
@@ -60,6 +61,16 @@ export async function keepOn(k: Awake) {
   });
   if (!k.on || asked !== k.asked || (k.lock && !k.lock.released)) return void lock.release();
   k.lock = lock;
+}
+
+/** What each frame records, or recorded last. */
+const recordings = new WeakMap<HTMLIFrameElement, Recorded>();
+
+/** How long `v`, what `nt.device.record` is given, says to record at most. */
+function secondsOf(v: unknown): number {
+  const { seconds = SECONDS }: { seconds?: unknown } = typeof v === "object" && v !== null ? v : {};
+  if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < 1 || seconds > MOST_SECONDS) throw new Refused("invalid", tr("录音时长应为 1 到 {{max}} 秒", { max: MOST_SECONDS }));
+  return seconds;
 }
 
 export const deviceCalls = {
@@ -122,4 +133,20 @@ export const deviceCalls = {
       throw new Refused("forbidden", app === null ? tr("未允许获取位置，请检查浏览器和系统的定位设置") : tr("未允许 NextTodo 获取位置，可在系统设置中允许"));
     return at;
   },
+  "device.record": async ({ may, tapped, plugin, frame, signal }, args) => {
+    if (!may("microphone")) throw denied("microphone");
+    if (!can.record) throw new Refused("unsupported", tr("这台设备无法录音"));
+    const seconds = secondsOf(args[0]);
+    tapped();
+    if (recordingNow()) throw new Refused("conflict", tr("已在录音"));
+    const started = await device(tr("录音"), record(plugin.id, seconds, signal));
+    if (!started) throw new Refused("forbidden", app === null ? tr("未允许使用麦克风，请检查浏览器和系统的麦克风设置") : tr("未允许 NextTodo 使用麦克风，可在系统设置中允许"));
+    recordings.set(frame, started);
+  },
+  "device.recorded": ({ frame }) => {
+    const recording = recordings.get(frame);
+    if (!recording) throw new Refused("not_found", tr("没有在录音"));
+    return recording.file;
+  },
+  "device.stopRecording": ({ frame }, args) => recordings.get(frame)?.end(args[0] === true),
 } satisfies CallsOf;

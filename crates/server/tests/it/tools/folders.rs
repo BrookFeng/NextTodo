@@ -167,6 +167,110 @@ async fn a_folder_copies_with_all_in_it_open_again() {
 }
 
 #[tokio::test]
+async fn a_folder_archived_puts_all_in_it_aside_until_it_is_taken_up_again() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let words = json!({ "title": "背单词", "folder": "/英语/词汇", "due": "2026-11-16", "repeat": "1d" });
+    t.ok(&s, "add", words).await;
+    t.ok(&s, "add", json!({ "title": "报名四级", "folder": "/英语", "due": "2026-11-16" })).await;
+    t.ok(&s, "add", json!({ "title": "阅读", "after": [1] })).await;
+    t.ok(&s, "add", json!({ "title": "买准考证袋", "after": [2] })).await;
+
+    // By the tool that pauses, at once with a task or alone: with it goes the folder inside.
+    let away = t.ok(&s, "pause", json!({ "folders": ["/英语"] })).await;
+    assert!(text(&away).starts_with("归档文件夹 /英语\n解锁 #3 阅读\n别处仍有 1 项在等其中的事项：#4 买准考证袋"), "{}", text(&away));
+    assert_eq!(away["data"]["still_waiting"][0]["number"], 4);
+    assert!(t.ok(&s, "pause", json!({ "folders": ["/英语"] })).await["data"]["changes"].as_array().unwrap().is_empty());
+
+    // Out of the tree but listed after it, out of next and the agenda; the one that repeats holds nothing up.
+    let tree = t.ok(&s, "tree", json!({})).await;
+    assert_eq!(text(&tree), "/（待办 2，可做 1）\n/英语（待办 2，可做 0） · 已归档");
+    assert_eq!(tree["data"][1]["archived"], true);
+    let next = t.ok(&s, "next", json!({ "waiting": true, "today": "2026-11-18" })).await;
+    let titles = |list: &Value| list.as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    assert_eq!(
+        (titles(&next["data"]["tasks"]), titles(&next["data"]["waiting"])),
+        (vec!["阅读".to_owned()], vec!["买准考证袋".to_owned()])
+    );
+    let agenda = t.ok(&s, "agenda", json!({ "today": "2026-11-18" })).await;
+    assert!(agenda["data"]["overdue"].as_array().unwrap().is_empty(), "{agenda}");
+
+    // Still read by its path and found, marked; its tasks can still be changed and done.
+    let list = t.ok(&s, "list", json!({ "folder": "/英语" })).await;
+    assert!(
+        text(&list).contains("已归档：") && text(&list).contains("词汇/") && text(&list).contains("#2 [已归档] 报名四级"),
+        "{}",
+        text(&list)
+    );
+    let found = t.ok(&s, "search", json!({ "query": "词" })).await;
+    assert_eq!((&found["data"]["folders"][0]["archived"], &found["data"]["tasks"][0]["status"]), (&json!(true), &json!("archived")));
+    // After those in use, one of which has the word in its description only.
+    t.ok(&s, "mkdir", json!({ "path": "/日语" })).await;
+    t.ok(&s, "describe", json!({ "folder": "/日语", "description": "词要天天背" })).await;
+    let first = t.ok(&s, "search", json!({ "query": "词", "limit": 1 })).await;
+    assert_eq!(first["data"]["folders"][0]["path"], "/日语", "{first}");
+    t.ok(&s, "done", json!({ "tasks": [2], "today": "2026-11-18" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 4 })).await["data"]["status"], "ready");
+
+    // Nothing goes in, nor is it listed by alone; what is in it is not reminded of.
+    for (tool, args) in [
+        ("move", json!({ "tasks": [3], "to": "/英语" })),
+        ("copy", json!({ "tasks": [3], "to": "/英语/词汇" })),
+        ("copy", json!({ "tasks": [1] })),
+        ("next", json!({ "folders": ["/英语"] })),
+        ("add", json!({ "title": "听力", "folder": "/英语/词汇" })),
+        ("apply", json!({ "plan": { "tasks": [{ "title": "听力", "folder": "/英语/新的" }] } })),
+        ("snooze", json!({ "task": 1, "until": "1h", "today": "2025-11-01", "time": "20:26" })),
+        ("resume", json!({ "folders": ["/英语/词汇"], "today": "2026-11-18" })),
+    ] {
+        let r = t.tool(&s, tool, args).await;
+        let said = r.body["message"].as_str().unwrap();
+        assert!(r.status == StatusCode::CONFLICT && said.contains("归档") && said.contains("恢复"), "{tool}: {}", r.body);
+    }
+
+    // One of its tasks can be copied elsewhere; the folder copied, the copy is not archived, by a name of its own beside it.
+    t.ok(&s, "copy", json!({ "tasks": [1], "to": "/" })).await;
+    t.ok(&s, "copy", json!({ "folder": "/英语" })).await;
+    // One inside it goes out of it too.
+    let inner = t.ok(&s, "copy", json!({ "folder": "/英语/词汇" })).await;
+    assert!(text(&inner).starts_with("新建文件夹 /词汇\n"), "{}", text(&inner));
+    t.ok(&s, "undo", json!({ "batch": inner["data"]["batch"] })).await;
+    let tree = t.ok(&s, "tree", json!({})).await;
+    assert!(text(&tree).contains("英语 副本") && tree["data"].as_array().unwrap().iter().filter(|f| f["archived"] == true).count() == 1);
+
+    // Taken up again it is where it was, the task that repeats going on from today; undone, both are as they were.
+    let back = t.ok(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await;
+    assert!(text(&back).starts_with("恢复文件夹 /英语\n顺延 #1 背单词 → 2026-11-18\n1 项重新等待前置：#3 阅读\n"), "{}", text(&back));
+    assert_eq!(back["data"]["waiting_again"][0]["number"], 3);
+    assert_eq!(t.tool(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await.status, StatusCode::CONFLICT);
+    t.ok(&s, "undo", json!({ "batch": back["data"]["batch"] })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert_eq!((shown["data"]["status"].as_str(), shown["data"]["due"]["date"].as_str()), (Some("archived"), Some("2026-11-16")));
+
+    // Moved out and back in, and archived at once as the task is paused, what waits for that is told too.
+    let out = t.ok(&s, "move", json!({ "folders": ["/英语/词汇"], "to": "/" })).await;
+    assert!(text(&out).contains("\n1 项重新等待前置：#3 阅读\n"), "{}", text(&out));
+    let undone = t.ok(&s, "undo", json!({ "batch": out["data"]["batch"] })).await;
+    assert!(text(&undone).contains("\n解锁 #3 阅读\n"), "{}", text(&undone));
+    let alone = t.ok(&s, "resume", json!({ "folders": ["/英语"], "today": "2026-11-18" })).await;
+    let both = t.ok(&s, "pause", json!({ "tasks": [1], "folders": ["/英语"] })).await;
+    assert!(text(&both).contains("\n解锁 #3 阅读\n"), "{}", text(&both));
+    for back in [both, alone] {
+        t.ok(&s, "undo", json!({ "batch": back["data"]["batch"] })).await;
+    }
+
+    // One inside it archived itself is taken up with it, whichever is named first.
+    let folders = t.snapshot(&s).await["folders"].clone();
+    let inner = folders.as_array().unwrap().iter().find(|f| f["name"] == "词汇").unwrap()["id"].clone();
+    assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": inner, "archived": true }])).await.status, StatusCode::OK);
+    for paths in [["/英语/词汇", "/英语"], ["/英语", "/英语/词汇"]] {
+        let back = t.ok(&s, "resume", json!({ "folders": paths, "today": "2026-11-18" })).await;
+        assert!(text(&back).contains("顺延 #1 背单词 → 2026-11-18"), "{}", text(&back));
+        t.ok(&s, "undo", json!({ "batch": back["data"]["batch"] })).await;
+    }
+}
+
+#[tokio::test]
 async fn a_folder_takes_a_colour_and_an_icon_that_copies_keep() {
     let t = TestApp::new();
     let s = t.admin().await;

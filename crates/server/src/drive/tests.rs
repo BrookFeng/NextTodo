@@ -1,6 +1,6 @@
 //! The sync task, with several devices on one drive in memory.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,13 +10,13 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{AiJob, AiJobId, FileId, FileSize, JobState, Language, Prefs};
+use nexttodo_core::model::{AiJobId, FileId, FileSize, Language, PluginId, Prefs, RunId};
 
 use nexttodo_core::model::MutationId;
 use nexttodo_core::ops::Mutation;
 use rusqlite::types::Value;
 use serde_json::json;
-use tokio::sync::oneshot;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -29,7 +29,9 @@ use crate::auth::{Auth, Scope, TokenKind};
 use crate::error::{ApiError, Json};
 use crate::files::Files;
 use crate::mutate::{self, Applied};
+use crate::runs;
 use crate::tools::{self, Reply};
+use crate::ws::ServerMessage;
 use crate::{AppState, Clock, Db, backup, store};
 
 pub(crate) fn id() -> String {
@@ -100,9 +102,10 @@ impl Drop for Device {
     }
 }
 
-/// A model answering each chat with a task titled `title`, held back while the test holds it.
+/// A model answering each chat with a task titled `title`, once out of `answers`, held back while the test holds it.
 struct Model {
     title: String,
+    answers: Mutex<VecDeque<String>>,
     asked: Mutex<usize>,
     held: Mutex<Option<oneshot::Receiver<()>>>,
 }
@@ -124,11 +127,13 @@ impl Api for Model {
     fn chat(&self, _: Config, _: Prompt, _: bool, _: Duration) -> Calling<'_, llm::Reply> {
         *self.asked.lock().unwrap() += 1;
         let held = self.held.lock().unwrap().take();
+        let answer = self.answers.lock().unwrap().pop_front();
         Box::pin(async move {
             if let Some(rx) = held {
                 rx.await.unwrap();
             }
-            Ok(llm::Reply { text: json!({ "tasks": [{ "title": self.title }] }).to_string(), spent: llm::Spent::default() })
+            let text = answer.unwrap_or_else(|| json!({ "tasks": [{ "title": self.title }] }).to_string());
+            Ok(llm::Reply { text, spent: llm::Spent::default() })
         })
     }
 
@@ -138,7 +143,7 @@ impl Api for Model {
 }
 
 fn model(device: usize) -> Arc<Model> {
-    Arc::new(Model { title: format!("设备 {device}"), asked: Mutex::default(), held: Mutex::default() })
+    Arc::new(Model { title: format!("设备 {device}"), answers: Mutex::default(), asked: Mutex::default(), held: Mutex::default() })
 }
 
 fn data_dir() -> PathBuf {
@@ -915,10 +920,7 @@ async fn a_round_started_but_never_read_in_before_the_app_stopped_is_failed_on_r
     // `a` wrote down the round and its start went into the drive, but `a` stopped before reading it.
     let (run, job_id) = (MutationId(Uuid::now_v7()), serde_json::from_value::<AiJobId>(json!(job)).unwrap());
     a.db().hold(|c| c.execute("INSERT INTO sync_runs (run, job_id) VALUES (?1, ?2)", rusqlite::params![run, job_id]).unwrap());
-    let start: StepFn = Box::new(move |c, actor, now| {
-        let running = |j| AiJob { state: JobState::Running, ..j };
-        Ok(mutate::job_change(c, actor, job_id, JobState::Waiting, running, now)?.map(|(_, done)| (Vec::new(), done)))
-    });
+    let start: StepFn = Box::new(move |c, actor, now| mutate::started(c, actor, job_id, now));
     let maker = Maker { user: b.user.clone(), token_id: String::new(), via: Some(ai::ACTOR.into()) };
     assert!(b.drive().step(maker, run, start).await.unwrap());
     assert_eq!(a.job(&job).unwrap().0, "waiting");
@@ -1149,6 +1151,94 @@ async fn a_plugins_change_in_an_agents_run_goes_through_the_drive_as_the_agents(
     a.tool("uninstall", json!({ "plugin": "file/habit-tracker" }), MutationId(Uuid::now_v7())).await.unwrap();
     caught_up(&store, &devices).await;
     assert_eq!(b.count("SELECT count(*) FROM plugin_runs"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_plugin_does_for_the_apps_ai_goes_through_the_drive_and_another_device_undoes_it() {
+    use base64::Engine;
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let manifest = r#"{"name":{"en":"Habits","zh":"习惯打卡"},"description":{"en":"Habits"},"author":{"name":"A"},"version":"1.0.0",
+        "api":"1.1","categories":["habit"],"icon":"icon.svg","screens":["phone"],"background":"background.html",
+        "agent":{"actions":[{"id":"add_habit","description":{"en":"Adds a habit"},"params":{"type":"object"}}]}}"#;
+    let zip = crate::plugins::tests::zipped(&[("plugin.json", manifest), ("icon.svg", "<svg/>"), ("background.html", "<p>hi</p>")]);
+    let data = base64::engine::general_purpose::STANDARD.encode(zip);
+    a.tool("install", json!({ "data": data, "on": "all" }), MutationId(Uuid::now_v7())).await.unwrap();
+
+    let job = id();
+    a.model.answers.lock().unwrap().extend([
+        json!({ "tasks": [{ "title": "喝水" }, { "title": "交周报" }] }).to_string(),
+        json!({ "calls": [{ "plugin": "习惯打卡", "action": "add_habit", "args": { "name": "喝水" }, "summary": "添加习惯“喝水”" }], "drop": ["task-1"] }).to_string(),
+    ]);
+    a.made(json!([{ "op": "ai_job.create", "id": job, "text": "加个习惯喝水，交周报", "local_time": "2026-11-17 10:00 星期二" }]))
+        .await
+        .unwrap();
+    assert_eq!(a.run(&job).await.unwrap(), StatusCode::ACCEPTED);
+    until(|| a.job(&job).is_some_and(|(state, _)| state == "ready")).await;
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!((b.job(&job).unwrap().0.as_str(), b.titles()), ("ready", vec![vec![Value::Text("交周报".into())]]));
+
+    // The other device confirms it, and a page there does it: the plugin keeps what it is given.
+    let (say, mut said) = mpsc::unbounded_channel();
+    let seat = b.st.runners.seat(&b.user, say);
+    runs::offered(&b.st, &seat, BTreeSet::from([PluginId::try_from("file/habits".to_owned()).unwrap()])).await.unwrap();
+    let [Value::Text(call), Value::Text(generation)] =
+        &dump(b.db(), "SELECT j.plugins ->> '$.calls[0].id', p.package ->> '$.generation' FROM ai_jobs j, plugins p")[0][..]
+    else {
+        panic!("a call, of a plugin there")
+    };
+    let confirmed = || {
+        let picked = serde_json::from_value(json!({ "calls": [call], "today": "2026-11-17", "time": "10:05" })).unwrap();
+        ai::actions::run(State(b.st.clone()), b.session(), Path(job.clone()), Json(picked))
+    };
+    let set = |run: RunId, args: serde_json::Value| {
+        let set = json!({ "op": "plugin.set", "plugin": "file/habits", "generation": generation, "key": "last", "value": args });
+        let m = serde_json::from_value(json!({ "id": id(), "ops": [set], "plugin": "file/habits", "run": run })).unwrap();
+        crate::sync::mutate(State(b.st.clone()), b.session(), Json(m))
+    };
+    let page = async {
+        let Some(Ok(ServerMessage::Run { id: run, args, .. })) = said.recv().await else { panic!("a run") };
+        set(run, args).await.unwrap();
+        runs::answered(&b.st, &seat, run, json!({}), None).await.unwrap();
+    };
+    let (ran, ()) = tokio::join!(confirmed(), page);
+    let ran = serde_json::to_value(ran.unwrap().0).unwrap();
+    assert_eq!((&ran["done"], &ran["failed"]), (&json!(1), &serde_json::Value::Null));
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!((a.job(&job), a.count("SELECT count(*) FROM plugin_data"), a.count("SELECT count(*) FROM sync_runs")), (None, 1, 0));
+
+    // Undone on the first, what the plugin did goes too, and the call can be had done again.
+    a.made(json!([{ "op": "undo", "mutation": ran["change"] }])).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!((b.job(&job).unwrap().0.as_str(), b.count("SELECT count(*) FROM plugin_data")), ("ready", 0));
+
+    // The drive out of reach as the plugin changes something, and its page gone before that could go in: the change goes in with the end
+    // of the round, and is undone with it.
+    let page = async {
+        let Some(Ok(ServerMessage::Run { id: run, args, .. })) = said.recv().await else { panic!("a run") };
+        b.view.set_offline(true);
+        let waiting = crate::spawn(set(run, args));
+        until(|| b.view.refused() > 0).await;
+        let refused = b.view.refused();
+        drop(seat);
+        until(|| b.view.refused() > refused).await;
+        b.view.set_offline(false);
+        b.drive().pull();
+        waiting.await.unwrap().unwrap();
+    };
+    let (ran, ()) = tokio::join!(confirmed(), page);
+    let ran = serde_json::to_value(ran.unwrap().0).unwrap();
+    assert_eq!(
+        (&ran["done"], &ran["failed"], b.count("SELECT count(*) FROM plugin_data")),
+        (&json!(0), &json!("可能已执行，请在插件中确认"), 1)
+    );
+    b.made(json!([{ "op": "undo", "mutation": ran["change"] }])).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!((a.job(&job).unwrap().0.as_str(), a.count("SELECT count(*) FROM plugin_data")), ("ready", 0));
 }
 
 /// A stand-in for GitHub with repository `o/habit`, whose latest release is `latest`: its tag and package.

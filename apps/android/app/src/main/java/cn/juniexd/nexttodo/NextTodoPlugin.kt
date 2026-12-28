@@ -2,6 +2,7 @@ package cn.juniexd.nexttodo
 
 import android.Manifest
 import android.app.NotificationManager
+import android.appwidget.AppWidgetManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
@@ -14,10 +15,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -58,11 +62,18 @@ import java.security.cert.CertificateException
 import java.time.LocalDate
 import java.util.UUID
 import javax.net.ssl.SSLPeerUnverifiedException
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -83,6 +94,19 @@ private val movesLock = Any()
 
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
+
+/** The kinds of widgets, as the page names them. */
+private val WIDGETS = mapOf(
+    "next" to NextWidgetReceiver::class.java,
+    "agenda" to AgendaWidgetReceiver::class.java,
+    "week" to WeekWidgetReceiver::class.java,
+    "timeline" to TimelineWidgetReceiver::class.java,
+    "month" to MonthWidgetReceiver::class.java,
+    "card" to CardWidgetReceiver::class.java,
+)
+
+/** How long the home screen has to answer as asked for a widget (`addWidget`). */
+private const val ANSWER_MS = 2000L
 
 /** What the web app asks of Android beyond the stock plugins: see `apps/web/src/mobile.ts`. Its
  * permission `calendar` is checked and asked for with the plugin's own `checkPermissions` and
@@ -256,8 +280,8 @@ open class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Their icons light over a dark page; and the window the page's colour, which shows where
-     * Capacitor leaves room for the bars rather than the page going under them. */
+    /** Their icons light over a dark page; and the window the page's colour, which shows as the keyboard comes and
+     * goes. */
     private fun paintBars() {
         val (color, dark) = page ?: return
         val window = activity.window
@@ -358,25 +382,16 @@ open class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
-     * inherits?, card?, titled?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
+     * inherits?, card?, titled?}], adds}`, `kind` one of `WIDGETS`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
      * them was left, to list what “接下来” did, `card` the one a card widget shows, `{plugin, name}`, once picked, and
-     * `titled` whether a month writes titles
+     * `titled` whether a month writes titles; `adds`, whether the home screen takes widgets from the app (`addWidget`)
      * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
-        val kinds = listOf(
-            "next" to NextWidgetReceiver::class.java,
-            "agenda" to AgendaWidgetReceiver::class.java,
-            "week" to WeekWidgetReceiver::class.java,
-            "timeline" to TimelineWidgetReceiver::class.java,
-            "month" to MonthWidgetReceiver::class.java,
-            // The calendar+list widget lists the same agenda data as the other non-"next" widgets.
-            // Reported as "month" so the app's WidgetKind needs no change: it is an agenda-list widget.
-            "month" to CalListWidgetReceiver::class.java,
-            "card" to CardWidgetReceiver::class.java,
-        )
-        val placed = kinds.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
+        // 自用：日历清单小组件与月历同属 "month" 类，单独并入已放置列表，避免覆盖 WIDGETS 里的月历接收器。
+        val placed = (WIDGETS.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } } +
+            Widget.ids(context, CalListWidgetReceiver).map { it to "month" }).sortedBy { it.first }
         val widgets = JSONArray(
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
@@ -385,7 +400,36 @@ open class NextTodoPlugin : Plugin() {
                     .putOpt("titled", Widget.titled(prefs).takeIf { kind == "month" })
             },
         )
-        call.resolve(JSObject().put("widgets", widgets))
+        call.resolve(JSObject().put("widgets", widgets).put("adds", AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported))
+    }
+
+    /** Has the home screen put up a widget of `kind`: whether it `answered`, once the user has, should it ask them over the app,
+     * or it has put one up. Some phones' do neither, though they say they will, unless their settings let the app
+     * (docs/android/widgets.md#从-app-里添加). */
+    @PluginMethod
+    fun addWidget(call: PluginCall) {
+        val receiver = WIDGETS.getValue(call.getString("kind")!!)
+        work(call, R.string.adding_widget) {
+            val had = Widget.ids(context, receiver)
+            val added = { Widget.ids(context, receiver) != had }
+            AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, receiver), null, null)
+            withTimeoutOrNull(ANSWER_MS) { while (activity.hasWindowFocus() && !added()) delay(100) }
+            val asked = bridge.webView.refocused()
+            JSObject().put("answered", asked || added())
+        }
+    }
+
+    /** Waits for the window this is in to have the focus, which something over it, or another app, has taken; whether it had. */
+    private suspend fun View.refocused(): Boolean = withContext(Dispatchers.Main) {
+        if (hasWindowFocus()) return@withContext false
+        suspendCoroutine { going ->
+            viewTreeObserver.addOnWindowFocusChangeListener(object : ViewTreeObserver.OnWindowFocusChangeListener {
+                override fun onWindowFocusChanged(focused: Boolean) {
+                    viewTreeObserver.removeOnWindowFocusChangeListener(this)
+                    going.resume(true)
+                }
+            })
+        }
     }
 
     /** Has the widget `id` list what `filter`, the app's JSON of it, lets through, its fetches asking for
@@ -919,15 +963,28 @@ open class NextTodoPlugin : Plugin() {
      * not the quick add card's, which would take away a file just handed to another app; and what the page's
      * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面), as is the phone's font. */
     override fun load() {
+        PageInsets(bridge)
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
         ChosenFont.tell(bridge.webView, bridge.localUrl)
-        if (activity is AppActivity) BackPage.makeWay()
         if (activity is AppActivity) synchronized(movesLock) {
             appPage = this
             for (move in moves) notifyListeners(MOVED, move, true)
             moves.clear()
         }
+    }
+
+    /** The app's page in sight, new or running again. */
+    override fun handleOnStart() {
+        super.handleOnStart()
+        if (activity !is AppActivity) return
+        inSight = true
+        BackPage.makeWay()
+    }
+
+    override fun handleOnStop() {
+        super.handleOnStop()
+        if (activity is AppActivity) inSight = false
     }
 
     override fun handleOnDestroy() {
@@ -942,9 +999,41 @@ open class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** The app's page runs (`awake`). */
+    @PluginMethod
+    fun pong(call: PluginCall) {
+        ponged.value = SystemClock.elapsedRealtimeNanos()
+        call.resolve()
+    }
+
     companion object {
         private const val MOVED = "moved"
+        private const val PING = "ping"
         const val CARD_CALL = "cardCall"
+
+        /** How long the app's page has to say that it runs. */
+        private const val AWAKE_MS = 400L
+
+        /** When the app's page last said so. */
+        private val ponged = MutableStateFlow(0L)
+
+        /** Whether the app's page is in sight, where it runs, or is about to. */
+        @Volatile
+        var inSight = false
+            private set
+
+        /** Whether the app's page is there and runs, or is about to. Out of sight for a minute, WebView stops it: what it is told
+         * waits till it is in sight again (docs/android.md#停住的页面), as it may come to be while asked. One that hears no `PING`
+         * is still loading, or from a server not updated yet. */
+        suspend fun awake(): Boolean {
+            val asked = SystemClock.elapsedRealtimeNanos()
+            synchronized(movesLock) {
+                val page = appPage ?: return false
+                if (!page.hasListeners(PING)) return true
+                page.notifyListeners(PING, JSObject())
+            }
+            return withTimeoutOrNull(AWAKE_MS) { ponged.first { it >= asked } } != null || inSight
+        }
 
         /** Hands the app's page `call` of a plugin's card (`CardCalls`); whether it is there. */
         fun cardCall(call: JSObject): Boolean = synchronized(movesLock) { appPage?.apply { notifyListeners(CARD_CALL, call, true) } } != null
@@ -953,16 +1042,12 @@ open class NextTodoPlugin : Plugin() {
         fun reminderHeld(): Unit = synchronized(movesLock) { appPage?.notifyListeners("reminderHeld", JSObject()) }
 
         /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
-         * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with no page
+         * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with none
          * running, the app opens at the task, its page then moving it. */
-        fun move(context: Context, task: String, occurrence: Occurrence?, date: LocalDate) {
+        suspend fun move(context: Context, task: String, occurrence: Occurrence?, date: LocalDate) {
             val move = JSObject().put("task", task).put("date", date.toString()).put("occurrence", occurrence?.json())
-            val running = synchronized(movesLock) {
-                val page = appPage
-                if (page != null) page.notifyListeners(MOVED, move, true) else moves += move
-                page != null
-            }
-            if (!running) {
+            synchronized(movesLock) { appPage?.notifyListeners(MOVED, move, true) ?: moves.add(move) }
+            if (!awake()) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://task/$task"), context, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }

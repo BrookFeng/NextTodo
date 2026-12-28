@@ -82,7 +82,7 @@ text_type!(
 
 /// The version of the API this NextTodo has, the server and every device of one release alike: `api` in
 /// plugin.json asks for one of its major version up to it.
-pub const API_VERSION: (u32, u32) = (1, 7);
+pub const API_VERSION: (u32, u32) = (1, 9);
 
 impl ApiVersion {
     /// Its major and minor version.
@@ -164,6 +164,7 @@ text_enum!(
     Permission {
         Read = "read", Write = "write", Network = "network", Notify = "notify", Undo = "undo", Attach = "attach",
         Settings = "settings", Share = "share", Ai = "ai", Clipboard = "clipboard", Backup = "backup", Location = "location",
+        Microphone = "microphone",
     }
 );
 
@@ -237,6 +238,22 @@ pub struct Dialog {
     pub file: PackagePath,
 }
 
+/// A sound the plugin plays (`nt.ui.sound`), as loud as the others or as the user has the plugin's
+/// (docs/design/plugins/runtime.md#声音). Since 1.9.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginSound {
+    pub id: PlaceId,
+    pub title: Localized,
+    /// In the package: MP3 or WAV, played for 60 seconds at most, or over and over.
+    pub file: PackagePath,
+    /// How loud it is to be against the others, in hundredths: 1 to 100, 100 unless said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub loudness: Option<u8>,
+}
+
 /// What a plugin tells agents and lets them do, through its background (docs/design/plugins/agent.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -246,6 +263,40 @@ pub struct Agent {
     #[ts(optional)]
     pub about: Option<Localized>,
     pub actions: Vec<Action>,
+    /// What the user says who means this plugin, besides its name, for the app's AI to think of it. Since 1.9.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub keywords: Option<Keywords>,
+}
+
+/// Up to 20 words in each language, of up to 20 characters (docs/design/plugins/agent.md#关键词).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "BTreeMap<Language, Vec<String>>", into = "BTreeMap<Language, Vec<String>>")]
+#[ts(export, as = "BTreeMap<Language, Vec<String>>")]
+pub struct Keywords(BTreeMap<Language, Vec<String>>);
+
+impl Keywords {
+    pub fn all(&self) -> impl Iterator<Item = &str> {
+        self.0.values().flatten().map(String::as_str)
+    }
+}
+
+impl TryFrom<BTreeMap<Language, Vec<String>>> for Keywords {
+    type Error = String;
+
+    fn try_from(said: BTreeMap<Language, Vec<String>>) -> Result<Self, String> {
+        let word = |w: &String| !w.trim().is_empty() && w.chars().count() <= 20;
+        if said.values().any(|words| words.is_empty() || words.len() > 20 || !words.iter().all(word)) {
+            return Err(tr!("关键词每种语言 1 到 20 个，每个 1 到 20 个字"));
+        }
+        Ok(Self(said))
+    }
+}
+
+impl From<Keywords> for BTreeMap<Language, Vec<String>> {
+    fn from(k: Keywords) -> Self {
+        k.0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -372,6 +423,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub agent: Option<Agent>,
+    /// Since 1.9, asked for written empty too, as `dialogs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sounds: Option<Vec<PluginSound>>,
 }
 
 /// Checked as a whole too, as written.
@@ -422,6 +477,9 @@ impl Manifest {
         if self.api.parts() < (1, 3) && [Permission::Backup, Permission::Location].iter().any(|p| self.permissions.contains(p)) {
             return Err(tr!("申请 backup、location 权限的插件，接口版本须为 1.3 或更高"));
         }
+        if self.api.parts() < (1, 8) && self.permissions.contains(&Permission::Microphone) {
+            return Err(tr!("申请 microphone 权限的插件，接口版本须为 1.8 或更高"));
+        }
         if self.api.parts() < (1, 2) && self.themes.iter().any(PluginTheme::since_1_2) {
             return Err(tr!("主题基于玻璃，或带样子、字体文件、背景、完成音效、标题字体、主题色的插件，接口版本须为 1.2 或更高"));
         }
@@ -458,6 +516,20 @@ impl Manifest {
         if self.api.parts() < (1, 2) && self.dialogs.is_some() {
             return Err(tr!("有对话框的插件，接口版本须为 1.2 或更高"));
         }
+        if let Some(sounds) = &self.sounds {
+            if self.api.parts() < (1, 9) {
+                return Err(tr!("有声音的插件，接口版本须为 1.9 或更高"));
+            }
+            if sounds.len() > 16 {
+                return Err(tr!("声音最多 16 个"));
+            }
+            if sounds.iter().any(|s| matches!(s.id.as_str(), "done" | "unlock" | "clear")) {
+                return Err(tr!("声音的 ID 不能是 done、unlock、clear：它们是 NextTodo 自己的"));
+            }
+            if let Some(s) = sounds.iter().find(|s| s.loudness.is_some_and(|l| !(1..=100).contains(&l))) {
+                return Err(tr!("声音“{{sound}}”的 loudness 应为 1 到 100", sound = s.id.as_str()));
+            }
+        }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Undo) && !has(Permission::Write) {
             return Err(tr!("申请 undo 权限的插件须同时申请 write：撤销会修改事项，批次要从改动记录里找"));
@@ -471,7 +543,8 @@ impl Manifest {
             && unique(self.panels.iter().map(|p| &p.id).collect())
             && unique(self.menus.iter().map(|m| &m.id).collect())
             && unique(self.dialogs.iter().flatten().map(|d| &d.id).collect())
-            && unique(self.themes.iter().map(|t| &t.id).collect()))
+            && unique(self.themes.iter().map(|t| &t.id).collect())
+            && unique(self.sounds.iter().flatten().map(|s| &s.id).collect()))
         {
             return Err(tr!("同一种扩展点的 ID 不能重复"));
         }
@@ -484,6 +557,9 @@ impl Manifest {
         if let Some(agent) = &self.agent {
             if self.api.parts() < (1, 1) {
                 return Err(tr!("有给 agent 的说明或动作的插件，接口版本须为 1.1 或更高"));
+            }
+            if self.api.parts() < (1, 9) && agent.keywords.is_some() {
+                return Err(tr!("有关键词的插件，接口版本须为 1.9 或更高"));
             }
             if !agent.actions.is_empty() && self.background.is_none() {
                 return Err(tr!("有给 agent 的动作的插件须有后台"));
@@ -549,6 +625,7 @@ impl Manifest {
             .chain(self.themes.iter().flat_map(PluginTheme::files))
             .chain(self.badges.iter().flat_map(|b| &b.css))
             .chain(self.cards.iter().flat_map(|c| &c.css))
+            .chain(self.sounds.iter().flatten().map(|s| &s.file))
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site
@@ -629,6 +706,25 @@ mod tests {
     }
 
     #[test]
+    fn takes_sounds_since_1_9_each_with_an_id_of_its_own() {
+        let with = |api: &str, sounds: Value| {
+            let mut m = pomodoro();
+            m["api"] = json!(api);
+            m["sounds"] = sounds;
+            read(m)
+        };
+        let ring = |id: &str| json!({ "id": id, "title": { "zh": "响铃" }, "file": "ring.mp3" });
+        let m = with("1.9", json!([ring("ring"), ring("tick")])).unwrap();
+        assert!(m.files().any(|f| f.as_str() == "ring.mp3"));
+        assert!(with("1.8", json!([])).is_err());
+        assert!(with("1.9", json!([ring("ring"), ring("ring")])).is_err());
+        assert!(with("1.9", json!([ring("done")])).is_err());
+        assert!(with("1.9", (0..17).map(|n| ring(&format!("s{n}"))).collect()).is_err());
+        let loud = |l: u8| json!([{ "id": "tick", "title": { "zh": "滴答" }, "file": "tick.wav", "loudness": l }]);
+        assert_eq!([0, 1, 100, 101].map(|l| with("1.9", loud(l)).is_ok()), [false, true, true, false]);
+    }
+
+    #[test]
     fn reads_a_plugin_json_and_the_files_it_names() {
         let m = read(pomodoro()).unwrap();
         assert_eq!(m.name.of(Language::En), "Pomodoro");
@@ -680,6 +776,24 @@ mod tests {
         // Nor a category they don't know.
         assert!(with("1.3", &|m| m["categories"] = json!(["entertainment"])).is_err());
         assert!(with("1.4", &|m| m["categories"] = json!(["other"])).is_ok());
+    }
+
+    #[test]
+    fn takes_keywords_since_1_9_a_few_short_ones_in_each_language() {
+        let with = |api: &str, keywords: Value| {
+            let mut m = pomodoro();
+            m["api"] = json!(api);
+            m["background"] = json!("background.html");
+            m["agent"] = json!({ "actions": [{ "id": "start", "description": { "zh": "开始专注" }, "params": { "type": "object" } }], "keywords": keywords });
+            read(m)
+        };
+        let m = with("1.9", json!({ "zh": ["专注", "番茄"], "en": ["focus"] })).unwrap();
+        assert_eq!(m.agent.unwrap().keywords.unwrap().all().collect::<Vec<_>>(), ["专注", "番茄", "focus"]);
+        assert!(with("1.8", json!({ "zh": ["专注"] })).is_err());
+        assert!(with("1.9", json!({ "zh": [] })).is_err());
+        assert!(with("1.9", json!({ "zh": [" "] })).is_err());
+        assert!(with("1.9", json!({ "zh": ["长".repeat(21)] })).is_err());
+        assert!(with("1.9", json!({ "zh": vec!["专注"; 21] })).is_err());
     }
 
     #[test]

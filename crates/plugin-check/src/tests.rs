@@ -419,6 +419,20 @@ fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
 }
 
 #[test]
+fn a_plugins_own_sound_is_an_mp3_or_wav_of_1_mb_at_most() {
+    let manifest = POMODORO.replace(r#""api":"1.0""#, r#""api":"1.9""#).replace(
+        r#""screenshots":["shot.png"],"#,
+        r#""screenshots":["shot.png"],"sounds":[{"id":"ring","title":{"zh":"响铃","en":"Ring"},"file":"ring.wav"}],"#,
+    );
+    let with = |sound: &[u8]| pomodoro(&manifest, &[("timer.html", b""), ("ring.wav", sound)]);
+    let wav = |size: usize| [&b"RIFF\0\0\0\0WAVE"[..], &vec![0; size - 12]].concat();
+    assert!(check(&with(&wav(1024 * 1024))).unwrap().1.is_empty());
+    assert_eq!(check(&with(&wav(1024 * 1024 + 1))).unwrap().1, ["音效 ring.wav 不应超过 1 MB"]);
+    assert_eq!(check(&with(b"OggS")).unwrap().1, ["音效 ring.wav 应为 MP3 或 WAV 文件"]);
+    assert!(refused(&pomodoro(&manifest, &[("timer.html", b"")])).contains("ring.wav"));
+}
+
+#[test]
 fn a_themes_pictures_and_fonts_are_in_the_package_of_4_mb_at_most() {
     let themed = |api: &str| {
         POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(

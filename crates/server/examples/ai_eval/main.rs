@@ -1,13 +1,15 @@
-//! Tries the instructions for AI organizing, or for tidying a folder, on a set of cases with a real
-//! model, and checks each answer against what its case expects. The model and its key are given in
+//! Tries the instructions for AI organizing, for tidying a folder, or for what plugins are to do of either, on a set of cases with a
+//! real model, and checks each answer against what its case expects. The model and its key are given in
 //! the environment; how, and what is checked, in docs/ai.md#评测.
 //!
 //! The answers go to target/ai-eval, for reading them through.
 
+mod plugins;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
@@ -85,6 +87,8 @@ enum Kind {
     Organize(Box<Expect>),
     /// The folder the input shows, and the job tidying it.
     Tidy(Box<TidyExpect>, Box<(Snapshot, AiJob)>),
+    /// The plugins of its file.
+    Plugins(Box<plugins::Expect>, Arc<plugins::Plugins>),
 }
 
 /// What a good answer does. Whatever is left out is not checked.
@@ -285,10 +289,19 @@ fn main() -> anyhow::Result<()> {
     let system = args.system.as_ref().map(std::fs::read_to_string).transpose()?;
     let mut cases = Vec::new();
     for path in &args.cases {
-        let read: Vec<RawCase> =
-            serde_json::from_str(&std::fs::read_to_string(path)?).map_err(|e| anyhow::anyhow!("{}：{e}", path.display()))?;
+        let text = std::fs::read_to_string(path)?;
+        let wrong = |e| anyhow::anyhow!("{}：{e}", path.display());
+        let (read, given) = if text.trim_start().starts_with('{') {
+            let mut file: plugins::File = serde_json::from_str(&text).map_err(wrong)?;
+            let given = Arc::new(file.plugins()?);
+            (file.cases, Some(given))
+        } else {
+            (serde_json::from_str::<Vec<RawCase>>(&text).map_err(wrong)?, None)
+        };
         for c in read {
-            let expect = if c.input.get("request").is_some() {
+            let expect = if let Some(plugins) = &given {
+                Kind::Plugins(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?), plugins.clone())
+            } else if c.input.get("request").is_some() {
                 let data = tidy_data(&c.input);
                 // So that the case is what the server would send.
                 let sent = tidy::prompt(&data.1, data.0.clone(), ME, notes(&c.input)).0.user;
@@ -393,6 +406,7 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
     let e = match &case.expect {
         Kind::Organize(e) => e,
         Kind::Tidy(e, data) => return ask_tidy(config, system, e, data, &case.input, index, run),
+        Kind::Plugins(e, plugins) => return plugins::ask(config, system, e, plugins, &case.input, index, run),
     };
     let snap = snapshot(&case.input);
     let attachments: Vec<(String, bool, AttachmentId)> = case.input["attachments"]
@@ -1006,13 +1020,14 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
             let repeat = t["repeat"].as_str().map(|r| {
                 let (r, days) = r.split_once(':').map_or((r, None), |(r, d)| (r, Some(d)));
                 let days: Option<Vec<u8>> = days.map(|d| d.split(',').map(|d| d.parse().expect("days are numbers")).collect());
-                let (every, unit) = r.split_at(r.len() - 1);
+                let (every, unit) = r.split_at(r.find(|c: char| !c.is_ascii_digit()).expect("a unit"));
+                let lunar = unit == "lm";
                 let unit = match unit {
                     "d" => "day",
                     "w" => "week",
                     _ => "month",
                 };
-                json!({ "every": every.parse::<u32>().expect("a number"), "unit": unit, "from": t["repeat_from"].as_str().unwrap_or("due"), "days": days, "until": t["repeat_until"] })
+                json!({ "every": every.parse::<u32>().expect("a number"), "unit": unit, "from": t["repeat_from"].as_str().unwrap_or("due"), "days": days, "lunar": lunar, "until": t["repeat_until"] })
             });
             json!({ "date": date, "time": time, "reminders": reminders, "repeat": repeat, "from": from })
         });

@@ -34,6 +34,10 @@ The installer isn't signed, which costs money, and while a version is new and fe
 
 To check first that the file wasn't changed, run `Get-FileHash NextTodo-windows-x64-setup.exe` in PowerShell: the result should match this file's line in `SHA256SUMS` on the releases page. If it doesn't, don't run it.
 
+### 360 or other security software quarantined the installer {#security-software}
+
+For the same reason. Make sure the installer came from this site or the releases page on GitHub, then let it through: in the security software, find the installer in the quarantine, restore it and add it to the trusted items; if it warns as you run the installer, allow it.
+
 ### The app says it's up to date, but GitHub has a newer version? {#app-update}
 
 When connected to a server, the apps get their updates from that server, so they go no further than the server's version: upgrade the server first. An administrator taps "Upgrade" in "Settings → Server"; without an "Upgrade" button, or when that fails, upgrade with the commands in [Upgrades](./server#升级). Once the server is upgraded, the apps fetch the new version by themselves; to check right away, tap "App version" in "Settings → About".
@@ -66,7 +70,7 @@ The package didn't download completely. Delete it, download `NextTodo-android.ap
 
 ### Does it work on Linux? {#linux}
 
-Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as Kylin V10 and UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
 ### Is there a portable version for Windows? {#portable}
 
@@ -190,6 +194,10 @@ The port is 7878 by default. When another program is using it as you turn this o
 - The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other.
 - The computer's firewall must allow NextTodo. The system asks the first time "Let other devices connect" is turned on; if you clicked "Cancel", Windows doesn't ask again, not even after reinstalling: open "Windows Security → Firewall & network protection → Allow an app through firewall", click "Change settings" and tick "Private" for NextTodo. On macOS, in "System Settings → Network → Firewall → Options", set NextTodo to allow incoming connections.
 
+### With the phone connected to a computer, where are Backup, Restore and Import backup? {#lan-backup}
+
+On that computer. While the phone uses NextTodo on the computer, the data is on the computer, and the phone has none of these: on the computer, open "Settings → Local mode" and click "Backup" or "Restore", see [Backup](./local#backup). What was recorded on the phone itself before it was connected stays on the phone and isn't merged into the computer's data, see [Let other devices connect](./local#lan).
+
 ### On Android, with NextTodo's network access turned off, local mode won't open {#local-network}
 
 Local mode needs network access too. The app runs a server of its own on the phone, and its page reaches it at the phone's own address, `127.0.0.1`; some phones, with an app's network access off, block even that, and the page can't open. The data is still kept on the phone (and on the drive too, with cloud drive sync on). Cloud drive sync, AI and checking for updates need the network anyway.
@@ -203,6 +211,14 @@ Best together.
 - A phone connected to local mode on a computer ([Let other devices connect](./local#lan)) and the computer don't check each other's version, so upgrade them together all the more.
 
 ## Next, spans and Available from
+
+### How do Due, Start and Available from differ? {#three-times}
+
+- **Due**: the latest it should be done by. Most tasks need only this.
+- **Start**: together with the due, from when to when it takes place, like a meeting from 14:00 to 15:00. Before the start, the task is still in Next as usual.
+- **Available from**: it can't be done before then, or you'd rather not see it sooner. Until then, it isn't in Next.
+
+For a meeting next Wednesday from 14:00 to 15:00, set the due to next Wednesday 15:00 and the start to 14:00. For a sign-up that opens on September 1, to see it only then, set Available from to September 1. See [spans](./basics#span) and [Available from](./basics#available).
 
 ### A task I added isn't in Next {#missing}
 
@@ -228,23 +244,27 @@ Set the due time to when it ends, then tap "Start" at the top of the panel you p
 
 ### How do I archive finished projects? {#archive}
 
-Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished projects' folders into it, and fold it up. Tasks left undone in them stay out of Next, and you can still open and search them.
+Tap "Archive" under "More" in the folder's "…" menu (on computers you can also right-click it). Its tasks no longer remind you, nor show in Next and the calendar, with everything kept. Archived folders are under "Archived" at the end of the Folders page (the sidebar on computers), where you can still open and search them; "Restore" puts one back where it was, see [Folders](./basics#folders).
 
 ### Can I have pages like Today, Next 7 days or Inbox? {#upcoming}
 
-Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days", "Inbox" and more, one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
+Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days", "Starred", "Inbox" and more, one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
 
 To look at a week or a month, use the [calendar](./basics#calendar): tasks sit on the days they're due.
 
 ### Waiting for someone's reply, or putting a task aside {#pause}
 
-Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and you can say what it's waiting for. "Resume" picks it up again; see [Pausing](./basics#pause).
+Choose "Pause" under "[Later](./basics#later)": it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and you can say what it's waiting for. "Resume" picks it up again; see [Pausing](./basics#pause).
 
 ### Throwaway tasks: I don't want them in "Done" once done {#no-record}
 
 Delete them instead of completing them. On phones, set swiping left or right to "Delete" in "Swiping tasks" in "Settings → Lists and adding", and a swipe deletes. Deleted tasks stay in History for 90 days, so a mistake can be undone; see [Can I get a deleted task back?](#restore)
 
 ## Reminders
+
+### I set a due time. Why wasn't I reminded then? {#due-no-reminder}
+
+Due times and reminders are set apart: a due time is the latest to have it done by, while when to be reminded differs from person to person and task to task, so a due time brings no reminder of itself. The dialog where you set it has a "Reminders" row below: pick "At due time", or how long before. To have some every time, set default reminders in "Settings → Reminders"; for tasks already there, set them all at once with "Reminders…" under "More" in [batch actions](./basics#batch-actions).
 
 ### How many reminders can a task have? {#several-reminders}
 
@@ -254,7 +274,7 @@ Up to 100, more than you'll need. In the details, tap the reminders chip ("+" th
 
 Yes. In the phone and computer apps, turn on "Remind again if not handled" in "Settings → Reminders": a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. HarmonyOS differs; see [Reminders on HarmonyOS are easy to miss](#harmonyos-alerts).
 
-To have just one task remind you again later: tap "Snooze" on its notification or reminder card; if the notification is already gone, right-click the task in the app (on phones, it's under "More" when swiping or in its details) and choose "Snooze".
+To have just one task remind you again later: tap "Snooze" on its notification or reminder card; if the notification is already gone, choose "Snooze" under the task's "[Later](./basics#later)" in the app.
 
 ### When is the daily digest sent? {#digest}
 
@@ -363,7 +383,7 @@ As "Images AI read" in "Settings → AI" says: with "Keep", all stay on the task
 
 ### How do I bring over tasks from TickTick, Microsoft To Do or a calendar app? {#import}
 
-From TickTick, use the "TickTick import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin" (NextTodo 1.2 or later). In a browser on a computer, open ticktick.com, click your avatar → Settings → Account → Backup & Restore → Generate Backup, and you get a .csv file; open the plugin, choose that file, look over the preview and import. Lists, subtasks, tags, repeats, reminders and times done come along, and it can be undone; see [Use plugins](./using-plugins).
+From TickTick, use the "TickTick import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin" (NextTodo 1.2 or later). In a browser on a computer, open ticktick.com, click your avatar → Settings → Account → Backup & Restore → Generate Backup, and you get a .csv file; open the plugin, choose that file, look over the preview and import. Lists, subtasks, tags, repeats, reminders and times done come along, those without a reminder can be given one in the preview, and it can be undone; see [Use plugins](./using-plugins).
 
 From Microsoft To Do, use the "Microsoft To Do import" plugin: sign in to Microsoft and it brings your lists and tasks over in one go; see [Move from Microsoft To Do](./from-microsoft-todo).
 
@@ -502,6 +522,12 @@ They're the tasks with due dates, listed by day: overdue first, then the 7 days 
 
 NextTodo's widgets are ordinary Android widgets, not vivo's atomic widgets, so searching those won't find them. Long-press an empty spot on the home screen and look for NextTodo in the list of widgets to add.
 
+### Can I see my tasks on the lock screen? {#lock-screen}
+
+It depends on the phone. Newer Android versions (16 and later) can show widgets on the lock screen, and NextTodo's need no setup of their own, but the phone's maker has to include the feature: look for a switch like "Widgets on lock screen" under "Lock screen" in the system's settings, then add one from the lock screen. Where there is none, as on phones that take only the maker's own, NextTodo can't be added.
+
+Otherwise, go by notifications: reminders show on the lock screen as they come, and with the [Daily digest](#digest) on, you are notified once a day of what is still to do. To keep others from reading them there, turn on "Hide notification content".
+
 ### Can desktop widgets tuck in at the screen's edges? {#widget-dock}
 
 On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a short bar in the middle, and slides out when the pointer is on that bar. On a Mac it sticks beside the Dock and under the menu bar too. If you don't want it, turn off "Tuck in at screen edges" in "Settings → Widgets".
@@ -557,7 +583,7 @@ The files are named by ID, without their original names or extensions, which liv
 
 ### Completing a task on the computer makes no sound {#done-sound}
 
-The sound when done is off by default, and set on each device: turned on on the phone, it also needs picking under "Sound when done" in "Settings → Lists and adding" on the computer. Tasks completed from notifications, or from widgets on the phone, make no sound; nor do those completed on a reminder card while "Theme sound" is chosen.
+The sound when done is off by default, and set on each device: turned on on the phone, it also needs picking under "Sound when done" in "Settings → Sound and haptics" on the computer, where its volume is set too. Tasks completed from notifications, or from widgets on the phone, make no sound; nor do those completed on a reminder card while "Theme sound" is chosen.
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
@@ -578,7 +604,7 @@ Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo
 
 ### Swiping a task does nothing {#swipe}
 
-By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, Copy title, More or Delete.
+By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Later, Move to, Star, Copy title, More or Delete.
 
 ### How do I use the "Plugin card" widget? It has no cards to pick {#plugin-cards}
 

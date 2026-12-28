@@ -4,9 +4,9 @@
 import { PanelLeft } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
-import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
+import { anew, useOpened } from "../opened";
 import { useBlankCloses } from "../prefs";
 import { useBuiltIn, useView } from "../session";
 import { back, useBack } from "../ui/back";
@@ -20,18 +20,19 @@ import { useColumns } from "./columns";
 import { Crumbs } from "./crumbs";
 import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
-import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
-import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar-view";
+import { DoneViewSeg, RecapBody, useDoneView } from "./done-view";
+import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton } from "./filter";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { NextGone, useFilterPageAt, usePages } from "./pages";
-import { type Levels, levelNames } from "../plugins/host";
+import { type Levels, levelNames } from "../plugins/shown";
 import { said } from "./plugin-switches";
 import { type PagedFilter, pageLine, takesNew, useListedBy } from "../next-filter";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
-import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
+import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
+import { ArchivedNote } from "./archived";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { Sidebar } from "./Sidebar";
@@ -82,7 +83,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setQuery(q);
     batch.end();
   };
-  const go = (to: string) => (search(""), navigate(to));
+  const go = (to: string) => (search(""), navigate(to, anew()));
   // Quick add (`/?add`) is on the page of what to do next and the calendar on a day (`/calendar?view=`)
   // on theirs, which a search covers; as is the page of tasks just added, opened.
   const [params] = useSearchParams();
@@ -94,7 +95,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     if (added !== undefined) setQuery("");
   }
   // And what the app opens here from elsewhere, the panel or a reminder, each time.
-  const opened = useHistoryState<{ opened?: number } | null>()?.opened;
+  const opened = useOpened();
   const [seen, setSeen] = useState(opened);
   if (opened !== seen) {
     setSeen(opened);
@@ -169,7 +170,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   } else if (listing !== undefined) {
     // Gone meanwhile, out of the folder tree, or the plugin turned off here.
     main =
-      listing && !board.inTree(listing) ? (
+      listing && !board.known(listing) ? (
         <Redirect to="/folders" replace />
       ) : !attaching ? (
         <Redirect to={folderUrl(listing)} replace />
@@ -189,7 +190,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           ) : (
             <div className="head-actions">
               <FilterButton page="next" />
-              <ByFolderButton />
+              <GroupingButton />
               <NextBatchButton />
             </div>
           )
@@ -246,7 +247,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     );
   } else if (at === "filter") {
     main = filterPage ? <FilteredPage of={filterPage} now={now} /> : <Redirect to={home} replace />;
-  } else if (at !== "root" && !board.inTree(at)) {
+  } else if (at !== "root" && !board.known(at)) {
     main = <Redirect to="/folders" replace />;
   } else {
     const f = at === "root" ? null : board.folder(at)!;
@@ -263,6 +264,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     );
     const by = f && sharer(board, f.id);
     const viewing = !board.editable(id) && tr(" · 只读");
+    const adds = !viewing && !board.archived(id);
     const crumbs = by ? (
       tr("{{v1}} 共享{{v2}}", { v1: board.name(by), v2: viewing || "" })
     ) : (
@@ -274,18 +276,23 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       )
     );
     const icon = !batch.on && styled(board, id) && <FolderGlyph board={board} id={id} size={24} className="title-ic" />;
-    const description = f && !batch.on && <FolderDescription key={`${f.id} description`} folder={f} />;
+    const description = f && !batch.on && (
+      <>
+        <ArchivedNote folder={f.id} />
+        <FolderDescription key={`${f.id} description`} folder={f} />
+      </>
+    );
     main =
       view === "graph" ? (
         <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} scroll={false}>
           <FolderGraph folder={id} across now={now} />
         </Page>
       ) : typeof view !== "string" ? (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />} scroll={false}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && adds && <QuickAdd key={at} folder={id} />} scroll={false}>
           <PluginViewBody of={view} folder={f!.id} />
         </Page>
       ) : (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && adds && <QuickAdd key={at} folder={id} />}>
           <FolderBody key={at} folder={id} now={now} />
         </Page>
       );
@@ -321,9 +328,10 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         onClick={(e) => blank(e) && close()}
         onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
       >
-        {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${filterPage?.page} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
+        {/* After the page: of what the window is dragged by, the later has its place (desktop.css). */}
+        {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
       </main>
       {touch && !three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
       {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}

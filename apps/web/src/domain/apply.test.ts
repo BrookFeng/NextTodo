@@ -1,13 +1,18 @@
 import { expect, test } from "vitest";
+import type { AiJob } from "../api/types/AiJob";
+import type { CallState } from "../api/types/CallState";
 import type { Card } from "../api/types/Card";
 import type { Effect } from "../api/types/Effect";
+import type { ForPlugins } from "../api/types/ForPlugins";
 import type { Op } from "../api/types/Op";
 import type { Manifest } from "../api/types/Manifest";
+import type { PluginCall } from "../api/types/PluginCall";
 import type { Repeat } from "../api/types/Repeat";
+import type { Suggestion } from "../api/types/Suggestion";
 import cases from "../../../../fixtures/undo-done.json";
 import { Rejected, apply } from "./apply";
 import { stillLast } from "./apply/records";
-import { type Data, badgeKey, cardKey, dataKey, emptySnapshot, fromSnapshot, markKey, replay, revert } from "./data";
+import { type Data, badgeKey, cardKey, dataKey, emptySnapshot, fromSnapshot, markKey, replay, revert, toSnapshot } from "./data";
 
 test.each(cases)("a time done is still the last as the fixtures say: $name", ({ done, later, last }) => {
   expect(stillLast(done[0], done[1], later as [number, number][][])).toBe(last);
@@ -791,7 +796,7 @@ test("sharing: undoing a move links nothing again that has been moved to another
 
 test("sharing: a shared folder is its owner's to change, goes into no other, and people are added online", () => {
   const d = sharing();
-  const owners = "仅共享人可改名、移动或删除共享的文件夹";
+  const owners = "仅共享人可改名、移动、归档或删除共享的文件夹";
   expect(() => apply(d, [{ op: "folder.update", id: id(6), name: "旧家" }], cx)).toThrow(owners);
   expect(() => apply(d, [{ op: "folder.delete", id: id(6) }], cx)).toThrow(owners);
   expect(() => apply(d, [{ op: "folder.update", id: id(1), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能移入另一个共享的文件夹");
@@ -1062,4 +1067,84 @@ test("a reminder put off counts no more once its task is done, reopened or the c
   run(d, 908, [{ op: "task.update", id: id(2), done: true, today: "2026-11-20" }]);
   expect(d.tasks.get(id(2))!.due!.date).toBe("2026-11-21");
   expect(d.reminder_handles.size).toBe(0);
+});
+
+// As the server has them made and undone (crates/server/tests/it/ai_plugins.rs).
+test("undoing what plugins did for a job takes back what they keep too, and what was changed along with it, and their actions wait again", () => {
+  const manifest: Manifest = { name: { zh: "习惯打卡" }, description: { zh: "养成习惯" }, author: { name: "A" }, version: "1.0.0", api: "1.9", categories: ["habit"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };
+  const call = (n: number, state: CallState): PluginCall => ({ id: id(n), plugin: "file/habits", action: "add_habit", args: { name: "晨跑" }, summary: `动作 ${n}`, state });
+  const suggestions: Suggestion[] = [{ task: id(3), due: { date: "2026-11-09" }, after: [], reason: "推迟", was: { title: "交报告", description: "", due: null } }];
+  const job: AiJob = { id: id(1), folder_id: null, kind: "tidy", text: "把晨跑改成习惯", local_time: "2026-11-04 16:30", state: "ready", error: null, suggestions, plugins: { calls: [call(50, "waiting"), call(51, "waiting"), call(52, "waiting")] }, created_at: 0, updated_at: 0 };
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "file/habits", on: "all", package: package_ }], ai_jobs: [job], plugin_data: [{ plugin: "file/habits", key: "last", value: "跑步" }] });
+  run(d, 10, [
+    { op: "task.create", id: id(2), title: "晨跑" },
+    { op: "task.create", id: id(3), title: "交报告" },
+  ]);
+  const start = structuredClone([...d.tasks.values()]);
+  const [morning, report] = [d.tasks.get(id(2))!, d.tasks.get(id(3))!];
+  const having = (state: "ready" | "running", ...calls: PluginCall[]): AiJob => ({ ...job, state, suggestions: state === "ready" ? [] : null, plugins: { calls }, updated_at: 5 });
+  // The user takes the suggestion and two of the three actions; the plugin adds a habit; the first is done, the second fails half-way.
+  const [begun, ended] = [having("running", call(50, "running"), call(52, "running")), having("ready", call(50, { done: { made: [id(20), id(21)] } }), call(52, { failed: { why: "写了一半", unsure: true, made: [id(23)] } }))];
+  log.set(id(20), [{ kind: "task", before: report, after: { ...report, due: { date: "2026-11-09" } } }, { kind: "ai_job", before: job, after: begun }]);
+  log.set(id(21), [{ kind: "plugin_data", before: { plugin: "file/habits", key: "last", value: "跑步" }, after: { plugin: "file/habits", key: "last", value: "晨跑" } }, { kind: "plugin_data", before: null, after: { plugin: "file/habits", key: "habit", value: 1 } }]);
+  log.set(id(23), [{ kind: "plugin_data", before: null, after: { plugin: "file/habits", key: "half", value: 1 } }]);
+  log.set(id(22), [{ kind: "ai_job", before: begun, after: ended }, { kind: "task", before: morning, after: null }]);
+  const by = { ...cx, pluginOf: (m: string) => ([id(21), id(23)].includes(m) ? { plugin: "file/habits", hidden: [] } : null) };
+  replay(d, log.get(id(20))!);
+  expect(() => apply(d, [{ op: "undo", mutation: id(20) }], by)).toThrow(new Rejected("conflict", "插件动作正在执行，请稍后再撤销"));
+  for (const m of [21, 23, 22]) replay(d, log.get(id(m))!);
+  expect([titles(d), [...d.plugin_data!.keys()].length]).toEqual([["交报告"], 3]);
+
+  const gone = fromSnapshot(toSnapshot(d));
+  replay(gone, [{ kind: "ai_job", before: ended, after: null }]);
+  for (const now of [d, gone]) {
+    apply(now, [{ op: "undo", mutation: id(22) }], by);
+    expect([...now.tasks.values()].map((t) => ({ ...t, updated_at: 0, updated_by: "" })).sort((a, b) => (a.id < b.id ? -1 : 1))).toEqual(start.map((t) => ({ ...t, updated_at: 0, updated_by: "" })));
+    expect([...now.plugin_data!.values()]).toEqual([{ plugin: "file/habits", key: "last", value: "跑步" }]);
+    expect(now.ai_jobs.get(id(1))).toEqual({ ...job, updated_at: 1000 });
+  }
+});
+
+test("undoing the undoing of what plugins did has it done again", () => {
+  const manifest: Manifest = { name: { zh: "习惯打卡" }, description: { zh: "养成习惯" }, author: { name: "A" }, version: "1.0.0", api: "1.9", categories: ["habit"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };
+  const call = (state: CallState): PluginCall => ({ id: id(50), plugin: "file/habits", action: "add_habit", args: {}, summary: "添加习惯", state });
+  const job = (state: "ready" | "running", c: CallState): AiJob => ({ id: id(1), folder_id: null, kind: "organize", text: "加个习惯", local_time: "2026-11-04 16:30", state, error: null, suggestions: state === "ready" ? [] : null, plugins: { calls: [call(c)] }, created_at: 0, updated_at: 0 });
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "file/habits", on: "all", package: package_ }], plugin_data: [{ plugin: "file/habits", key: "last", value: "喝水" }] });
+  const ended = job("ready", { done: { made: [id(20), id(21)] } });
+  log.set(id(20), [{ kind: "ai_job", before: job("ready", "waiting"), after: job("running", "running") }]);
+  log.set(id(21), [{ kind: "plugin_data", before: null, after: { plugin: "file/habits", key: "last", value: "喝水" } }]);
+  log.set(id(22), [{ kind: "ai_job", before: job("running", "running"), after: ended }, { kind: "ai_job", before: ended, after: null }]);
+  const by = { ...cx, pluginOf: (m: string) => (m === id(21) ? { plugin: "file/habits", hidden: [] } : null) };
+  log.set(id(23), apply(d, [{ op: "undo", mutation: id(22) }], by));
+  expect([d.plugin_data!.size, d.ai_jobs.get(id(1))!.plugins!.calls[0].state]).toEqual([0, "waiting"]);
+  log.set(id(24), apply(d, [{ op: "undo", mutation: id(23) }], by));
+  expect([[...d.plugin_data!.values()].map((x) => x.value), d.ai_jobs.size]).toEqual([["喝水"], 0]);
+  apply(d, [{ op: "undo", mutation: id(24) }], by);
+  expect([d.plugin_data!.size, d.ai_jobs.get(id(1))!.plugins!.calls[0].state]).toEqual([0, "waiting"]);
+});
+
+test("a job left with what plugins are to do is not organized again, and undone is as it was before", () => {
+  const plugins: ForPlugins = { calls: [{ id: id(50), plugin: "file/habits", action: "add_habit", args: {}, summary: "添加习惯", state: "waiting" }] };
+  const asked: AiJob = { id: id(1), folder_id: null, kind: "organize", text: "加个习惯，交周报", local_time: "2026-11-04 16:30", state: "running", error: null, suggestions: null, created_at: 0, updated_at: 0 };
+  const left: AiJob = { ...asked, state: "ready", suggestions: [], plugins, updated_at: 5 };
+  const d = fromSnapshot({ ...emptySnapshot(), ai_jobs: [asked] });
+  log.set(id(30), [{ kind: "ai_job", before: asked, after: left }]);
+  replay(d, log.get(id(30))!);
+  expect(() => apply(d, [{ op: "ai_job.retry", id: id(1) }], cx)).toThrow(new Rejected("conflict", "该请求中的事项已添加，无法重新整理"));
+  apply(d, [{ op: "undo", mutation: id(30) }], cx);
+  expect(d.ai_jobs.get(id(1))).toEqual({ ...asked, state: "failed", error: "已撤销", updated_at: 1000 });
+});
+
+test("how AI uses a plugin is kept across its versions, unsaid while it asks first", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "file/pomodoro", on: "all", package: package_ }] });
+  run(d, 1, [{ op: "plugin.ai", plugin: "file/pomodoro", use: "run" }]);
+  run(d, 2, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: { ...manifest, version: "1.1.0" }, file: id(91), size: 10 }]);
+  expect(d.plugins.get("file/pomodoro")!.ai).toBe("run");
+  run(d, 3, [{ op: "plugin.ai", plugin: "file/pomodoro", use: "confirm" }]);
+  expect("ai" in d.plugins.get("file/pomodoro")!).toBe(false);
+  expect(() => run(d, 4, [{ op: "plugin.ai", plugin: "lunar", use: "off" }])).toThrow(new Rejected("invalid", "内置插件无需设置 AI 使用"));
 });

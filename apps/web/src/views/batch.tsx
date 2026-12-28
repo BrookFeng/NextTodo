@@ -1,6 +1,6 @@
 // Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, or
-// on what is done, then completed, reopened, moved to another day, chained, copied, moved, assigned or deleted together, as one
-// change that one undo takes back.
+// on what is done, then completed, reopened, moved to another day, chained, copied, moved, reminded of, assigned or deleted
+// together, as one change that one undo takes back.
 
 import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
@@ -15,18 +15,21 @@ import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS } from "../domain/apply";
 import { copyTasks } from "../domain/copy";
 import { isoDate } from "../domain/dates";
+import { type Together, remindTogether } from "../domain/reminders";
 import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
 import { type Snack, Tip, useFeedback } from "../ui/feedback";
-import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
+import { Bell, Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
 import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
+import { canWait } from "./not-now";
+import { RemindTogether } from "./remind";
 import { dayLabel, sameDue, useDays } from "./reschedule";
 import { AssigneePicker, lost, sharers } from "./share";
 import { TagPicker } from "./tags";
@@ -169,6 +172,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const marking = useMarking();
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [reminding, setReminding] = useState(false);
   // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
   const [tagging, setTagging] = useState<Task[] | null>(null);
   const [tagged, setTagged] = useState(false);
@@ -176,13 +180,18 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const fits = (n: number) => n <= MAX_OPS || (snack(tr("每次最多处理 {{MAX_OPS}} 项", { MAX_OPS })), false);
   /** `tasks` as they are now that the dialog is answered, those still on the page, in the folder they
    * were listed in, and it still here: another device may have changed them meanwhile. */
-  const still = (tasks: Task[]) =>
-    tasks.flatMap((was) => {
-      const t = board().task(was.id);
-      if (!t) return [];
-      const here = place === "done" ? t.done_at !== null : t.folder_id === was.folder_id && (place === "next" ? board().editable(t.folder_id) : board().inSubtree(t.folder_id, place));
-      return here ? [t] : [];
+  const still = (tasks: Task[]) => {
+    const b = board();
+    const here = (t: Task, was: Task) => {
+      if (place === "done") return t.done_at !== null;
+      if (t.folder_id !== was.folder_id) return false;
+      return place === "next" ? b.editable(t.folder_id) && b.archived(t.folder_id) === undefined : b.listedIn(t.folder_id, place);
+    };
+    return tasks.flatMap((was) => {
+      const t = b.task(was.id);
+      return t && here(t, was) ? [t] : [];
     });
+  };
   /** Says what was done, with the undo, and ends the batch. */
   const done = (r: { id: MutationId }, text: string, more?: Snack["more"]) => {
     snack({ text, more, action: tr("撤销"), onAction: () => undo(r.id) });
@@ -352,6 +361,16 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (r) done(r, tr("已设置 {{count}} 项的负责人", { count: going.length }));
   };
 
+  const remind = (to: Together) => {
+    const going = still(open).filter((t) => t.done_at === null);
+    const ops = remindTogether(going, to);
+    if (!ops.length) return end();
+    if (!fits(ops.length)) return;
+    const undated = going.filter((t) => !t.due && !t.due_after && !t.start).length;
+    const r = commit(ops);
+    if (r) done(r, [tr("已设置 {{count}} 项的提醒", { count: ops.length }), undated > 0 && tr("{{count}} 项没有日期，未改", { count: undated })].filter(Boolean).join(tr("，")));
+  };
+
   /** Puts tag `name` on each, or takes it off each, at once: the panel stays open for more. */
   const tag = (name: Tag, on: boolean) => {
     const going = still(tagging ?? []).filter((t) => !!t.tags?.includes(name) !== on);
@@ -374,10 +393,17 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   };
 
   const none = chosen.length === 0;
+  // Of 以后再做 (docs/ui.md#以后再做), what goes for all of them alike.
+  const later = [
+    ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
+    ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), hint: tr("自己恢复"), onSelect: () => void setPaused(true) }] : []),
+  ].map((item, i) => (i ? item : { ...item, apart: true }));
   const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), disabled: none, run: reopen };
   const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, disabled: none, run: remove };
   const copying = { icon: CopyPlus, label: tr("复制一份") };
-  if (place === "done") return { actions: [reopening, { ...copying, disabled: none, run: copy }, deleting], remove, panel: null };
+  // The copies go beside them: none in an archived folder, which takes nothing more.
+  const copies = !chosen.some((t) => board().archived(t.folder_id));
+  if (place === "done") return { actions: [reopening, { ...copying, disabled: none || !copies, run: copy }, deleting], remove, panel: null };
   const allDone = !none && open.length === 0;
   // Those on “接下来” are of many folders, to be assigned each in its own; and moved to one of them, not
   // to where they all are.
@@ -387,7 +413,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   return {
     actions: [
       allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: open.every((t) => t.paused), run: complete },
-      { icon: CalendarArrowRight, label: tr("改期"), disabled: open.length === 0, items: days.items },
+      { icon: CalendarArrowRight, label: tr("以后再做"), disabled: !open.some((t) => canWait(board(), t)), items: [...days.items, ...later] },
       // Not out of a plugin's folder out of the folder tree, which keeps what is in it.
       { icon: FolderInput, label: tr("移动到"), disabled: none || chosen.some((t) => !board().shows(t.folder_id, "tree")), run: () => setMoving(true) },
       deleting,
@@ -397,10 +423,9 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         disabled: none,
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
-          { ...copying, onSelect: () => void copy() },
-          ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
-          ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), onSelect: () => void setPaused(true) }] : []),
+          ...(copies ? [{ ...copying, onSelect: () => void copy() }] : []),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
+          { icon: Bell, label: tr("提醒…"), disabled: !open.some((t) => t.due || t.due_after || t.start), onSelect: () => setReminding(true) },
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
           ...(shared ? [{ icon: Users, label: tr("负责人…"), onSelect: () => setAssigning(true) }] : []),
         ],
@@ -412,6 +437,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         {days.dialog}
         {moving && <FolderPicker mode="move" current={current} onPick={move} onClose={() => setMoving(false)} />}
         {tagging && <TagPicker tasks={still(tagging)} onTag={tag} onClose={() => (setTagging(null), tagged && end())} />}
+        {reminding && <RemindTogether tasks={open} onDone={remind} onClose={() => setReminding(false)} />}
         {assigning && shared && (
           <AssigneePicker
             folder={shared}

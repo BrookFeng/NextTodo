@@ -33,7 +33,7 @@ If notifications come without sound or a banner, the phone most likely made a ne
 
 ### Home screen widgets {#android-widgets}
 
-Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and drag one onto the home screen. There are six:
+In the app's "Settings → Widgets", tap "Add widget", choose one and follow the phone to put it on the home screen. If the phone doesn't respond, long-press an empty spot on the home screen (on many phones, pinching it works too), choose "Widgets", find NextTodo and drag one there. There are six:
 
 - **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder. The settings can also show or hide folders whatever the size, see below.
 - **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the empty part of the top line to open the calendar.
@@ -141,7 +141,7 @@ HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo wri
 
 ### Home screen cards {#harmonyos-widgets}
 
-Long-press the NextTodo icon on the home screen (right-click it on a computer) and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets), and tap a title to switch folders the same way; set their look in the app's "Settings → Widgets".
+In the app's "Settings → Widgets", tap "Add widget" (HarmonyOS 5.1 and later), or long-press the NextTodo icon on the home screen (right-click it on a computer) and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets), and tap a title to switch folders the same way; set their look in the app's "Settings → Widgets".
 
 ## macOS
 

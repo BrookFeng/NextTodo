@@ -7,12 +7,17 @@ use std::collections::HashMap;
 use crate::board::{Board, FolderPicks, Status, making};
 use crate::model::{BadgeText, Date, Due, FilterDue, FilterState, Picks, PluginBadge, PluginId, Task, TaskId};
 
-/// Whether `filter`, as kept, lets each task through, going by `badges`: folders ticked that were deleted, are
-/// no longer shared or are out of the folder tree count no more, all of them when none is left
-/// (docs/design/tags.md#筛选). For “接下来” (`next`), by the folders hidden from it too (`Board::picks`).
+/// Whether the folders `filter` goes by are gone, all of them: deleted, archived, no longer shared or out of the folder tree.
+pub fn folders_gone(b: &Board, filter: &Picks) -> bool {
+    !filter.folders.is_empty() && !filter.folders.iter().any(|f| f.is_none_or(|id| b.in_tree(id)))
+}
+
+/// Whether `filter`, as kept, lets each task through, going by `badges`: folders ticked that are gone count no more, all there
+/// are when none is left (`folders_gone`, docs/design/tags.md#筛选). For “接下来” (`next`), by the folders hidden from it
+/// too (`Board::picks`).
 pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], next: bool) -> impl Fn(&Task) -> bool + 'a {
     let mut folders: Vec<_> = filter.folders.iter().copied().filter(|f| f.is_none_or(|id| b.in_tree(id))).collect();
-    let gone = folders.is_empty() && !filter.folders.is_empty();
+    let gone = folders_gone(b, filter);
     if folders.is_empty() {
         folders.push(None);
     }
@@ -36,9 +41,9 @@ pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], ne
     }
 }
 
-/// Whether task `t` is, as a filter's page has it, one that can be done, as those ended were, or one that can't yet, paused too.
+/// Whether task `t` is, as a filter's page has it, one that can be done, as those ended were, or one that can't yet, put aside too.
 pub fn in_state(b: &Board, state: FilterState, t: &Task) -> bool {
-    matches!(b.status(t), Status::Waiting { .. } | Status::Paused) == (state == FilterState::Waiting)
+    matches!(b.status(t), Status::Waiting { .. } | Status::Paused | Status::Archived) == (state == FilterState::Waiting)
 }
 
 /// What can't be done yet, as a filter's page by `state` lists it, but for those the rest of the filter leaves out: those waiting;

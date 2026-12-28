@@ -252,10 +252,6 @@ object Widget {
      * lists, one as of an earlier change doesn't set it. */
     private const val START_SEQ = "start_seq"
 
-    /** The most tasks the widget lists, the rest only counted: the launcher is handed all of them at
-     * once (docs/android/widgets.md#接下来). */
-    private const val MOST = 20
-
     /** The most the server gives. */
     private const val SERVER_MOST = 500
 
@@ -482,7 +478,7 @@ object Widget {
     private fun listed(prefs: SharedPreferences, back: List<IndexedValue<Item>> = emptyList()): Pair<List<Item>, Int> {
         val switch = Switch.read(prefs)
         val items = items(prefs).filter { switch.has(it.folder) }
-        val listed = items.take(MOST).toMutableList()
+        val listed = items.take(MOST_LISTED).toMutableList()
         val shown = { item: Item -> listed.any { it.id == item.id && it.occurrence == item.occurrence } }
         for ((i, item) in back.filter { switch.has(it.value.folder) }.sortedBy { it.index }) {
             if (!shown(item)) listed.add(minOf(i, listed.size), item)
@@ -600,7 +596,7 @@ object Widget {
                 // Gone, there is nothing to ask for.
                 if (picked.page != null && picked.page.name == null) continue
                 // For one switched to a folder, all of them, or as many as the server gives: it finds that folder's here.
-                val limit = if (by.any { Switch.read(it).shows != null }) SERVER_MOST else MOST
+                val limit = if (by.any { Switch.read(it).shows != null }) SERVER_MOST else MOST_LISTED
                 val (data, seq) = try {
                     Server.next(context, token, limit, picked, plugins)
                 } catch (e: HttpError) {
@@ -833,11 +829,21 @@ object Widget {
     private const val START = "widget-start"
 }
 
-/** A widget's: what the launcher has it draw, just put there or the phone started, it is owed too (`Owed`). */
+/** A widget's: what the launcher has it draw, just put there, resized or the phone started, it is owed too (`Owed`). */
 abstract class OwedReceiver : GlanceAppWidgetReceiver() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         Owed.add(context, appWidgetIds.toList())
         super.onUpdate(context, appWidgetManager, appWidgetIds)
+    }
+
+    /** Resized, one drawn once is drawn again through Glance's update: its own handling of this does nothing for it. */
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val resized = intent.action == AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED && id != AppWidgetManager.INVALID_APPWIDGET_ID
+        if (!resized || glanceAppWidget.sizeMode != SizeMode.Single) return super.onReceive(context, intent)
+        resizings.update { it + 1 }
+        Owed.add(context, listOf(id))
+        super.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
     }
 }
 
@@ -851,14 +857,6 @@ abstract class WidgetReceiver : OwedReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         Widget.removed(context, appWidgetIds)
-    }
-
-    /** Resized, it is drawn again through Glance's update: its own handling of this does nothing for one of one size. */
-    override fun onReceive(context: Context, intent: Intent) {
-        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (intent.action != AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED || id == AppWidgetManager.INVALID_APPWIDGET_ID) return super.onReceive(context, intent)
-        resizings.update { it + 1 }
-        super.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
     }
 }
 

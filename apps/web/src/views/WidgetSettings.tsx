@@ -4,7 +4,7 @@
 
 import { Check, ChevronDown, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Fragment, useContext, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { app, harmonyComputer } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
@@ -99,12 +99,8 @@ function DesktopWidget() {
       void listening.then((unlisten) => unlisten?.());
     };
   }, [snack]);
-  const root = useContext(RootContext);
-  const safe = useContext(SafeAreaContext);
   const grid = useTimeGridOn();
   const { pages } = useFilterPages();
-  const [menu, setMenu] = useState(false);
-  const tap = useTapOpens(() => setMenu(true));
   const add = (page: string) => void desktopWidget.add(page).catch((e: unknown) => snack(forUser(tr("添加桌面小组件"), e)));
   const dock = (on: boolean) => {
     setWidgets((w) => w && { ...w, dock: on });
@@ -120,30 +116,20 @@ function DesktopWidget() {
         {widgets?.labels.map((label) => (
           <DesktopWidgetRow key={label} label={label} />
         ))}
-        <DropdownMenu.Root open={menu} onOpenChange={setMenu}>
-          <DropdownMenu.Trigger className="row" disabled={!widgets || widgets.full} {...tap.trigger}>
-            <span className="row-inner">
-              <Icon of={Plus} size={18} />
-              <span className="row-name">{tr("添加小组件")}</span>
-            </span>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal container={root}>
-            <DropdownMenu.Content className="menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
-              {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => (
-                <DropdownMenu.Item key={p.path} className="menu-item" onSelect={() => add(p.path)}>
-                  <Icon of={p.icon} />
-                  {p.name}
-                </DropdownMenu.Item>
-              ))}
-              {pages.map((f) => (
-                <DropdownMenu.Item key={f.page} className="menu-item" onSelect={() => add(filterUrl(f.page))}>
-                  <PageIcon p={f} size={20} />
-                  {pageTitle(f)}
-                </DropdownMenu.Item>
-              ))}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        <AddWidget className="row" disabled={!widgets || widgets.full}>
+          {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => (
+            <DropdownMenu.Item key={p.path} className="menu-item" onSelect={() => add(p.path)}>
+              <Icon of={p.icon} />
+              {p.name}
+            </DropdownMenu.Item>
+          ))}
+          {pages.map((f) => (
+            <DropdownMenu.Item key={f.page} className="menu-item" onSelect={() => add(filterUrl(f.page))}>
+              <PageIcon p={f} size={20} />
+              {pageTitle(f)}
+            </DropdownMenu.Item>
+          ))}
+        </AddWidget>
       </div>
       <p className="group-note">{tr("锁定位置后，小组件无法拖动或改变大小。开启点击穿透后，鼠标将穿过小组件，可操作其下方的桌面；小组件仅供查看。")}</p>
       <div className="group settings">
@@ -155,6 +141,29 @@ function DesktopWidget() {
       <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser(tr("设置文字大小"), e)))} />
       <Rows folders={look.folders} items={SHOWN} due={look.due} change={(to) => setDesktopLook({ ...look, ...to })} />
     </>
+  );
+}
+
+/** The list's last row, `className` as those above it, tapped to add a widget: `children`, a menu's items, what of. */
+function AddWidget({ className, disabled, children }: { className: string; disabled?: boolean; children: ReactNode }) {
+  const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
+  const [open, setOpen] = useState(false);
+  const tap = useTapOpens(() => setOpen(true));
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger className={className} disabled={disabled} {...tap.trigger}>
+        <span className="row-inner">
+          <Icon of={Plus} size={18} />
+          <span className="row-name">{tr("添加小组件")}</span>
+        </span>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal container={root}>
+        <DropdownMenu.Content className="menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
+          {children}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
@@ -293,14 +302,19 @@ function AndroidWidgets() {
 /** The panel pages showing what each kind of widget does, for their icons, and but for a card's, their names. */
 const PAGE_OF: Record<WidgetKind, (typeof PAGES)[number]> = { next: PAGES[0], agenda: PAGES[1], week: PAGES[2], month: PAGES[3], timeline: PAGES[4], card: PAGES[5] };
 
+const KINDS: WidgetKind[] = ["next", "agenda", "week", "timeline", "month", "card"];
+
 const kindName = (kind: WidgetKind) => (kind === "card" ? tr("插件卡片", { context: "widget" }) : PAGE_OF[kind].name);
 
 /** The widgets on the home screen, a row each saying what it lists, tapped to pick that
  * (docs/android/widgets.md#小组件的设置); those of a kind numbered as they were put there. */
 function PlacedWidgets() {
   const { board } = useView();
-  const { snack } = useFeedback();
+  const { snack, confirm } = useFeedback();
   const [widgets, setWidgets] = useState<PlacedWidget[] | null>(null);
+  const [adds, setAdds] = useState(false);
+  // Those there as one was last added from here: a card widget not among them is to have its card picked.
+  const had = useRef<PlacedWidget["id"][] | null>(null);
   const [picking, setPicking] = useState<PlacedWidget["id"] | null>(null);
   // Asked for by a widget (`?widget=<id>`): a HarmonyOS card widget tapped to pick its card.
   const [location, navigate] = useLocation();
@@ -313,7 +327,15 @@ function PlacedWidgets() {
   useEffect(() => {
     let active = true;
     NextTodo.widgets().then(
-      ({ widgets }) => active && setWidgets(widgets),
+      ({ widgets, adds = false }) => {
+        if (!active) return;
+        setWidgets(widgets);
+        setAdds(adds);
+        const added = had.current && widgets.find((w) => w.kind === "card" && !w.card && !had.current!.includes(w.id));
+        if (!added) return;
+        had.current = null;
+        setPicking(added.id);
+      },
       (e: unknown) => snack(forUser(tr("读取桌面上的小组件"), e)),
     );
     const shown = () => document.visibilityState === "visible" && setRound((r) => r + 1);
@@ -328,6 +350,14 @@ function PlacedWidgets() {
   const close = () => {
     setPicking(null);
     if (asked !== null) navigate(location, { replace: true });
+  };
+  const add = async (kind: WidgetKind) => {
+    had.current = widgets.map((w) => w.id);
+    const { answered } = await NextTodo.addWidget({ kind });
+    setRound((r) => r + 1);
+    if (answered) return;
+    const body = tr("请在系统设置中允许 NextTodo 的“桌面快捷方式”权限，然后重试。没有这项权限的手机，请在桌面长按空白处或双指捏合，从“小组件”中添加。");
+    if (await confirm({ title: tr("手机桌面没有响应"), body, ok: tr("前往设置") })) await NextTodo.openAppSettings();
   };
   const cardOf = (w: PlacedWidget) => {
     if (!w.card) return tr("未选择");
@@ -417,13 +447,23 @@ function PlacedWidgets() {
             <div className="row-inner muted">{tr("桌面上暂无 NextTodo 小组件")}</div>
           </div>
         )}
+        {adds && (
+          <AddWidget className="row pick">
+            {KINDS.map((kind) => (
+              <DropdownMenu.Item key={kind} className="menu-item" onSelect={() => void add(kind).catch((e: unknown) => snack(forUser(tr("添加桌面小组件"), e)))}>
+                <Icon of={PAGE_OF[kind].icon} />
+                {kindName(kind)}
+              </DropdownMenu.Item>
+            ))}
+          </AddWidget>
+        )}
       </div>
       <p className="group-note">
         {harmonyComputer
           ? tr("右键点按桌面上的 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
           : app === "harmony"
             ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
-            : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
+            : tr("在手机桌面长按空白处或双指捏合，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
       </p>
       {chosen?.kind === "card" ? (
         <Modal title={tr("选择卡片")} onClose={close}>

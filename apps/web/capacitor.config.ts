@@ -24,10 +24,8 @@ const config: CapacitorConfig = {
   plugins: {
     // Requests go out through native HTTP, so the server needs no CORS for the app's https://localhost pages.
     CapacitorHttp: { enabled: true },
-    // The page's safe area is read from the variables it writes in this mode (index.css). The page covers the
-    // screen (index.html): known from the start, the window isn't kept inside the system bars until the page
-    // has loaded, what it draws first moving once it has, the quick add card's sheet say.
-    SystemBars: { insetsHandling: "css", initialViewportFitValueHint: "cover" },
+    // The Android app's own (PageInsets.kt): Capacitor's keeps the page out from under the bars with older WebViews.
+    SystemBars: { insetsHandling: "disable" },
     // iOS's WebView, as Android's does, gets shorter as the keyboard opens, rather than the page being
     // pushed up under the status bar.
     Keyboard: { resize: "native" },

@@ -357,6 +357,14 @@
          one asked for again would offer the user precise location each time the app starts. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- Plugins' nt.device.record, through WebView's getUserMedia, for which Capacitor asks for both:
+         docs/design/plugins/runtime.md#录音. Not needed to install. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <!-- Adding a widget from the settings on Xiaomi's phones, whose settings list the “桌面快捷方式” it takes only for apps that
+         ask for this: docs/android/widgets.md#从-app-里添加. -->
+    <uses-permission android:name="com.android.launcher.permission.INSTALL_SHORTCUT" />
     <!-- The number on the icon on Huawei's and Honor's launchers: docs/ui.md#应用图标上的数字. -->
     <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE" />
     <uses-permission android:name="com.hihonor.android.launcher.permission.CHANGE_BADGE" />

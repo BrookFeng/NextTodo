@@ -76,10 +76,10 @@
 .end-badges { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; }
 .below-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
 .below-badges > .badge-html { align-self: stretch; max-height: 4.5em; }
-.title-star { flex: none; align-self: center; display: inline-flex; color: var(--warn); }
+.title-star { flex: none; align-self: center; display: inline-flex; color: var(--preset-amber); }
 .title-star svg { width: .9em; height: .9em; fill: currentColor; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
-.task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
+.task:is(.waiting, .paused, .archived, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
 .task.theirs > .row-inner > :not(.people) { opacity: .55; }
 .task.done .task-title, .task.dropped .task-title { --strike: color-mix(in srgb, var(--outline), transparent 40%); color: var(--on-surface-faint); text-decoration: line-through; text-decoration-color: var(--strike); }
@@ -89,10 +89,10 @@
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
 /* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
 .task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
-/* The task it waits for, a long title cut short. */
-.task-meta > .m-wait { min-width: 0; }
-.m-wait svg { flex: none; }
-.m-wait > span { overflow: hidden; text-overflow: ellipsis; }
+/* The task it waits for, a long title cut short; and a date counted from its prerequisites, long in English. */
+.task-meta > :is(.m-wait, .m-after) { min-width: 0; }
+:is(.m-wait, .m-after) svg { flex: none; }
+:is(.m-wait, .m-after) > span { overflow: hidden; text-overflow: ellipsis; }
 .m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
 :is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
 .below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }
@@ -115,8 +115,10 @@
 .group-title:has(> .fold-menu) { position: relative; }
 .fold-menu { position: absolute; top: 50%; right: 22px; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; color: var(--on-surface-variant); }
 @media (hover: hover) { .fold-menu:hover { color: var(--on-surface); } }
-/* What is done with a group's tasks, at the end of its title. */
+/* What is done with a group's tasks, at the end of its title, or below it where large text leaves no room beside it. */
 .group-title > .group-act { flex: none; height: 32px; margin: -7px -8px -7px 0; padding: 0 10px; font-size: 13px; }
+.group-title:has(> .group-act) { flex-wrap: wrap; justify-content: flex-end; row-gap: 14px; }
+.group-title:has(> .group-act) > .fold-title { flex: 1 1 auto; width: auto; }
 .tag-marked { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--primary); }
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
@@ -159,25 +161,32 @@
 .rail path.live { stroke: color-mix(in srgb, var(--primary), transparent 35%); }
 .rail-note .row-inner { min-height: 44px; justify-content: space-between; font-size: 13px; color: var(--on-surface-variant); }
 
-/* What follows a task in “接下来” (docs/ui/next.md#接下来里的后续): the rail goes on from the row's circle. */
+/* Where there is no rail, a line from the circle of a row to that of the next, which waits for it (docs/ui.md#轨道), or on
+   to what follows it, unfolded below; short of the circle in the middle of the row. */
+.row:is(.line-in, .line-out) > .row-inner::after { content: ""; position: absolute; left: 27px; top: 0; bottom: 0; width: 2px; background: linear-gradient(var(--in, transparent) calc(50% - var(--check-r, 12px)), transparent 0 calc(50% + var(--check-r, 12px)), var(--out, transparent) 0); pointer-events: none; }
+.row.line-in { --in: var(--rail); }
+.row.line-out { --out: var(--rail); }
+.row.live-in { --in: color-mix(in srgb, var(--primary), transparent 35%); }
+.row.live-out { --out: color-mix(in srgb, var(--primary), transparent 35%); }
+/* What follows a task in “接下来” (docs/ui/next.md#接下来里的后续): the rail goes on from there. */
 .chain-btn { position: relative; flex: none; margin-right: -6px; }
 .chain-btn::before { content: ""; position: absolute; inset: -6px; }
 .chain-btn svg { transition: transform .2s; }
-.chain-btn.open { background: var(--secondary-container); color: var(--on-secondary-container); }
-.chain-btn.open svg { transform: rotate(180deg); }
-.row.chain-open > .row-inner::after { content: ""; position: absolute; left: 27px; top: 50%; bottom: 0; width: 2px; background: color-mix(in srgb, var(--primary), transparent 35%); }
-.row.chain-open .check { z-index: 1; }
+.chain-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* Not in a folder, where chains show whole unless folded up. */
+.chain-btn[aria-expanded="true"]:not(.whole) { background: var(--secondary-container); color: var(--on-secondary-container); }
 .chain { position: relative; padding-bottom: 4px; }
 .chain .rail circle { fill: var(--group-bg); stroke-width: 2; }
 .chain .rail circle.waiting { stroke: var(--rail); stroke-dasharray: 3 2.5; }
 .chain .rail circle.ready { stroke: var(--primary); }
-.chain-item { display: flex; align-items: center; gap: 8px; width: 100%; height: calc(40px * var(--text-scale)); padding: 0 16px 0 var(--gutter); color: var(--on-surface-variant); background: var(--group-bg); transition: background-color .15s; }
+.chain-item { display: flex; flex-direction: column; justify-content: center; width: 100%; text-align: left; padding: 0 16px 0 var(--gutter); color: var(--on-surface-variant); background: var(--group-bg); transition: background-color .15s; }
 .chain-item:active { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .desk .chain-item:not(.selected):hover, .panel .chain-item:not(.selected):hover { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
 .chain-item.selected { background: var(--secondary-container); }
-.chain-title { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chain-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chain-item.ready .chain-title { color: var(--on-surface); }
-.chain-note { max-width: 60%; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+/* Smaller than a row's, as the titles are. */
+:is(.chain-item, .d-link) .task-meta { margin-top: 0; font-size: 12px; }
 .chain-more { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 16px 0 var(--gutter); font-size: 13px; font-weight: 600; color: var(--primary); }
 
 .folder-row .row-inner { gap: 12px; }
@@ -188,6 +197,9 @@
 /* Found by a search, with no arrow: in line with the tasks found under it. */
 .folder-row.found { --sep-left: 52px; }
 .folder-row.found > .row-inner { padding-left: 16px; }
+/* Archived, out of the way of the others (docs/ui.md#已归档的文件夹). */
+.folder-row.away .folder-main > span:first-child, .sb-item.away:not(.on) { color: var(--on-surface-variant); }
+:is(.folder-row, .sb-item:not(.on)).away .folder-glyph { opacity: .6; }
 .unfold { flex: none; align-self: stretch; display: flex; align-items: center; gap: 4px; margin: -10px 0; padding: 10px 0; }
 .unfold .tw { width: 16px; display: grid; place-items: center; color: var(--outline); transition: transform .15s; }
 .unfold.open .tw { transform: rotate(90deg); }
@@ -236,7 +248,7 @@
 .color-fields { display: flex; gap: 10px; }
 .color-fields label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--on-surface-variant); }
 .color-fields label:first-child { flex: 1.8; }
-.color-fields input { width: 100%; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 8px; font: var(--text-weight) 15px var(--font); color: var(--on-surface); outline: none; font-variant-numeric: tabular-nums; }
+.color-fields input { height: 36px; border-radius: 10px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 8px; font: var(--text-weight) 15px var(--font); color: var(--on-surface); outline: none; font-variant-numeric: tabular-nums; }
 .color-fields input:focus { border-color: var(--primary); }
 .folder-glyph { display: inline-flex; flex: none; color: var(--fc-accent, currentColor); }
 /* In a list, where a task's tick is, so that the names start alike. */
@@ -346,8 +358,9 @@ label.row { cursor: pointer; }
 /* The thumb under the one picked, of `--n`, slides to it from the one before. */
 .seg::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n)); border-radius: 8px; background: var(--seg-on); box-shadow: var(--shadow-1); transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.25s * var(--pace)) var(--ease); }
 .seg button { position: relative; min-height: 30px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; transition: color .2s; }
-/* As wide as it is given, what is on the sides of a label is room to spare, not kept from the longest of them. */
-:is(.field, .recap) > .seg button { padding: 0 2px; }
+/* As wide as it is given, what is on the sides of a label is room to spare, not kept from the longest of them; and with larger system
+   text, no larger than five of them have room for on a narrow phone. */
+:is(.field, .recap) > .seg button { padding: 0 2px; font-size: calc(14px * min(1, 1.2 / var(--text-scale))); }
 .seg button[data-state="checked"] { color: var(--on-surface); }
 .seg.sm button { min-height: 26px; font-size: 13px; }
 .seg button:disabled { color: var(--outline); cursor: default; }
@@ -379,7 +392,7 @@ label.row { cursor: pointer; }
    compositing slip next to the tab bar's backdrop filter. */
 .screen .quick-add { will-change: transform; }
 .qa-field { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 20px; background: var(--surface-container); }
-.qa-field textarea { min-width: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 22px; padding: 9px 14px; max-height: calc(22px * 5 + 18px); overflow-y: auto; text-overflow: ellipsis; }
+.qa-field textarea { border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 22px; padding: 9px 14px; max-height: calc(22px * 5 + 18px); overflow-y: auto; text-overflow: ellipsis; }
 /* What is recognized in the text (a due, tags, a folder) marked on a layer behind it, the same size and
    wrapping, scrolled with it. */
 .qa-input { position: relative; display: flex; flex-direction: column; min-width: 0; }
@@ -461,6 +474,7 @@ label.row { cursor: pointer; }
 .suggestion-part .box { margin-top: 2px; }
 .suggestion-text { flex: 1; min-width: 0; max-height: 12em; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.5; }
 .suggestion-text b { display: block; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
+.suggestion-args { display: block; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); }
 .suggestion-now { display: block; margin-top: 4px; font-size: 13px; color: var(--warn); }
 .job-status { overflow: hidden; text-overflow: ellipsis; min-width: 0; display: inline-block !important; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -472,8 +486,8 @@ label.row { cursor: pointer; }
 .chip { min-height: 32px; border-radius: 8px; padding: 0 12px; border: 1px solid var(--outline-variant); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); white-space: nowrap; max-width: 100%; }
 .chip.on { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
 /* The days most dues are set to, over the month of the dates dialog (docs/ui/dialogs.md). */
-.quick-days { display: flex; gap: 8px; margin: 0 16px 14px; }
-.quick-days .chip { flex: 1; justify-content: center; min-height: 36px; color: var(--on-surface); }
+.quick-days { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 14px; }
+.quick-days .chip { flex: 1; justify-content: center; min-height: 36px; padding: 0 8px; color: var(--on-surface); }
 .quick-days .chip:disabled { opacity: .38; }
 /* The quick instructions under a tidying's request. */
 .prompt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 16px 14px; }
@@ -500,7 +514,7 @@ label.row { cursor: pointer; }
 .kept-filters .chip > span { overflow: hidden; text-overflow: ellipsis; }
 .kept-filters + .field { margin-top: 14px; }
 /* Its words start where the text above does. */
-.empty .text-btn { margin-top: 4px; padding-left: 0; }
+.empty .text-btn { margin-top: 4px; padding-left: 0; white-space: normal; }
 .empty.spin { display: flex; align-items: center; gap: 6px; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;
   background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 100vmax var(--hover), var(--shadow-3); }
@@ -601,13 +615,16 @@ label.row { cursor: pointer; }
 /* The room kept for one not loaded yet too. */
 .plugin-panel > :is(.plugin-frame, .plugin-room) { max-height: 50vh; }
 .plugin-icon { display: inline-block; flex: none; width: var(--size); height: var(--size); background: currentColor; mask: var(--icon) center / contain no-repeat; }
-.plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
+.plugin-failed, .not-here { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }
 
 /* The recap view of “已完成” (docs/ui/recap.md). */
 .recap > .seg { margin: 10px 16px 0; }
-.recap > .seg button { white-space: nowrap; }
+/* Six of them, in English, have room for less. */
+.recap > .seg button { white-space: nowrap; font-size: calc(14px * min(1, 1.1 / var(--text-scale))); }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
+/* As long as they are, for the buttons to go below rather than they to break. */
+.recap .cal-bar > :first-child { flex-basis: auto; }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
 /* A task's description under it, 4 lines of it till unfolded, in line with its title. */

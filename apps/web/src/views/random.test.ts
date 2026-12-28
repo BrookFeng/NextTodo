@@ -108,12 +108,27 @@ async function user(r: Random, name: string) {
 
 type Problem = { kind: string; step: number; text: string };
 
-/** What a run is on: the browser, its window and language, light or dark. */
+/** What a run is on: the browser, its window and language, light or dark; standing for Android, how much larger the system makes
+ * text, and whether the phone has a Chinese font of its own. */
 function setting(r: Random) {
   const width = r.pick([320, 390, 768, 1280]);
-  return { engine: r.pick(["chromium", "webkit"] as const), width, phone: width < 700, lang: r.pick(["zh-CN", "en"]), scheme: r.pick(["light", "dark"] as const) };
+  const [engine, phone] = [r.pick(["chromium", "webkit"] as const), width < 700];
+  const android = engine === "chromium" && phone;
+  return { engine, width, phone, lang: r.pick(["zh-CN", "en"]), scheme: r.pick(["light", "dark"] as const), text: android ? r.pick([1, 1.15, 1.3, 2]) : 1, chineseFont: android && r.chance(0.5) };
 }
 type Setting = ReturnType<typeof setting>;
+
+/** In the page: text enlarged as Android does it, fonts and line heights alone; and fields as wide as in a Chinese font, whose
+ * average character is twice as wide as a Latin one's, by `size` and `cols`, as only Android's browser reads it from the font. */
+function phoneText({ text, chineseFont }: { text: number; chineseFont: boolean }) {
+  const styles = new CSSStyleSheet();
+  styles.replaceSync(`:root { -webkit-text-size-adjust: ${text * 100}%; }`);
+  document.adoptedStyleSheets.push(styles);
+  if (!chineseFont) return;
+  new MutationObserver(() => {
+    for (const e of document.querySelectorAll("input:not([size]), textarea:not([cols])")) e.setAttribute(e.localName === "input" ? "size" : "cols", "43");
+  }).observe(document, { childList: true, subtree: true });
+}
 
 /** A device: its own browser storage, signed in as `name`. */
 async function device(browser: Browser, s: Setting, name: string, problems: Problem[], at: () => number) {
@@ -127,16 +142,19 @@ async function device(browser: Browser, s: Setting, name: string, problems: Prob
     // As in the apps, whose files are on the device: offline, only the server is out of reach.
     serviceWorkers: "block",
   });
+  await context.addInitScript(phoneText, { text: s.text, chineseFont: s.chineseFont });
   const said = (kind: string, text: string) => problems.push({ kind, step: at(), text: text.slice(0, 600) });
   const offline = await network(context, said);
   const page = await context.newPage();
   page.on("pageerror", (e) => {
-    // Notifications put off to the next frame, which the specification doesn't count as an error.
-    if (!e.message.startsWith("ResizeObserver loop")) said("uncaught error", `${e.name}: ${e.message}\n${e.stack ?? ""}`);
+    // Notifications put off to the next frame, which the specification doesn't count as an error; and what WebKit
+    // calls a request to the page's own server that was cut off as the page reloaded, as for another language.
+    if (e.message.startsWith("ResizeObserver loop") || e.message.endsWith("due to access control checks.")) return;
+    said("uncaught error", `${e.name}: ${e.message}\n${e.stack ?? ""}`);
   });
   // What the network turned away, outside or offline (`network`), and a 401 before signing in: the browser's
-  // own words for a load or a connection that failed.
-  const failed = /^(Failed to load resource|WebSocket connection to .* failed)/;
+  // own words for a load or a connection that failed, or that a change was sent over as it went (it goes again over the next).
+  const failed = /^(Failed to load resource|WebSocket connection to .* failed|WebSocket is already in CLOSING or CLOSED state)/;
   page.on("console", (m) => m.type() === "error" && !failed.test(m.text()) && said("console error", m.text()));
   // Not 502, the server telling that what it asked outside failed, which here it always does.
   page.on("response", (res) => res.status() >= 500 && res.status() !== 502 && said("server error", `${res.status()} ${res.url()}`));
@@ -225,12 +243,15 @@ function targets(page: Page) {
   });
 }
 
-/** What may never be on the screen. */
-function misplaced(page: Page) {
-  return page.evaluate(() => {
+/** What may never be on the screen, its text `text` times as large. */
+function misplaced(page: Page, text: number) {
+  return page.evaluate((large) => {
     const found: string[] = [];
     if (document.querySelector(".login-card h1")?.textContent?.match(/页面出错|Something went wrong/)) found.push("the error page");
     if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`the page is wider than the window: ${document.documentElement.scrollWidth} > ${innerWidth}`);
+    for (const el of document.querySelectorAll<HTMLElement>(".scroll, .main-scroll, .sb-scroll, .pane-inner, .sheet-scroll, .modal-body, .detail")) {
+      if (el.clientWidth && getComputedStyle(el).overflowX === "auto" && el.scrollWidth > el.clientWidth + 1) found.push(`${el.className} scrolls sideways: ${el.scrollWidth} > ${el.clientWidth}`);
+    }
     for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"], [role="menu"], dialog[open]')) {
       const r = el.getBoundingClientRect();
       // Not below: a sheet reaches under the bottom edge, to be dragged up.
@@ -241,7 +262,9 @@ function misplaced(page: Page) {
       const labelled = el.getAttribute("aria-labelledby")?.split(" ").some((id) => document.getElementById(id)?.textContent?.trim());
       const named = labelled || [el.getAttribute("aria-label"), el.textContent, el.title, el.getAttribute("placeholder")].some((s) => s?.trim()) || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
       if (!named) found.push(`no name: ${el.outerHTML.slice(0, 160)}`);
-      // A short label broken over two lines: a word in Chinese, or one word.
+      // A short label broken over two lines: a word in Chinese, or one word. Twice as large, buttons grow higher for it; and a
+      // task in the graph has two lines for its title.
+      if (large || el.matches(".node")) continue;
       const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       while (texts.nextNode()) {
         const text = texts.currentNode.textContent!.trim();
@@ -253,7 +276,7 @@ function misplaced(page: Page) {
       }
     }
     return found;
-  });
+  }, text >= 2);
 }
 
 /** Each task's row on the page, by its id: its title and whether it is done. Nothing else on the row, which
@@ -365,7 +388,7 @@ async function run(n: number) {
         done.push("signed out: in again");
         await signIn(page, name);
       }
-      for (const m of await misplaced(page)) {
+      for (const m of await misplaced(page, s.text)) {
         // Each once: the same thing stays on the screen for steps.
         const key = m.replace(/\d+/g, "#");
         if (seen.has(key)) continue;
@@ -394,7 +417,7 @@ async function run(n: number) {
   // A run that did nothing, as when signing in broke, would pass unseen.
   if (done.filter((d) => d.startsWith("click")).length <= 20) told.push("hardly anything clicked");
   if (!compared) told.push("no task the two devices both listed");
-  return told.length ? [`run ${name} (seed ${BATCH}, ${s.engine} ${s.width}px ${s.lang} ${s.scheme}), its steps in ${OUT}/ui-${name}.txt:`, ...told].join("\n") : "";
+  return told.length ? [`run ${name} (seed ${BATCH}, ${s.engine} ${s.width}px ${s.lang} ${s.scheme}, text ×${s.text}${s.chineseFont ? ", a Chinese font" : ""}), its steps in ${OUT}/ui-${name}.txt:`, ...told].join("\n") : "";
 }
 
 describe.skipIf(!SERVER || !WEB)("the web app, clicked about", () => {

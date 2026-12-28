@@ -839,7 +839,7 @@ nt.on("context", () => {
  * English, and its colour. */
 const SWIPES: Record<SwipeAction, [string, string, string, string]> = {
   done: ["check", "完成", "Done", "var(--nt-primary)"],
-  reschedule: ["calendar-arrow-right", "改期", "Reschedule", "var(--nt-warn)"],
+  reschedule: ["calendar-arrow-right", "以后再做", "Later", "var(--nt-warn)"],
   move: ["folder-input", "移动到", "Move to", "var(--nt-outline)"],
   star: ["star", "标星", "Star", "var(--nt-warn)"],
   copy: ["copy", "复制标题", "Copy title", "var(--nt-outline)"],
@@ -904,7 +904,7 @@ class NtTask extends HTMLElement {
       .paused ~ .title { color: var(--nt-text-variant); }
       .title { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
       /* Whole however long the title before it, as in the lists (docs/design/tags.md#星标). */
-      .star { flex: none; display: inline-flex; margin-inline-start: -8px; color: var(--nt-warn); }
+      .star { flex: none; display: inline-flex; margin-inline-start: -8px; color: var(--nt-color-amber); }
       .star svg { fill: currentColor; }
       .done ~ .title, .dropped ~ .title { color: var(--nt-text-variant); text-decoration: line-through; }
       .due { margin-inline-start: auto; font-size: 13px; color: var(--nt-text-variant); white-space: nowrap; }
@@ -1050,6 +1050,21 @@ class NtPluginCard extends HTMLElement {
     sheet.replaceSync(c.css ?? "");
     own.adoptedStyleSheets = [sheet];
     own.innerHTML = c.html;
+    // Its buttons that open a page of its plugin's: what one doing something would do is its plugin's alone to be told of.
+    for (const on of own.querySelectorAll("[data-open]")) {
+      on.setAttribute("role", "button");
+      on.setAttribute("tabindex", "0");
+    }
+    const open = (e: Event) => {
+      const on = e.target instanceof Element ? e.target.closest("[data-open]") : null;
+      if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const item = on.getAttribute("data-item");
+      nt.ui.go("page", { plugin: c.plugin, id: on.getAttribute("data-open")!, ...(item !== null && { item }) }).catch(() => nt.ui.go("plugin", { id: c.plugin }));
+    };
+    own.addEventListener("click", open);
+    own.addEventListener("keydown", open);
   }
 }
 customElements.define("nt-plugin-card", NtPluginCard);

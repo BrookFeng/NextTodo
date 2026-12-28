@@ -20,6 +20,7 @@ import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-fo
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag, useTreeDrag } from "./drag";
 import { useSyncNow } from "./DriveSync";
+import { ArchivedTree } from "./archived";
 import { FolderGlyph, LookGlyph } from "./folder-look";
 import { FolderContextMenu, usePlaceFolder } from "./FolderMenu";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
@@ -47,9 +48,9 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
   const { plugin_data } = board.snapshot;
   const contents = useMemo(() => sidebarContents(plugin_data), [plugin_data]);
   const [params] = useSearchParams();
-  /** With what is under it folded or not, `fold` turning that. */
-  const item = (to: string, on: boolean, icon: ReactNode, title: string, count?: ReactNode, fold?: { open: boolean; turn(): void }, depth = 0) => (
-    <button key={to} className={`sb-item${on ? " on" : ""}`} style={depth ? { paddingLeft: 10 + depth * 12 } : undefined} onClick={() => go(to)}>
+  /** With what is under it folded or not, `fold` turning that; or one of those `under` a plugin's page. */
+  const item = (to: string, on: boolean, icon: ReactNode, title: string, count?: ReactNode, fold?: { open: boolean; turn(): void }, under = false) => (
+    <button key={to} className={`sb-item${on ? " on" : ""}`} style={under ? { paddingLeft: 22 } : undefined} onClick={() => go(to)}>
       <span className={`tw${fold?.open ? " open" : ""}`} onClick={fold && ((e) => (e.stopPropagation(), fold.turn()))}>
         {fold && <Icon of={ChevronRight} size={14} width={2.2} />}
       </span>
@@ -68,7 +69,7 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
       <>
         {item(pageUrl(p), at === key && !(asked && open), <PageIcon p={p} size={18} />, pageTitle(p), value, items.length ? { open, turn: () => setGroupClosed(board.me, `sidebar:${key}`, open) } : undefined)}
         {items.length > 0 && (
-          <Fold open={open}>{items.map((i) => item(pluginPageUrl(p.plugin.id, p.page.id, i.id), i === asked, <LookGlyph icon={i.icon} color={i.color} />, i.title, i.value, undefined, 1))}</Fold>
+          <Fold open={open}>{items.map((i) => item(pluginPageUrl(p.plugin.id, p.page.id, i.id), i === asked, <LookGlyph icon={i.icon} color={i.color} />, i.title, i.value, undefined, true))}</Fold>
         )}
       </>
     );
@@ -233,6 +234,18 @@ function Tree({ scroll, at, go }: { scroll: RefObject<HTMLDivElement | null>; at
           {board.sharedWithMe().map((f) => tree(f.id, null, 0))}
         </div>
       )}
+      <ArchivedTree
+        item={(id) => (
+          <FolderContextMenu key={id} folder={id}>
+            <button className={`sb-item away${at === id ? " on" : ""}`} style={{ paddingLeft: 10 }} onClick={() => go(folderUrl(id))}>
+              <span className="tw" />
+              <FolderGlyph board={board} id={id} />
+              <span className="truncate">{board.place(id)}</span>
+              <span className="count">{board.within(id).filter((t) => t.done_at === null).length || ""}</span>
+            </button>
+          </FolderContextMenu>
+        )}
+      />
     </div>
   );
 }

@@ -42,8 +42,9 @@ const backs = new WeakMap<Element, Element | null>();
 /** For a dialog coming now, `back` for its `onCloseAutoFocus` and `own` for its content's ref: the focus goes back
  * to what has it now; from an item of a menu, to the button that opened the menu (Radix gives it to what had it as
  * the dialog came in, which for one a menu's item opens is nothing: the menu, closing with it, has gone); shown in
- * place of another dialog, to where that one would. Only if it went nowhere: not from what took it as the dialog
- * went, as quick add opened from outside. */
+ * place of another dialog, to where that one would; that gone meanwhile, with the keys in use, to what is first where it was,
+ * not to the top of the page. Only if it went nowhere: not from what took it as the dialog went, as quick add opened from
+ * outside. */
 export function useFocusBack(replacing = false) {
   const [to] = useState(() => {
     const at = document.activeElement;
@@ -52,14 +53,29 @@ export function useFocusBack(replacing = false) {
     const menu = at?.closest('[role="menu"]')?.getAttribute("aria-labelledby");
     return menu ? document.getElementById(menu) : at;
   });
+  const [around] = useState(() => {
+    const all: Element[] = [];
+    for (let el = to; el; el = el.parentElement) all.push(el);
+    return all;
+  });
   return {
     own: (el: Element | null) => void (el && backs.set(el, to)),
     back: (e: Event) => {
       e.preventDefault();
-      if (document.activeElement === document.body && to instanceof HTMLElement) to.focus({ preventScroll: true });
+      if (document.activeElement !== document.body) return;
+      const there = around.find((el) => el.isConnected);
+      const el = there === to || !("keys" in root.dataset) ? to : firstIn(there);
+      if (el instanceof HTMLElement) el.focus({ preventScroll: true });
     },
   };
 }
+
+/** The first thing in `el` that Tab comes to, but for a field, whose keyboard would come up. */
+const firstIn = (el?: Element) => [...(el?.querySelectorAll("button:not([disabled]), a[href]") ?? [])].find((x) => x.getClientRects().length);
+
+/** For the `onCloseAutoFocus` of a menu, which gives the focus back to its button: only if it went nowhere, not from a field
+ * tapped while the menu was open, whose keyboard, coming up, would go down again. */
+export const unlessTaken = (e: Event) => void (document.activeElement !== document.body && e.preventDefault());
 
 /** Whether `el` shows that it has the focus. */
 export const ringed = (el: Element) => "keys" in root.dataset && el.matches(":focus-visible");

@@ -7,14 +7,15 @@ use std::time::Duration;
 use crate::common::{TestApp, id};
 use crate::plugins::{check, install, zipped};
 use axum::http::StatusCode;
-use nexttodo_core::model::{AiJobId, JobState};
+use nexttodo_core::model::{AiJobId, MutationId};
 use nexttodo_server::ai::llm::{Api, Calling, Config, Failure, Prompt, Reply, Spent, Usage};
 use nexttodo_server::ai::organize::{DESCRIPTIONS, JUDGE_PICTURES, KEPT_PICTURES};
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
-use nexttodo_server::mutate::{Actor, set_job_state};
+use nexttodo_server::mutate::{Actor, started, step};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
+use uuid::Uuid;
 
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 /// What each answer of the stand-in says it took.
@@ -23,7 +24,7 @@ const USAGE: Usage = Usage { input: 1200, output: 300, cached: Some(1000), reaso
 /// Answers with what the test queued, in turn, and keeps what it was asked. The first chat waits
 /// for the test when it holds one back.
 #[derive(Default)]
-struct Fake {
+pub(crate) struct Fake {
     answers: Mutex<VecDeque<Result<String, String>>>,
     asked: Mutex<Vec<(String, String)>>,
     /// The instructions of each chat.
@@ -34,7 +35,7 @@ struct Fake {
 }
 
 impl Fake {
-    fn answer(&self, a: Result<&str, &str>) {
+    pub(crate) fn answer(&self, a: Result<&str, &str>) {
         self.answers.lock().unwrap().push_back(a.map(str::to_owned).map_err(str::to_owned));
     }
 
@@ -46,7 +47,7 @@ impl Fake {
     }
 
     /// The keys and prompts it was asked with.
-    fn asked(&self) -> Vec<(String, String)> {
+    pub(crate) fn asked(&self) -> Vec<(String, String)> {
         self.asked.lock().unwrap().clone()
     }
 
@@ -54,7 +55,7 @@ impl Fake {
         self.pictures.lock().unwrap().clone()
     }
 
-    fn systems(&self) -> Vec<String> {
+    pub(crate) fn systems(&self) -> Vec<String> {
         self.systems.lock().unwrap().clone()
     }
 }
@@ -83,7 +84,7 @@ impl Api for Fake {
     }
 }
 
-fn config() -> Value {
+pub(crate) fn config() -> Value {
     json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-a", "thinking": "off", "api_key": "sk-test-1234" })
 }
 
@@ -98,19 +99,19 @@ fn one(mut c: Value) -> Value {
 }
 
 /// The user's configs: `c` alone, in use.
-fn settings(c: Value) -> Value {
+pub(crate) fn settings(c: Value) -> Value {
     json!({ "configs": [one(c)], "active": CONFIG })
 }
 
 /// A server keeping keys with its own, and organizing jobs.
-fn server() -> (TestApp, Arc<Fake>) {
+pub(crate) fn server() -> (TestApp, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
     let t = TestApp::with_ai(Ai::new(Some(SecretKey::from_base64(KEY).unwrap()), fake.clone()));
     nexttodo_server::spawn(run_queue(t.state.clone()));
     (t, fake)
 }
 
-fn create(job: &str, text: &str, folder: Option<&str>) -> Value {
+pub(crate) fn create(job: &str, text: &str, folder: Option<&str>) -> Value {
     let mut op = json!({ "op": "ai_job.create", "id": job, "text": text, "local_time": "2026-11-04 16:30 星期三" });
     if let Some(f) = folder {
         op["folder_id"] = f.into();
@@ -119,7 +120,7 @@ fn create(job: &str, text: &str, folder: Option<&str>) -> Value {
 }
 
 /// The snapshot once `done` holds of it.
-async fn until(t: &TestApp, s: &str, done: impl Fn(&Value) -> bool) -> Value {
+pub(crate) async fn until(t: &TestApp, s: &str, done: impl Fn(&Value) -> bool) -> Value {
     for _ in 0..300 {
         let snap = t.snapshot(s).await;
         if done(&snap) {
@@ -130,12 +131,12 @@ async fn until(t: &TestApp, s: &str, done: impl Fn(&Value) -> bool) -> Value {
     panic!("timed out: {}", t.snapshot(s).await);
 }
 
-fn job_state(snap: &Value, job: &str) -> Option<(String, Value)> {
+pub(crate) fn job_state(snap: &Value, job: &str) -> Option<(String, Value)> {
     let j = snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["id"] == job)?;
     Some((j["state"].as_str().unwrap().to_owned(), j["error"].clone()))
 }
 
-fn titles(snap: &Value) -> Vec<&str> {
+pub(crate) fn titles(snap: &Value) -> Vec<&str> {
     let mut t: Vec<&str> = snap["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap()).collect();
     t.sort();
     t
@@ -935,15 +936,9 @@ async fn undoing_the_deletion_of_a_job_being_organized_brings_it_back_failed() {
     t.state
         .db
         .call(move |c| {
-            set_job_state(
-                c,
-                &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None },
-                job_id,
-                JobState::Waiting,
-                JobState::Running,
-                None,
-                now,
-            )
+            step(c, &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None }, MutationId(Uuid::now_v7()), now, |c, a, now| {
+                started(c, a, job_id, now)
+            })
         })
         .await
         .unwrap()
@@ -970,14 +965,12 @@ async fn a_restart_fails_the_jobs_it_cut_short_in_their_owners_language() {
         t.state
             .db
             .call(move |c| {
-                set_job_state(
+                step(
                     c,
                     &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None },
-                    job_id,
-                    JobState::Waiting,
-                    JobState::Running,
-                    None,
+                    MutationId(Uuid::now_v7()),
                     now,
+                    |c, a, now| started(c, a, job_id, now),
                 )
             })
             .await
@@ -1185,6 +1178,44 @@ async fn the_tasks_the_model_saw_are_kept_to_when_their_numbers_change_meanwhile
         snap["dependencies"].as_array().unwrap().iter().map(|d| (d["before"].clone(), d["after"].clone())).collect::<Vec<_>>(),
         [(id_of("量尺寸"), id_of("买灯"))]
     );
+}
+
+#[tokio::test]
+async fn agents_read_and_set_the_notes() {
+    let (t, _) = server();
+    let s = t.admin().await;
+    t.ok(&s, "mkdir", json!({ "path": "/工作/官网" })).await;
+    t.ok(&s, "mkdir", json!({ "path": "/生活" })).await;
+    let token = async |scope: &str| {
+        t.call("POST", "/tokens", Some(&s), Some(json!({ "name": "Claude Code", "scope": scope }))).await.body["secret"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let (agent, reader) = (token("write").await, token("read").await);
+    assert_eq!(t.ok(&reader, "ai_notes", json!({})).await["text"], "暂无 AI 说明。");
+    let set = json!({ "folder": "/", "text": "标题简短" });
+    assert_eq!(t.tool(&reader, "set_ai_note", set.clone()).await.status, StatusCode::FORBIDDEN);
+    let r = t.ok(&agent, "set_ai_note", set.clone()).await;
+    assert_eq!((&r["text"], &r["data"]), (&json!("已设置 / 的 AI 说明。"), &json!({ "folder": "/", "text": "标题简短", "was": null })));
+    assert_eq!(t.ok(&agent, "set_ai_note", set).await["text"], "/ 的 AI 说明没有变化。");
+    for (folder, text) in [("/工作/官网", "按页面拆开\n一页一项"), ("/生活", "不相干")] {
+        t.ok(&agent, "set_ai_note", json!({ "folder": folder, "text": text })).await;
+    }
+
+    let all = t.ok(&reader, "ai_notes", json!({})).await;
+    assert_eq!(all["text"], "/（适用于所有文件夹）\n  标题简短\n/工作/官网\n  按页面拆开\n  一页一项\n/生活\n  不相干");
+    let along = t.ok(&reader, "ai_notes", json!({ "folder": "工作/官网" })).await;
+    assert_eq!(along["data"], json!([{ "folder": "/", "text": "标题简短" }, { "folder": "/工作/官网", "text": "按页面拆开\n一页一项" }]));
+    // The same the app shows, and what was there given back, as nothing undoes it.
+    assert_eq!(t.call("GET", "/ai/notes", Some(&s), None).await.body.as_array().unwrap().len(), 3);
+    let r = t.ok(&agent, "set_ai_note", json!({ "folder": "/工作/官网", "text": "" })).await;
+    assert_eq!(r["text"], "已清除 /工作/官网 的 AI 说明。\n原来的说明，不能撤销，需要时可写回：\n按页面拆开\n一页一项");
+    assert_eq!(r["data"], json!({ "folder": "/工作/官网", "text": null, "was": "按页面拆开\n一页一项" }));
+    assert_eq!(t.tool(&agent, "set_ai_note", json!({ "folder": "/没有的", "text": "x" })).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.tool(&agent, "set_ai_note", json!({ "folder": "/", "text": "长".repeat(2001) })).await.status, StatusCode::BAD_REQUEST);
+    let bob = t.user(&s, "bob").await;
+    assert_eq!(t.ok(&bob, "ai_notes", json!({})).await["data"], json!([]), "each has their own");
 }
 
 #[tokio::test]
@@ -1490,5 +1521,13 @@ async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_on
     assert_eq!(job_state(&snap, &first), None);
     let retry = t.mutate(&s, json!([{ "op": "ai_job.retry", "id": second }])).await;
     assert_eq!(retry.status, StatusCode::BAD_REQUEST, "{}", retry.body);
+    assert_eq!(calls().await, 3);
+
+    // With the folders picked gone, the model isn't shown the others instead.
+    assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": work, "archived": true }])).await.status, StatusCode::OK);
+    let gone = id();
+    assert_eq!(t.mutate(&s, ask(&gone)).await.status, StatusCode::OK);
+    let snap = until(&t, &s, |s| job_state(s, &gone).is_some_and(|(state, _)| state == "failed")).await;
+    assert_eq!(job_state(&snap, &gone).unwrap().1, "所选文件夹已不在或已归档");
     assert_eq!(calls().await, 3);
 }

@@ -371,6 +371,12 @@ export class Session {
     this.files.retryNow();
   }
 
+  /** Connects anew: once the copy here has all the server has by then, or the server is found out of reach. */
+  async catchUp() {
+    this.socket.reconnect();
+    await this.until(() => this.connection !== "connecting");
+  }
+
   /** Once caught up with the server, or found it can't be for now. The app's own server syncing through a
    * drive catches up with the other devices after the page does with it: then once it has read in what
    * the drive has (docs/local/drive.md#立即同步), and the page has what it read. */
@@ -515,7 +521,7 @@ export class Session {
     return !found || found instanceof Session ? found : fresh(found, copy);
   }
 
-  /** Hands what the server has not confirmed yet to the user's other tabs, this one closing. */
+  /** Hands what the server has not confirmed yet to the user's other tabs, this one closing or soon gone. */
   handOver() {
     tabs.postMessage({ handed: { user: this.user.id, changes: this.store.queued } } satisfies Message);
   }

@@ -9,6 +9,7 @@ import { type OnCard, type Reminder, type TaskReminder, isNotice, ready, reminde
 import { REMIND_UNITS, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { plus } from "../domain/repeat";
 import { tr } from "../i18n";
+import { useKept } from "../kept";
 import { playDone } from "../ui/sounds";
 import type { DeviceNotice } from "../plugins/here";
 import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
@@ -248,19 +249,24 @@ function NoticeCard({ n, more, next, closable }: { n: DeviceNotice; more: number
   );
 }
 
-/** How long to put it off: the usual choices, or a number of minutes or hours, up to a day, as on Android
- * (docs/android/reminders.md#稍后提醒); the steppers' buttons only, as the card takes no typing. Below the choices,
- * moving the task to the day it can be `moved` to, should it be one that can be. */
+/** The minutes last set by hand on a card on this device. */
+const LAST = "nexttodo.laterLast";
+
+/** How long to put it off: the usual choices, after the one last set by hand should that be another, or a number of minutes
+ * or hours, up to a day, as on Android (docs/android/reminders.md#稍后提醒); the steppers' buttons only, as the card takes no
+ * typing. Below the choices, moving the task to the day it can be `moved` to, should it be one that can be. */
 function Snooze({ onSnooze, moved, onMove }: { onSnooze(later: Later): void; moved?: string; onMove(): void }) {
   const [custom, setCustom] = useState(false);
-  const [unit, setUnit] = useState<"minute" | "hour">("minute");
-  const [minutes, setMinutes] = useState(10);
-  const [hours, setHours] = useState(2);
+  const [kept, keep] = useKept(LAST);
+  const last = kept === null ? null : Number(kept);
+  const [unit, setUnit] = useState<"minute" | "hour">(last !== null && last >= 60 ? "hour" : "minute");
+  const [minutes, setMinutes] = useState(last !== null && last < 60 ? last : 10);
+  const [hours, setHours] = useState(last !== null && last >= 60 ? last / 60 : 2);
   if (!custom)
     return (
       <div key="choices" className="rc-swap">
         <div className="rc-snooze">
-          {LATER.map((l) => (
+          {(last === null || LATER.includes(last) ? LATER : [last, ...LATER]).map((l) => (
             <button key={l} className="tonal-btn" onClick={() => onSnooze(l)}>
               {laterText(l)}
             </button>
@@ -302,7 +308,14 @@ function Snooze({ onSnooze, moved, onMove }: { onSnooze(later: Later): void; mov
       </div>
       <div className="rc-actions">
         <span className="rc-gap" />
-        <button className="filled-btn" onClick={() => onSnooze(unit === "minute" ? minutes : hours * 60)}>
+        <button
+          className="filled-btn"
+          onClick={() => {
+            const later = unit === "minute" ? minutes : hours * 60;
+            keep(String(later));
+            onSnooze(later);
+          }}
+        >
           {tr("确定")}
         </button>
       </div>

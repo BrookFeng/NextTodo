@@ -3,21 +3,23 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState, FolderId,
-    Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site,
-    SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, AiUse, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState,
+    FolderId, Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat,
+    RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
+use nexttodo_core::reminders::Zone;
 use nexttodo_core::{i18n, lunar, tr};
 
 use super::args::KeepChains;
 use super::typed::{by_remind_text, remind_text};
+use crate::reminders::Local;
 use serde_json::{Value, json};
 
 /// How much of a title is shown where a task is only mentioned, not listed.
 pub(super) const SHORT: usize = 30;
 
 /// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`,
-/// `[已暂停：等房东回复]`, `[已完成]` or `[已放弃]`.
+/// `[已暂停：等房东回复]`, `[已归档]`, `[已完成]` or `[已放弃]`.
 pub fn status_tag(b: &Board, t: &Task) -> String {
     let start = || start(t).expect("a time to wait for");
     let tag = match b.status(t) {
@@ -26,6 +28,7 @@ pub fn status_tag(b: &Board, t: &Task) -> String {
         Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 起可做", when = start()),
         Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 起可做", count = on, when = start()),
         Status::Paused => t.pause_note.as_ref().map_or_else(|| tr!("已暂停"), |note| tr!("已暂停：{{note}}", note = note.as_str())),
+        Status::Archived => tr!("已归档"),
         Status::Done => tr!("已完成"),
         Status::Dropped => tr!("已放弃"),
     };
@@ -164,6 +167,7 @@ pub fn permissions(m: &Manifest) -> String {
             Permission::Clipboard => tr!("读取剪贴板里的文字"),
             Permission::Backup => tr!("读取完整的备份：所有事项、附件、设置和其他插件的数据"),
             Permission::Location => tr!("获取大致位置"),
+            Permission::Microphone => tr!("使用麦克风录音"),
         })
         .collect();
     if said.is_empty() { tr!("无需权限") } else { said.join(&tr!("；")) }
@@ -192,20 +196,20 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
     let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
     let keep_done = p.keep_done.map_or(0, u8::from);
-    // A folder fixed and since deleted, no longer shared or out of the folder tree: there is no path to it.
+    // A folder fixed and since deleted, archived, no longer shared or out of the folder tree: nothing goes there.
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| !b.in_tree(id)));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
     let tidy = p.tidy_prompts();
     // Those still there and shared with the user, deleted ones being nothing until they come back.
-    let hidden: Vec<String> = p.hidden_from_next.iter().flatten().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+    let hidden: Vec<String> = p.hidden_from_next.iter().flatten().filter(|&&id| b.known(id)).map(|&id| b.path(Some(id))).collect();
     // Those still shared with the user; one they have left is no longer anything.
-    let only_mine: Vec<String> = p.calendar_only_mine.iter().flatten().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+    let only_mine: Vec<String> = p.calendar_only_mine.iter().flatten().filter(|&&id| b.known(id)).map(|&id| b.path(Some(id))).collect();
     // As `set_prefs` takes them: folders by path, those gone left out (docs/design/tags.md#保存的筛选).
     let filters: Vec<(&Filter, Vec<String>)> = p
         .filters
         .iter()
         .flat_map(|f| f.get())
-        .map(|f| (f, f.folders.iter().filter(|f| f.is_none_or(|id| b.in_tree(id))).map(|&f| b.path(f)).collect()))
+        .map(|f| (f, f.folders.iter().filter(|f| f.is_none_or(|id| b.known(id))).map(|&f| b.path(f)).collect()))
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
@@ -221,7 +225,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("{{v1}}（{{v2}}）", v1 = format!("#{}", s.name.as_str()), v2 = parts.join(&tr!("，")))
     };
     let filter_text = |(f, _): &(&Filter, Vec<String>)| {
-        let path = |&id: &FolderId| b.in_tree(id).then(|| b.path(Some(id)));
+        let path = |&id: &FolderId| b.known(id).then(|| b.path(Some(id)));
         let tag = |t: &Tag| format!("#{}", t.as_str());
         let text = |t: &BadgeText| t.as_str().to_owned();
         let out = |what: String| tr!("不含 {{what}}", what = what);
@@ -262,7 +266,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         Some(Language::En) => "English".to_owned(),
     };
     let adding = match (gone, &add_to) {
-        (true, _) => tr!("固定的文件夹已不在，改用默认位置"),
+        (true, _) => tr!("固定的文件夹已不在或已归档，改用默认位置"),
         (false, Some(path)) => path.clone(),
         (false, None) => tr!("上次选的文件夹"),
     };
@@ -345,7 +349,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 if !f.badges.is_empty() {
                     v["badges"] = json!(f.badges);
                 }
-                let except: Vec<String> = f.except_folders.iter().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+                let except: Vec<String> = f.except_folders.iter().filter(|&&id| b.known(id)).map(|&id| b.path(Some(id))).collect();
                 if !except.is_empty() {
                     v["except_folders"] = json!(except);
                 }
@@ -642,6 +646,7 @@ fn status_value(s: &Status) -> &'static str {
         Status::Ready => "ready",
         Status::Waiting { .. } => "waiting",
         Status::Paused => "paused",
+        Status::Archived => "archived",
         Status::Done => "done",
         Status::Dropped => "dropped",
     }
@@ -763,13 +768,18 @@ pub fn ago(now: i64, then: i64) -> String {
     }
 }
 
-/// How long `t` took from being created to being done (docs/design.md#完成时间); none for one given up
-/// or repeated.
-pub fn took(t: &Task) -> Option<String> {
+/// How long `t` took to being done from being created, or from when it could be done or its span started in `zone`, had that
+/// come, the last of them (docs/design.md#完成时间), as `fixtures/took.json` has it; none for one given up or repeated.
+pub fn took(t: &Task, zone: Option<&Local>) -> Option<String> {
     if t.dropped || t.completions.is_some() {
         return None;
     }
-    duration(t.done_at? - t.created_at)
+    let done = t.done_at?;
+    let midnight = Time::try_from("00:00".to_owned()).expect("HH:MM");
+    let at = |date: &Date, time: Option<&Time>| zone?.moment(date, time.unwrap_or(&midnight));
+    let start = t.start.as_ref().and_then(|date| at(date, t.start_time.as_ref()));
+    let from = t.due.as_ref().and_then(|due| due.from.as_ref()).and_then(|from| at(&from.date, from.time()));
+    duration(done - [start, from].into_iter().flatten().filter(|at| *at <= done).fold(t.created_at, i64::max))
 }
 
 /// `45 分钟`, `3 小时 20 分钟`, `2 天 4 小时`, as `fixtures/duration.json` has them; none under a minute.
@@ -804,13 +814,28 @@ pub fn item(b: &Board, t: &Task) -> String {
     format!("{} {}", b.label(t), excerpt(t.title.as_str(), SHORT))
 }
 
+/// How the app's AI uses a plugin, after what else is said of it: nothing where it asks first, as ever.
+pub fn ai_use(p: &Plugin) -> String {
+    match p.ai {
+        AiUse::Confirm => String::new(),
+        AiUse::Run => tr!("；AI 直接执行它的动作"),
+        AiUse::Off => tr!("；AI 不使用它"),
+    }
+}
+
 /// An AI job by the start of its text.
 pub fn job_item(j: &AiJob) -> String {
-    format!("“{}”", excerpt(j.text.as_str(), 20))
+    if j.text.as_str().trim().is_empty() { tr!("仅有附件") } else { format!("“{}”", excerpt(j.text.as_str(), 20)) }
 }
 
 #[cfg(test)]
 mod tests {
+    use nexttodo_core::model::Task;
+    use nexttodo_core::reminders::Zone;
+    use serde_json::{Value, json};
+
+    use crate::reminders::Local;
+
     #[derive(serde::Deserialize)]
     struct Case {
         ms: i64,
@@ -822,6 +847,27 @@ mod tests {
         let cases: Vec<Case> = serde_json::from_str(include_str!("../../../../fixtures/duration.json")).unwrap();
         for c in cases {
             assert_eq!(super::duration(c.ms), c.text, "{}", c.ms);
+        }
+    }
+
+    #[test]
+    fn how_long_a_task_took_reads_as_the_fixture_has_it() {
+        let zone = Local::named("Asia/Shanghai").unwrap();
+        let at = |s: &Value| {
+            let (date, time) = s.as_str().unwrap().split_once(' ').unwrap();
+            zone.moment(&date.to_owned().try_into().unwrap(), &time.to_owned().try_into().unwrap()).unwrap()
+        };
+        let cases: Vec<Value> = serde_json::from_str(include_str!("../../../../fixtures/took.json")).unwrap();
+        for c in cases {
+            let me = "019a4b2c-0000-7000-8000-0000000000ee";
+            let mut t = json!({
+                "id": "019a4b2c-0000-7000-8000-000000000001", "number": 1, "folder_id": null, "title": "写周报", "description": "", "due": null, "sort_key": "a0",
+                "created_at": at(&c["created"]), "done_at": at(&c["done"]), "dropped": false, "updated_at": 0, "assignees": [],
+                "created_by": me, "updated_by": me, "created_via": null, "updated_via": null,
+            });
+            t.as_object_mut().unwrap().extend(c["task"].as_object().cloned().unwrap_or_default());
+            let t: Task = serde_json::from_value(t).unwrap();
+            assert_eq!(super::took(&t, Some(&zone)).as_deref(), c["text"].as_str(), "{}", c["why"]);
         }
     }
 }

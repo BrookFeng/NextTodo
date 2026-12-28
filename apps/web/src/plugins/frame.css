@@ -20,6 +20,8 @@ a { color: var(--nt-primary); }
 button {
   min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); white-space: nowrap;
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  /* As in NextTodo's own page (styles/base.css): older engines have it `flex-start`. */
+  align-items: normal;
 }
 /* As NextTodo's buttons, shaded in their text's colour. No weightier than `button`: a plugin's own background for a
    button stays. */
@@ -27,6 +29,8 @@ button {
 :is(button, input, select, textarea):disabled { opacity: .45; cursor: default; }
 input, select, textarea { min-height: 48px; padding: 0 14px; border-style: solid; font: inherit; color: var(--nt-text); }
 textarea { padding: 10px 14px; }
+/* No wider than what they are in, as they would be by their own width in a Chinese font (styles/base.css). */
+input, textarea { min-width: 0; max-width: 100%; }
 :is(input, select, textarea):focus { outline: none; border-color: var(--nt-primary); }
 /* What the system draws, where the line round it doesn't show: a ring round it where the keyboard is. */
 :is(select, input:where([type="checkbox"], [type="radio"], [type="range"])):focus-visible { outline: 2px solid var(--nt-primary); outline-offset: 2px; }

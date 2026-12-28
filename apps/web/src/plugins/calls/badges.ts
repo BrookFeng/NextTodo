@@ -40,8 +40,9 @@ function mark(v: unknown): Mark | null {
   return { text: m.text, color };
 }
 
-/** `v`, a card as `nt.cards.set` takes it, its text and HTML left for the store to check as the server does. */
-function card(v: unknown): Card | null {
+/** `v`, a card as `nt.cards.set` takes it, its text and HTML left for the store to check as the server does, but for the pages of the
+ * plugin's its buttons open. */
+function card({ m }: Asking, v: unknown): Card | null {
   if (v === null) return null;
   const { title, text, value, progress, html } = (v ?? {}) as Partial<Record<keyof Card, unknown>>;
   if (
@@ -52,6 +53,12 @@ function card(v: unknown): Card | null {
     (html !== undefined && typeof html !== "string")
   )
     throw new Refused("invalid", tr("卡片应为 {title, text, value?, progress?, html?} 或 null，progress 为 0 到 1 的数，其余为文字"));
+  if (html?.includes("data-open")) {
+    for (const e of new DOMParser().parseFromString(html, "text/html").querySelectorAll<HTMLElement>("[data-open]")) {
+      const page = e.dataset.open!;
+      if (!m.pages?.some((p) => p.id === page)) throw new Refused("not_found", tr("plugin.json 中没有卡片要打开的页面“{{page}}”", { page }));
+    }
+  }
   return { title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
 }
 
@@ -109,10 +116,11 @@ export const badgeCalls = {
       .board.snapshot.plugin_cards.filter((c) => c.plugin === plugin.id)
       .map(({ name, title, text, value, progress, html }) => ({ name, card: { title, text, ...(value && { value }), ...(progress !== undefined && { progress }), ...(html && { html }) } }));
   },
-  "cards.set": async ({ plugin, k, live, writing, commit }, args) => {
+  "cards.set": async (cx, args) => {
+    const { plugin, k, live, writing, commit } = cx;
     const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
     if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为名字和卡片，或一组 {名字: 卡片}"));
-    const ops: Op[] = Object.entries(given).map(([name, c]) => ({ op: "plugin.card", plugin: plugin.id, generation: k.generation, name, card: card(c) }));
+    const ops: Op[] = Object.entries(given).map(([name, c]) => ({ op: "plugin.card", plugin: plugin.id, generation: k.generation, name, card: card(cx, c) }));
     if (!ops.length) return;
     writing();
     await wrote(plugin.id);

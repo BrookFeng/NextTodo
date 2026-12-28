@@ -115,7 +115,7 @@ export class Refused {
 }
 
 /** Why a plugin without permission `p` can't do what needs it. */
-export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup" | "location") =>
+export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup" | "location" | "microphone") =>
   new Refused(
     "forbidden",
     p === "undo"
@@ -126,13 +126,15 @@ export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "bac
           ? tr("插件无读取剪贴板的权限")
           : p === "location"
             ? tr("插件无获取位置的权限")
-            : p === "attach"
-              ? tr("插件无添加和删除附件的权限")
-              : p === "settings"
-                ? tr("插件无修改设置的权限")
-                : p === "share"
-                  ? tr("插件无管理共享的权限")
-                  : tr("插件无使用 AI 整理的权限"),
+            : p === "microphone"
+              ? tr("插件无使用麦克风的权限")
+              : p === "attach"
+                ? tr("插件无添加和删除附件的权限")
+                : p === "settings"
+                  ? tr("插件无修改设置的权限")
+                  : p === "share"
+                    ? tr("插件无管理共享的权限")
+                    : tr("插件无使用 AI 整理的权限"),
   );
 
 /** `v`, text of 1 to `max` characters, as a call's argument must be: counted as the server counts them, not

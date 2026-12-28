@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as Paint
 import android.graphics.Path
-import android.os.Build
 import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
@@ -38,9 +37,17 @@ class CardPicture(val day: Drawn, val night: Drawn)
 /** One of its pictures, and the buttons on it. */
 class Drawn(val bitmap: Bitmap, val buttons: List<CardButton>)
 
-/** A button on a card: what its plugin knows it by, what it is read out as, whether its ends are round, and where it is, in dp from
+/** A button on a card: what tapping it `does`, what it is read out as, whether its ends are round, and where it is, in dp from
  * the card's top left. */
-class CardButton(val action: String, val label: String, val round: Boolean, val left: Float, val top: Float, val right: Float, val bottom: Float)
+class CardButton(val does: Does, val label: String, val round: Boolean, val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    sealed interface Does
+
+    /** Tells its plugin's background, which knows it as `action`. */
+    data class Act(val action: String) : Does
+
+    /** Opens its plugin's page `page`, on `item` of it, if any. */
+    data class Open(val page: String, val item: String?) : Does
+}
 
 /** What a plugin's cards are drawn with (`CardLook` in apps/web/src/mobile/widget-data.ts): the variables plugins know the
  * look by, light and dark, as JSON, and the plugin's style `sheet`. */
@@ -61,7 +68,7 @@ internal object CardPictures {
      * WebView not come to it, the card being drawn without its HTML then. */
     suspend fun of(context: Context, id: Int, html: String, dress: CardDress, look: Look, dark: Pair<Boolean, Boolean>): Map<DpSize, CardPicture>? = drawing.withLock {
         val metrics = context.resources.displayMetrics
-        val sizes = sizes(context, id)
+        val sizes = if (folds) named(context, id) else sizesHeld(context, id)?.toList().orEmpty().distinct()
         // Both pictures of each size go to the launcher at once, which takes one and a half screens of pixels.
         val pixels = sizes.sumOf { (it.width.value * it.height.value * metrics.density * metrics.density).toDouble() } * if (dark.first == dark.second) 1 else 2
         val density = metrics.density * sqrt((metrics.widthPixels * metrics.heightPixels * 1.2 / pixels).coerceAtMost(1.0)).toFloat()
@@ -81,18 +88,11 @@ internal object CardPictures {
         pages.mapValues { (_, by) -> CardPicture(now.getValue(by.first), now.getValue(by.second)) }
     }
 
-    /** The sizes the launcher has for the widget `id`, held upright and on its side, as Glance draws one for each. */
-    private fun sizes(context: Context, id: Int): List<DpSize> {
+    /** The sizes the launcher of a phone that folds names for the widget `id`, as Glance draws one for each. */
+    private fun named(context: Context, id: Int): List<DpSize> {
         val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.takeIf { it.isNotEmpty() }?.let { return it.map { s -> DpSize(s.width.dp, s.height.dp) }.distinct() }
-        }
-        val given = { key: String -> options.getInt(key).takeIf { it > 0 } }
-        val pair = { wide: String, high: String -> given(wide)?.let { w -> given(high)?.let { h -> DpSize(w.dp, h.dp) } } }
-        return listOfNotNull(
-            pair(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
-            pair(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
-        ).distinct()
+        val named = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)?.takeIf { it.isNotEmpty() }
+        return named?.map { DpSize(it.width.dp, it.height.dp) }?.distinct() ?: sizesHeld(context, id)?.toList().orEmpty().distinct()
     }
 
     /** The page of `html`: as the app draws a card (`views/plugin-cards.tsx`), but as high as the widget; the text in one's own
@@ -156,7 +156,7 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
                     web.draw(canvas)
                 }
                 Drawn(bitmap, buttons)
-            }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture drawn in ${SystemClock.elapsedRealtime() - start} ms") }
+            }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture of ${(page.wide / density).roundToInt()} by ${(page.high / density).roundToInt()} dp drawn in ${SystemClock.elapsedRealtime() - start} ms") }
         } finally {
             web.destroy()
         }
@@ -165,7 +165,7 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
     private const val DRAW_MS = 5_000L
 
     /** The card's buttons, those in others last, on top: where each shows, cut off by what it is in as it is drawn. */
-    private const val BUTTONS = """[...document.querySelectorAll("[data-action]")].flatMap((e) => {
+    private const val BUTTONS = """[...document.querySelectorAll("[data-action], [data-open]")].flatMap((e) => {
   const { left, top, right, bottom } = e.getBoundingClientRect();
   const at = [Math.max(0, left), Math.max(0, top), Math.min(innerWidth, right), Math.min(innerHeight, bottom)];
   for (let on = e.parentElement; on; on = on.parentElement) {
@@ -176,12 +176,14 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
   const style = getComputedStyle(e);
   const corner = style.borderTopLeftRadius;
   const round = e.localName === "circle" || (corner.endsWith("%") ? parseFloat(corner) >= 50 : 2 * parseFloat(corner) + 1 >= Math.min(right - left, bottom - top));
-  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ action: e.dataset.action, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
+  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ action: e.dataset.action, open: e.dataset.open, item: e.dataset.item, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
 })"""
 
     private fun buttons(read: JSONArray) = (0 until read.length()).map(read::getJSONObject).map { b ->
         val at = b.getJSONArray("at")
         val side = { i: Int -> at.getDouble(i).toFloat() }
-        CardButton(b.getString("action"), b.getString("label"), b.getBoolean("round"), side(0), side(1), side(2), side(3))
+        val item = if (b.has("item")) b.getString("item") else null
+        val does = if (b.has("open")) CardButton.Open(b.getString("open"), item) else CardButton.Act(b.getString("action"))
+        CardButton(does, b.getString("label"), b.getBoolean("round"), side(0), side(1), side(2), side(3))
     }
 }

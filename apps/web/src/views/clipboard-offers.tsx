@@ -42,7 +42,7 @@ export function ClipboardOffers() {
     if (offered.kind === "text") {
       // “每天” alone is in many a text that is nothing to do, and 14.20 there is more often a price.
       const w = findDue(offered.text, nowOf(new Date()), weekStart);
-      if (!w || (w.repeat && !w.time) || /^\d+\.\d+$/.test(offered.text.slice(w.from, w.to))) return;
+      if (!w || (w.repeat && !w.time) || /^\d+\.\d+[的之以前]*$/.test(offered.text.slice(w.from, w.to))) return;
     }
     const ok = await confirm({
       title: tr("添加剪贴板里的文字？"),

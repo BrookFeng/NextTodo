@@ -55,28 +55,40 @@ pub async fn get_notes(State(st): State<AppState>, auth: Auth) -> Result<Json<Ve
 /// Puts a note in place of the user's for its folder; an empty one clears it.
 pub async fn put_note(State(st): State<AppState>, auth: Auth, Json(note): Json<Note>) -> Result<StatusCode, ApiError> {
     auth.require_device()?;
+    put(&st, auth, note.folder_id, note.text).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Puts `text` in place of the user's note for `folder`, on every device syncing through a drive: what it was, there as this
+/// device had it.
+pub(crate) async fn put(st: &AppState, auth: Auth, folder: Option<FolderId>, text: NoteText) -> Result<Option<NoteText>, ApiError> {
     let _direct = match st.drive.route().await {
         Route::Drive(d) => {
-            d.note(auth.into(), note.folder_id, note.text, Some(crate::rt::Instant::now() + drive::WAIT)).await?;
-            return Ok(StatusCode::NO_CONTENT);
+            let user = auth.user_id.clone();
+            let was = st.db.call(move |c| Ok(store::ai_notes(c, &user)?.remove(&folder))).await?;
+            d.note(auth.into(), folder, text, Some(crate::rt::Instant::now() + drive::WAIT)).await?;
+            return Ok(was);
         }
         Route::Direct(held) => held,
     };
     let now = st.clock.now();
-    st.db
-        .call(move |c| {
-            set_note(c, &auth.user_id, note.folder_id, &note.text, now)?;
-            Ok(StatusCode::NO_CONTENT)
-        })
-        .await
+    st.db.call(move |c| set_note(c, &auth.user_id, folder, &text, now)).await
 }
 
-/// Puts `text` in place of `user`'s note for `folder`, which they have to see.
-pub(crate) fn set_note(c: &Connection, user: &str, folder: Option<FolderId>, text: &NoteText, now: i64) -> Result<(), ApiError> {
+/// Puts `text` in place of `user`'s note for `folder`, which they have to see: what it was.
+pub(crate) fn set_note(
+    c: &Connection,
+    user: &str,
+    folder: Option<FolderId>,
+    text: &NoteText,
+    now: i64,
+) -> Result<Option<NoteText>, ApiError> {
     if let Some(f) = folder
         && !store::shown(c, user)?.folders.iter().any(|seen| seen.id == f)
     {
         return Err(ApiError::not_found(tr!("文件夹不存在")));
     }
-    Ok(store::set_ai_note(c, user, folder, text, now)?)
+    let was = store::ai_notes(c, user)?.remove(&folder);
+    store::set_ai_note(c, user, folder, text, now)?;
+    Ok(was)
 }

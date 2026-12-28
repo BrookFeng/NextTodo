@@ -102,15 +102,15 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
             return@Card
         }
         Days(week, day, today, look.scale, { actionRunCallback<PickDayAction>(actionParametersOf(DayKey to it.toString())) })
-        DayTasks(context, week, day, Agenda.MOST, calendar, headerHeight(look, look.add) + daysHeight(context, look.scale))
+        DayTasks(context, week, day, calendar, headerHeight(look, look.add) + daysHeight(context, look.scale))
     }
 }
 
-/** What is due on `day`, to tick off, `most` of it at most, in the rest of the column, which opens `calendar`: laid out for
- * the room it has, `LocalSize`, `over` it what takes some of its height. Today's starts with what is overdue, in a group of
- * its own, as the agenda's does. */
+/** What is due on `day`, to tick off, in the rest of the column, which opens `calendar`: laid out for the room it has,
+ * `LocalSize`, `over` it what takes some of its height. Today's starts with what is overdue, in a group of its own, as the
+ * agenda's does. */
 @Composable
-internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, most: Int, calendar: Action, over: Dp) {
+internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, calendar: Action, over: Dp) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
@@ -121,7 +121,7 @@ internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, 
         Note(context.getString(if (day.isBefore(today)) R.string.nothing_open_on_day else R.string.nothing_due_on_day), calendar)
         return
     }
-    val shown = entries.take(most)
+    val shown = entries.take(MOST_LISTED)
     // The grey circle of what waits, or of a later time, tells no folder.
     val told = shown.all { it.folder == "/" || it.ready && !it.later } && LocalColors.current.byFolder(shown.map { it.folder })
     val compact = look.oneLine(LocalSize.current.height < COMPACT_BELOW || told)
@@ -130,7 +130,7 @@ internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, 
     val (late, due) = said.take(overdue.size) to said.drop(overdue.size)
     val group = @Composable { rows: List<DaySaid> -> if (rows.isEmpty()) emptyList() else listOf(dayRow(context, look.scale)) + rows.mapIndexed { i, r -> r.row(context, i == 0, look.scale) } }
     val lines = titleLines(
-        group(late) + group(due) + listOfNotNull(if (entries.size > most) agendaMoreRow(context, look.scale) else null),
+        group(late) + group(due) + listOfNotNull(if (entries.size > MOST_LISTED) agendaMoreRow(context, look.scale) else null),
         LocalSize.current.height - over,
         look.scale,
     )
@@ -143,7 +143,7 @@ internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, 
             if (due.isNotEmpty()) item { DayTitle(context, day, today, look.scale) }
             val first = 1 + if (late.isEmpty()) 0 else late.size + 1
             itemsIndexed(due) { i, it -> DayEntry(context, it, lines[first + i], i == 0, week.ticked.any(it.entry::same), look.scale) }
-            if (entries.size > most) item { AgendaMore(context, entries.size - most, look.scale) }
+            if (entries.size > MOST_LISTED) item { AgendaMore(context, entries.size - MOST_LISTED, look.scale) }
         }
     }
 }

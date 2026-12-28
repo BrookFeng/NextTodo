@@ -103,9 +103,23 @@ atomgit "$ATOMGIT_API/releases?per_page=100" | jq -r 'sort_by(.created_at) | rev
 
 step "AtomGit 传完，等 GitHub 的草稿"
 if ! wait "$github"; then
-  tail -20 target/github.log >&2
-  echo "安装包没能传到 GitHub 的草稿，完整输出在 target/github.log；重跑时会先删掉这个草稿" >&2
-  exit 1
+  # All sent at once, on a slow line some wait until GitHub drops them (1.6): what is missing again, one at a time.
+  step "GitHub 的草稿没传全，逐个补传"
+  if ! there=$(gh release view "v$version" --repo "$REPO" --json assets --jq '.assets[] | select(.state == "uploaded") | "\(.name) \(.size)"'); then
+    tail -20 target/github.log >&2
+    echo "GitHub 的草稿没能建成，完整输出在 target/github.log" >&2
+    exit 1
+  fi
+  for file in target/release-assets/*; do
+    if grep -qxF "${file##*/} $(wc -c < "$file" | tr -d ' ')" <<<"$there"; then continue; fi
+    for try in 1 2 3; do
+      if gh release upload "v$version" "$file" --repo "$REPO" --clobber >> target/github.log 2>&1; then continue 2; fi
+      sleep "${RETRY_AFTER:-20}"
+    done
+    tail -20 target/github.log >&2
+    echo "${file##*/} 没能传到 GitHub 的草稿，完整输出在 target/github.log；重跑时会先删掉这个草稿" >&2
+    exit 1
+  done
 fi
 trap - EXIT INT TERM
 step "公开 GitHub 的版本"

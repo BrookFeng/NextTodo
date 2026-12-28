@@ -118,9 +118,6 @@ object Agenda {
         return from to ChronoUnit.DAYS.between(from, last).toInt() + 1
     }
 
-    /** The most tasks it lists, the rest only counted: see `Widget`'s. */
-    const val MOST = 30
-
     /** The data, as of the change `SEQ`, as `Widget` keeps its lists. */
     private const val DATA = "agenda"
 
@@ -318,10 +315,10 @@ object Agenda {
         // The clock turned back, what is kept may go on past the days from today.
         val days = coming.filter { (date, _) -> !date.isBefore(today) && date.isBefore(today.plusDays(DAYS.toLong())) }
         val all = listOf(Day(null, overdue)) + days.map { (date, entries) -> Day(date, entries) }
-        // The first `MOST` tasks, and the days they are on.
-        var left = MOST
+        // The first `MOST_LISTED` tasks, and the days they are on.
+        var left = MOST_LISTED
         val listed = all.mapNotNull { day -> Day(day.date, day.entries.take(left)).also { left -= it.entries.size }.takeIf { it.entries.isNotEmpty() } }
-        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), Widget.title(prefs), Switch.read(prefs))
+        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST_LISTED + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), Widget.title(prefs), Switch.read(prefs))
     }
 
     /** What the “一周” widget `id` shows now, or the “月历” one, `month`: with titles, that has what has ended too, and one

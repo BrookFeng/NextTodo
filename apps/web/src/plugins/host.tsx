@@ -2,11 +2,10 @@
 // NextTodo in a sandbox, its calls answered as its permissions allow. Which plugin and place a message is
 // from is the frame it came from, never what it says.
 
-import { createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import type { Applied } from "../api/types/Applied";
-import type { FileId } from "../api/types/FileId";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
@@ -24,16 +23,17 @@ import { reach, reads, seenBy, touched } from "../domain/plugins";
 import { language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
 import { filterOf, keptFilter, useFilter } from "../next-filter";
+import { anew } from "../opened";
 import { useSession, useUndo, useView } from "../session";
 import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../theme";
 import { useBack } from "../ui/back";
 import { forUser, Modal, useCloseModals, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
+import { levelOf, noteSounded, useLevel } from "../ui/loudness";
 import { useSwipeAction } from "../ui/swipe";
 import { useTaskActions } from "../views/actions";
 import { useSelection } from "../views/nav";
 import { said, useTurn } from "../views/plugin-switches";
-import type { swipedMenu } from "../views/rows";
 import { type FrameRan, serve } from "./actions";
 import type { Changed, Context, ErrorCode, Json, SwipeAction } from "./api";
 import { CALLS } from "./calls";
@@ -46,10 +46,11 @@ import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { onTaps, takeTaps } from "./notices";
 import { onDevice } from "./on-device";
-import { packageFiles, readPackage } from "./package";
+import { packageFiles } from "./package";
 import { PanelShown, usePanel } from "./panels";
 import type { Call, FromFrame, ToFrame } from "./protocol";
 import { running } from "./safety";
+import { type Levels, SwipedMenus, levelNames } from "./shown";
 import { onThemeFonts, themeFonts } from "./theme";
 import { type Said, onTold, telling } from "./told";
 
@@ -59,41 +60,6 @@ function fileAt(m: Manifest, { place, id }: At): string {
   if (place === "background") return m.background!;
   const places = { page: m.pages, view: m.views, panel: m.panels, menu: m.menus, dialog: m.dialogs }[place] ?? [];
   return places.find((p) => p.id === id)!.file;
-}
-
-/** `path`, a picture in package `file`, as its address: an icon is an SVG, whatever its name; a screenshot a PNG
- * or JPEG, which browsers tell by its bytes. None till it is read: the puzzle piece meanwhile, for an icon. */
-export function usePackageImage(file: FileId, path: string, kind: "icon" | "screenshot"): string | undefined {
-  const session = useSession();
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    let made: string | undefined;
-    const stop = readPackage(session, file, path, (picture) => {
-      if (!picture || made) return;
-      made = URL.createObjectURL(new Blob([picture], { type: kind === "icon" ? "image/svg+xml" : "" }));
-      setUrl(made);
-    });
-    return () => {
-      stop();
-      if (made) URL.revokeObjectURL(made);
-      setUrl(undefined);
-    };
-  }, [session, file, path, kind]);
-  return url;
-}
-
-/** `path`, a text file in package `file`; none till it is read, nor when the package has no such file. */
-export function usePackageText(file: FileId, path: string): string | undefined {
-  const session = useSession();
-  const [text, setText] = useState<string>();
-  useEffect(() => {
-    const stop = readPackage(session, file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
-    return () => {
-      stop();
-      setText(undefined);
-    };
-  }, [session, file, path]);
-  return text;
 }
 
 /** How long the server's agent waits for an action's run (runs::WAIT). */
@@ -117,21 +83,6 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
 }
 
-/** A plugin's levels to go back from (docs/design/plugins/runtime.md): their titles, the latest last, and going back `n` of
- * them. */
-export interface Levels {
-  titles: (string | null)[];
-  back(n?: number): void;
-}
-
-/** What each of `levels` is called, `top` the page under them all, the latest last: one without a title goes by the
- * one under it. */
-export function levelNames(top: string, levels: Levels | null): string[] {
-  const names = [top];
-  for (const title of levels?.titles ?? []) names.push(title ?? names.at(-1)!);
-  return names;
-}
-
 /** The most levels to go back from a frame shows. */
 const MOST_LEVELS = 20;
 /** A level's title as it is shown, its first 100 characters, found in its first 200 code units without going through a
@@ -140,11 +91,13 @@ const level = (t: unknown) => (t === null ? null : typeof t === "string" ? [...t
 
 /** What a frame shows and where: on what, opened with what (a dialog of the plugin's), closing the dialog it is in with
  * what it gives, whether it is as tall as what it shows (`fit`) or fills where it is put, as tall as `height.first` till it
- * says, `height.set` told each time it does, and told of its levels to go back from as they change, none once it is gone. */
+ * says, `height.set` told each time it does, and told of its levels to go back from as they change, none once it is gone; a page
+ * opened from elsewhere, `openedAt` being when, is told where it is though it is there already, having gone on since maybe. */
 interface Shown {
   plugin: Plugin;
   at: At;
   on?: On;
+  openedAt?: number;
   args?: Json;
   onClose?(result?: Json): void;
   fit?: boolean;
@@ -164,7 +117,7 @@ export function PluginFrame(p: Shown & { onError(message: string): void }) {
   return <Frame key={`${served?.address} ${served?.version} ${loads} ${bound}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
 }
 
-function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
+function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, height, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
   const session = useSession();
   const { files, user, store } = session;
   const { board, all } = useView();
@@ -233,7 +186,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
     const path = fileAt(m, at);
     const html = served ? await devFile(served, path) : (await packageFiles(files, k.file)).get(path);
     if (!html) throw new Error(tr("插件包中缺少 {{file}}", { file: path }));
-    return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: looks() });
+    return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: looks(), level: levelOf(plugin.id) });
   });
   useEffect(() => {
     let live = true;
@@ -272,10 +225,13 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
   // a search (views/Desktop.tsx), as what the panel opens does; the panels the frame is in closed first, which would
   // cover it: its own dialogs, a menu item's, its settings.
   const closeModals = useCloseModals();
+  const ownOpening = useRef(0);
   const opening = (path: string) => {
     closeModals();
-    if (inPanel) void openMain(path);
-    else navigate(path, { state: { opened: Date.now() } });
+    if (inPanel) return void openMain(path);
+    const how = anew();
+    ownOpening.current = how.state.opened;
+    navigate(path, how);
   };
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
     if (!Object.hasOwn(CALLS, call)) throw new Refused("unsupported", tr("这台设备上的 NextTodo 尚不支持 {{call}}", { call }));
@@ -315,6 +271,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
     return () => tellLevels([]);
   }, [levels]);
   const [ready, setReady] = useState(false);
+  const sounded = useEffectEvent(() => noteSounded(plugin.id));
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
     send({ nt: "look", look: looks() });
@@ -411,6 +368,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
       if (m?.nt === "escape")
         return live() && document.activeElement === frame.current && frame.current.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       if (m?.nt === "ready") return started();
+      if (m?.nt === "sounded") return sounded();
       if (m?.nt === "running") {
         const going = runs.current.answering.get(m.id);
         if (going) inRun.current = going.run;
@@ -441,7 +399,18 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
   }, []);
 
   const told = JSON.stringify(context);
-  useEffect(() => send({ nt: "event", event: "context", value: JSON.parse(told) as Context }), [told]);
+  // Not gone back to: opened before then.
+  const [last, setLast] = useState(openedAt ?? 0);
+  if (openedAt && openedAt > last) setLast(openedAt);
+  const toldLast = useRef<string>(undefined);
+  useEffect(() => {
+    // Opened by the page itself where it is: it knows, and asking for that again as it hears would go on for ever.
+    if (told === toldLast.current && last === ownOpening.current) return;
+    toldLast.current = told;
+    send({ nt: "event", event: "context", value: JSON.parse(told) as Context });
+  }, [told, last]);
+  const loudness = useLevel(plugin.id);
+  useEffect(() => send({ nt: "loud", level: loudness }), [loudness]);
   useEffect(
     () =>
       onThemeChange(() => {
@@ -540,10 +509,6 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
     </>
   );
 }
-
-/** The lists' menus a swipe on a task row in a frame opens (views/rows.tsx), given above every frame by the app: they hold
- * the plugins' menu items, whose dialogs are frames. */
-export const SwipedMenus = createContext<typeof swipedMenu | null>(null);
 
 /** Dialog `id` of `plugin`'s, opened on `on` with `args`: its `title`, or that of the level it is at; `done` told what
  * it closes with, `null` when the user closes it. */

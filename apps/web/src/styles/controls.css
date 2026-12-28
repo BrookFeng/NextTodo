@@ -1,4 +1,4 @@
-.title-edit { width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; background: none; font: 600 22px/1.3 var(--font); color: var(--on-surface); field-sizing: content; }
+.title-edit { margin: 0; padding: 0; border: 0; outline: none; resize: none; background: none; font: 600 22px/1.3 var(--font); color: var(--on-surface); field-sizing: content; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 16px 14px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .field input, .select { height: 48px; border-radius: var(--r-field); border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 14px; font: var(--text-weight) 16px var(--font); color: var(--on-surface); outline: none; }
 .field input:focus, :where([data-keys]) .select:focus-visible, .select[data-state="open"] { border-color: var(--primary); }
@@ -20,7 +20,7 @@
 .field.error :is(input, textarea) { border-color: var(--error); }
 /* The eye that shows a password sits in its box, at the end; the browser's own (Edge's) would be a second. */
 .password { position: relative; display: flex; }
-.password input { flex: 1; min-width: 0; padding-right: 48px; }
+.password input { flex: 1; padding-right: 48px; }
 .password input::-ms-reveal { display: none; }
 .password .icon-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
 .field .hint.error-text, .group-note.error-text { color: var(--error); }
@@ -110,7 +110,20 @@
 .widget-note { padding: 12px 14px; font-size: 14px; }
 .widget-picker { margin: 12px 16px 0; }
 .range { flex: 1; min-width: 0; accent-color: var(--primary); }
-.range-value { min-width: 3em; margin-left: 0; text-align: right; }
+.range-value { min-width: 3em; margin-left: 0; text-align: right; justify-content: flex-end; }
+/* How loud something plays, marked in the middle, where it is as loud as the others: beside its name, or under a plugin's, which may be
+   long. */
+.loudness > .folder-main { flex: none; text-align: left; }
+.loudness-range { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.loudness.named { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 2px; }
+.loudness.named > .folder-main { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
+.loudness.named > .folder-main > span:first-child { flex: 0 1 auto; }
+.loudness.named > .folder-main > .folder-sub { flex: 0 1000 auto; }
+.loudness.named > .plugin-icon, .loudness.named > svg { grid-row: 1 / 3; }
+.loudness.named > .loudness-range { grid-row: 2; grid-column: 2 / 4; height: 28px; }
+.loudness.named > .range-value { grid-row: 1; grid-column: 3; }
+.loudness-range::before { content: ""; position: absolute; left: calc(50% - 1px); top: calc(50% - 8px); width: 2px; height: 16px; border-radius: 1px; background: var(--outline-variant); }
+.loudness-range .range { position: relative; }
 .main-head.narrow { --head-w: 624px; width: 100%; max-width: var(--head-w); margin-inline: auto; }
 /* The room beside the narrow column does for what opens the sidebar. */
 .side-closed .main-head.narrow { padding-left: clamp(28px, var(--clear) - (100% - var(--head-w)) / 2, var(--clear)); }
@@ -129,27 +142,32 @@
 .status-note { margin: 4px 16px 0; font-size: 13px; color: var(--on-surface-faint); }
 .status-note.warn { color: var(--warn); }
 /* No higher than the room the safe area leaves it (`.safe-area`), scrolling within. */
-.menu { min-width: 200px; max-height: var(--radix-popper-available-height); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
+.menu { min-width: 200px; max-width: calc(100vw - 16px); max-height: var(--radix-popper-available-height); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-popover-content-transform-origin)))); }
+/* With the room on neither side of what it hangs from, a page turned to goes over that and shows whole, as does a menu that a
+   swipe opened (`over`): its far end stays where the room ends. Not the first page of a button's or a right click's: the
+   mouse still down, letting go would choose what had come under it. */
+[data-radix-popper-content-wrapper]:has(> .menu.over, > .menu > .menu-back) { display: flex; flex-direction: column; justify-content: flex-end; max-height: var(--radix-popper-available-height); }
+[data-radix-popper-content-wrapper]:has(> .menu[data-side="top"]) { justify-content: flex-start; }
+.menu.over, .menu:has(> .menu-back) { flex: none; max-height: calc(100 * var(--dvh) - var(--safe-top) - var(--safe-bottom) - 16px); }
 .menu[data-state="open"] { animation: menu-in var(--in-menu) var(--ease); }
 .menu[data-state="closed"] { animation: menu-out var(--out-menu) var(--ease-exit) forwards; }
 @keyframes menu-in { from { transform: scale(.94); opacity: 0; } }
 @keyframes menu-out { to { transform: scale(.96); opacity: 0; } }
-.menu-item { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
+/* On more lines where one is too long for the widest menu: what is on its right (`.menu-hint`) is cut short first. */
+.menu-item { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 12px; border-radius: 10px; font-size: 15px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
 .menu-item[data-highlighted] { background: var(--press); }
 .menu-item.danger-text { color: var(--error); }
 .menu-line { height: .5px; margin: 6px 12px; background: var(--outline-variant); }
 /* A menu to choose from: the current one ticked, the rest scrolled to past its room. */
 .menu.choose { max-height: min(400px, var(--radix-select-content-available-height)); }
-/* A long one, as a repeat in English, wraps rather than stretch the menu off a phone's screen. */
 .menu.choose:not(.multi) { max-width: var(--radix-select-content-available-width); }
-.menu.choose:not(.multi) .menu-item { height: auto; min-height: 44px; padding-block: 10px; }
 .menu.choose.multi { max-height: min(400px, var(--radix-dropdown-menu-content-available-height)); display: flex; flex-direction: column; }
 .menu.multi .menu-scroll { min-height: 0; overflow-y: auto; }
 .menu-item.noted { color: var(--on-surface-variant); }
 .menu-note { font-size: 12px; }
 .menu .tick { margin-left: auto; color: var(--primary); display: grid; }
-.menu-hint { margin-left: auto; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); }
+.menu-hint { flex-shrink: 99999; min-width: 0; margin-left: auto; white-space: nowrap; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; }
 .menu-hint + .tick { margin-left: 8px; }
 /* What a select's items say on the right in a column, the tick's room kept beside those without it: the gap
    before it, its margin and its icon. */
@@ -172,12 +190,12 @@
    right-clicked. */
 .choose-at { position: fixed; opacity: 0; pointer-events: none; }
 .menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: var(--text-weight); }
-.menu.suggest .menu-item { display: block; height: auto; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu.suggest .menu-item { display: block; min-height: 0; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sized for a finger above; with a mouse, as compact as the system's menus. Before the time menu, which
    keeps its own room. */
 @media (pointer: fine) {
   .menu { min-width: 180px; padding: 4px; border-radius: 12px; }
-  .menu-item { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
+  .menu-item { min-height: 32px; gap: 10px; padding: 5px 10px; border-radius: 8px; font-size: 14px; }
   .menu-item :is(svg, .plugin-icon) { width: 16px; height: 16px; }
   .menu-line { margin: 4px 10px; }
   .menu-tile { height: 48px; gap: 3px; border-radius: 8px; }
@@ -185,7 +203,6 @@
   .menu-hint { font-size: 12px; }
   .menu.choose .menu-item[data-state="unchecked"] .menu-hint { margin-right: 34px; }
   .menu.suggest .menu-item { padding-block: 6px; }
-  .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }
 
 /* The square box of a checklist item. */
@@ -208,6 +225,7 @@
    side by side too, rather than squeeze it, or the words on them, to a character a line. */
 .row-inner.controls { flex-wrap: wrap; row-gap: 8px; }
 .controls .row-value { flex-wrap: wrap; justify-content: flex-end; }
+.controls > .folder-main { flex-basis: auto; }
 /* A word before the stepper, kept on its line: “每 − 2 +”. */
 .controls-lead { display: flex; align-items: center; gap: 8px; }
 /* The panel's shortcut, in a box that takes a new one when clicked. */
@@ -216,8 +234,9 @@
 .keys.taking, :where([data-keys]) .keys:focus-visible { border-color: var(--primary); outline: none; }
 .keys.taking { color: var(--primary); }
 .row.pick > .row-inner > svg { margin-left: -4px; color: var(--outline); flex: none; }
-/* The name keeps its width; a long value, such as the names of folders, is cut short instead. */
-.row-name { flex: none; }
+/* The name keeps its width, but for a long one or in large text, which takes more lines; a long value, such as the names of folders,
+   is cut short instead. */
+.row-name { flex: none; max-width: 70%; }
 .row-value.long { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Rows that only hold controls don't light up as clickable rows do. */
 .desk .settings > div.row:hover > .row-inner { background: var(--group-bg); }
@@ -240,7 +259,11 @@ label.row.off > .row-inner { opacity: .5; }
 
 /* Tips at the top of “接下来”: the Android app's first-start one, the start time one. */
 .tip-card { margin: 8px 16px 4px; padding: 14px 16px 6px; border-radius: 14px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; line-height: 1.5; }
-.tip-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.tip-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+/* On an archived folder's page, with the way back beside what it says (docs/ui.md#已归档的文件夹). */
+.tip-card.archived { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px 6px 6px 16px; }
+.tip-card.archived .text-btn { flex: none; }
+.desk .tip-card.archived { margin: -2px 28px 8px; }
 
 /* A number, stepped by − and + or typed. */
 .stepper { display: inline-flex; align-items: center; padding: 2px; border-radius: 10px; background: var(--surface-container); }

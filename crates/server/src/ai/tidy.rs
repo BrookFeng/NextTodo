@@ -2,7 +2,7 @@
 //! the user then takes or leaves part by part. See docs/ai.md#整理文件夹.
 
 use std::cmp::Reverse;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use super::asked;
 use super::llm::Prompt;
-use super::organize::{chat, descriptions, unwrap};
+use super::organize::{chat, descriptions, object};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{EditArgs, PlanRef};
 use crate::tools::typed::{
@@ -39,7 +39,7 @@ const FOLDERS_SHOWN: usize = 200;
 /// How much of the open tasks' descriptions, in characters: tasks past it go without theirs.
 const DESCRIBED: usize = 30_000;
 
-/// The instructions. `examples/ai_eval.rs` tries others in their place (docs/ai.md#评测).
+/// The instructions. `examples/ai_eval` tries others in their place (docs/ai.md#评测).
 pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里的待办事项：提出要做的修改，由用户逐条确认后再执行。输入是一个 JSON 对象：
 - local_time：用户提交时的本地时间；
 - folder：这个文件夹；
@@ -113,6 +113,15 @@ pub struct Shown {
     tasks: HashMap<i64, Seen>,
     /// The job's, for due dates and starts the model gives with no word on reminders.
     reminders: Option<DefaultReminders>,
+}
+
+impl Shown {
+    /// The tasks shown, by their numbers.
+    pub fn tasks(&self) -> HashMap<i64, TaskId> {
+        let board = Board::new(&self.snap, self.now.clone(), &self.user);
+        let owner = board.owner_of(self.folder);
+        self.tasks.keys().filter_map(|&n| Some((n, board.task_by_number(owner, n)?.id))).collect()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -366,6 +375,7 @@ fn listed(days: &[u8]) -> String {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Answer {
+    #[serde(default)]
     suggestions: Vec<Suggested>,
 }
 
@@ -374,6 +384,9 @@ struct Answer {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Suggested {
+    /// Its place in the answer.
+    #[serde(skip)]
+    at: usize,
     number: Option<i64>,
     #[serde(rename = "ref")]
     name: Option<String>,
@@ -515,8 +528,19 @@ enum Setting {
 /// What the model suggests, for tasks it was shown, leaving out what would change nothing. Checked
 /// as the change taking all of it would be: links that close no cycle, few enough operations.
 pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
+    read(answer, shown, &BTreeSet::new()).map(|(suggestions, _)| suggestions)
+}
+
+/// The tasks to do in `input`, what the model was given, those in folders inside too.
+pub fn open_tasks(input: &str) -> Vec<Value> {
+    let input: Value = serde_json::from_str(input).expect("the model is given JSON");
+    ["open_tasks", "subfolder_tasks"].iter().filter_map(|k| input[k].as_array()).flatten().cloned().collect()
+}
+
+/// As `parse`, leaving out those whose places in the answer `without` has; and the new tasks by their suggestions' places.
+pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(Vec<Suggestion>, HashMap<usize, TaskId>), String> {
     let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
-    let suggestions = merged(suggested(answer)?, &board)?;
+    let suggestions = merged(suggested(answer, without)?, &board)?;
     // New tasks get their ids first: suggestions before them may refer to them.
     let ids: Vec<Option<TaskId>> =
         suggestions.iter().map(|s| (s.number.is_none() && s.order.is_none() && !s.styles()).then(|| TaskId(Uuid::now_v7()))).collect();
@@ -530,6 +554,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
     };
     let mut out = Vec::new();
     let mut order = None;
+    let mut created = HashMap::new();
     for (s, id) in suggestions.into_iter().zip(ids) {
         super::check_completion_mark(&s.done).map_err(|e| e.describe())?;
         if let Some(numbers) = s.order {
@@ -549,7 +574,11 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             return Err(tr!("完成日期不能晚于今天"));
         }
         out.push(match s.number {
-            None => Suggestion::Create(r.create(s, id.expect("new tasks have ids"))?),
+            None => {
+                let id = id.expect("new tasks have ids");
+                created.insert(s.at, id);
+                Suggestion::Create(r.create(s, id)?)
+            }
             Some(n) => r.change(s, n)?,
         });
     }
@@ -563,12 +592,13 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
     if op_count(&out) + 1 > MAX_OPS {
         return Err(tr!("建议的修改过多，无法一次应用，请缩小范围后重试"));
     }
-    Ok(out)
+    Ok((out, created))
 }
 
-/// The suggestions in the model's `answer`.
-fn suggested(answer: &str) -> Result<Vec<Suggested>, String> {
-    let mut v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
+/// The suggestions in the model's `answer`, but for those whose places in it `without` has, and what comes before or after a new task
+/// that goes with them.
+fn suggested(answer: &str, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, String> {
+    let mut v = object(answer)?;
     // An empty field is one the model has nothing for, as in organizing.
     for s in v.get_mut("suggestions").and_then(Value::as_array_mut).into_iter().flatten() {
         if let Some(fields) = s.as_object_mut() {
@@ -576,7 +606,15 @@ fn suggested(answer: &str) -> Result<Vec<Suggested>, String> {
         }
     }
     let Answer { suggestions } = from_value(v).map_err(|e| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe()))?;
-    Ok(suggestions)
+    let (gone, mut kept): (Vec<_>, Vec<_>) =
+        suggestions.into_iter().enumerate().map(|(at, s)| Suggested { at, ..s }).partition(|s| without.contains(&s.at));
+    let gone: HashSet<String> = gone.into_iter().filter_map(|s| s.name).collect();
+    for s in &mut kept {
+        for refs in [&mut s.after, &mut s.before] {
+            refs.retain(|r| !matches!(r, PlanRef::Name(name) if gone.contains(name)));
+        }
+    }
+    Ok(kept)
 }
 
 /// `all`, what one of them suggests for a task, or a folder's look, in one.
@@ -866,7 +904,7 @@ impl Reading<'_> {
         let folder = match s.folder.as_deref().map(|p| (p, self.board.find_folder(p))) {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
-            Some((_, Some(f))) if self.board.in_subtree(f, self.shown.folder) => Some(f),
+            Some((_, Some(f))) if self.board.listed_in(f, self.shown.folder) => Some(f),
             Some((p, _)) => return Err(tr!("建议将 #{{n}} 移到 {{p}}，但它不是该文件夹，也不在该文件夹中", n = n, p = p)),
         };
         let after: Vec<TaskId> =
@@ -980,7 +1018,7 @@ fn restyle(board: &Board, shown: &Shown, s: Suggested) -> Result<Option<Restyle>
     let path = s.folder.as_deref().ok_or_else(|| tr!("修改颜色和图标的建议缺少 folder"))?;
     let f = match board.find_folder(path) {
         Some(None) => return Ok(None),
-        Some(Some(id)) if board.in_subtree(Some(id), shown.folder) => board.folder(id).expect("found by path"),
+        Some(Some(id)) if board.listed_in(Some(id), shown.folder) => board.folder(id).expect("found by path"),
         _ => return Err(tr!("建议修改 {{path}} 的颜色和图标，但它不是该文件夹或其中的子文件夹", path = path)),
     };
     if !stylable(board, shown.folder, f) {
@@ -1094,6 +1132,12 @@ mod tests {
 
     fn tid(n: i64) -> TaskId {
         TaskId(id(n).parse().unwrap())
+    }
+
+    #[test]
+    fn null_is_nothing_to_suggest() {
+        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        assert!(parse(r#"{"suggestions": null}"#, &shown).unwrap().is_empty());
     }
 
     #[test]
@@ -1363,6 +1407,16 @@ mod tests {
     }
 
     #[test]
+    fn what_waits_for_a_new_task_left_out_no_longer_does() {
+        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        let answer = r#"{"suggestions": [{"ref": "h", "title": "每天喝水", "reason": ""}, {"ref": "w", "title": "写周报", "requires": ["h", 1], "reason": ""}]}"#;
+        let (left, created) = read(answer, &shown, &BTreeSet::from([0])).unwrap();
+        let [Suggestion::Create(week)] = left.as_slice() else { panic!("{left:?}") };
+        assert_eq!((week.title.as_str(), week.after.as_slice()), ("写周报", [tid(1)].as_slice()));
+        assert_eq!(created.keys().collect::<Vec<_>>(), [&1]);
+    }
+
+    #[test]
     fn refuses_what_could_not_be_applied() {
         let (_, shown) = prompt(&job(), snap(), "me", vec![]);
         let err = |s: &str| parse(&format!(r#"{{"suggestions": [{s}]}}"#), &shown).err().unwrap();
@@ -1479,6 +1533,20 @@ mod tests {
         s.shares[0] = Share { folder_id: s.folders[0].id, owner: "me".into(), members: vec!["alice".into()], viewers: vec![] };
         let (_, shown) = prompt(&job(), s, "me", vec![]);
         assert_eq!(parse(r#"{"suggestions": [{"folder": "/官网", "icon": "book", "reason": ""}]}"#, &shown).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_folder_archived_inside_it_is_left_alone() {
+        let mut s = snap();
+        s.tasks.push(task(7, "写安装说明", json!({ "folder_id": id(101) })));
+        s.folders.iter_mut().find(|f| f.name.as_str() == "文档").unwrap().archived_at = Some(1);
+        let (chat, shown) = prompt(&job(), s, "me", vec![]);
+        assert!(!chat.user.contains("写安装说明"), "{}", chat.user);
+        for suggested in
+            [r#"{"number": 1, "folder": "/官网/文档", "reason": ""}"#, r#"{"folder": "/官网/文档", "icon": "book", "reason": ""}"#]
+        {
+            assert!(parse(&format!(r#"{{"suggestions": [{suggested}]}}"#), &shown).is_err(), "{suggested}");
+        }
     }
 
     #[test]

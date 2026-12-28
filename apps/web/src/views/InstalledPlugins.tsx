@@ -2,10 +2,11 @@
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
 import { CalendarCheck, ChartColumn, ChevronLeft, ChevronRight, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
-import { Fragment, type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api, desktopOs, fetchScreenshot, fileRequest, serverUrl, webLocal } from "../api/http";
+import type { AiUse } from "../api/types/AiUse";
 import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
@@ -24,11 +25,12 @@ import type { PluginRepository } from "../api/types/PluginRepository";
 import type { Previous } from "../api/types/Previous";
 import { thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
+import { acts } from "../domain/calls";
 import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
 import { holds } from "../domain/search";
 import { useErrors } from "../plugins/errors";
-import { usePackageImage, usePackageText } from "../plugins/host";
+import { usePackageImage, usePackageText } from "../plugins/shown";
 import { USER_SECTIONS, introductionOf } from "../plugins/readme";
 import { useRunning } from "../plugins/here";
 import { supports } from "../plugins/on-device";
@@ -550,6 +552,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       {m.permissions?.includes("ai") && <PluginAiUsage plugin={id} />}
       <ScopeGroup m={m} folders={installed.scope ?? null} onChange={(folders) => store.commit([{ op: "plugin.scope", plugin: id, folders }])} />
+      {acts(m) && <AiUseGroup m={m} use={installed.ai ?? "confirm"} onChange={(use) => store.commit([{ op: "plugin.ai", plugin: id, use }])} />}
       <h2 className="group-title">{tr("关于")}</h2>
       <div className="group">
         <Info label={tr("适配")} value={kinds(m)} />
@@ -609,6 +612,35 @@ export function InstalledPage({ id }: { id: PluginId }) {
         <Modal title={tr("更新说明")} onClose={() => setNotes(false)}>
           <Notes source={k.release.notes} base={repo ? within(repo, "") : undefined} />
         </Modal>
+      )}
+    </>
+  );
+}
+
+/** How AI add and AI organizing have plugin `m` do things (docs/ai.md#用插件的功能), and what said to them has them think of it. */
+function AiUseGroup({ m, use, onChange }: { m: Manifest; use: AiUse; onChange(use: AiUse): void }) {
+  const words = [...new Set([installedName(m), ...(m.agent!.keywords?.[language] ?? [])])].slice(0, 6).map((w) => `“${w}”`).join(tr("、"));
+  return (
+    <>
+      <div className="group settings">
+        <Select<AiUse>
+          look="row"
+          label={tr("AI 使用")}
+          items={[
+            ["confirm", tr("先确认")],
+            ["run", tr("直接执行")],
+            ["off", tr("不使用")],
+          ]}
+          value={use}
+          onChange={onChange}
+        />
+      </div>
+      {use !== "off" && (
+        <p className="group-note">
+          {tr("AI 添加或 AI 整理事项时提到{{words}}，将由该插件完成；插件中已有的内容将一并发送给模型。", { words })}
+          {use === "run" && BETWEEN}
+          {use === "run" && (m.permissions?.includes("network") ? tr("执行后可撤销，已发送到网站的内容除外。") : tr("执行后可撤销。"))}
+        </p>
       )}
     </>
   );
@@ -691,9 +723,7 @@ function Notes({ source, base, sections }: { source: string; base?: Base; sectio
   const { snack } = useFeedback();
   return (
     <div className="md">
-      <Suspense>
-        <Description source={source} base={base} sections={sections} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
-      </Suspense>
+      <Description source={source} base={base} sections={sections} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
     </div>
   );
 }
@@ -904,6 +934,7 @@ function limits(m: Manifest): string[] {
     ...(m.permissions?.includes("clipboard") ? [tr("鸿蒙和 Linux 上无法读取剪贴板")] : []),
     ...(m.permissions?.includes("backup") ? [tr("本机模式中无法读取备份")] : []),
     ...(m.permissions?.includes("location") ? [tr("桌面 App 上无法获取位置")] : []),
+    ...(m.permissions?.includes("microphone") ? [tr("鸿蒙和 Linux 上无法录音")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }

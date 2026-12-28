@@ -4,7 +4,7 @@ use nexttodo_core::model::{
     CardName, Change, DataKey, Date, Effect, FolderId, NextOrder, PluginBadge, PluginCard, PluginData, PluginId, PluginMark,
     ReminderHandle, TaskId,
 };
-use rusqlite::{Connection, OptionalExtension, Params, Row, ToSql, params};
+use rusqlite::{Connection, OptionalExtension, Params, Row, Statement, ToSql, params};
 
 use super::columns::{Bind, Columns, columns, invalid, names, one, put, row};
 use super::{SHARED, SUBTREE, all};
@@ -148,8 +148,30 @@ pub fn load_next_order(c: &Connection, owner: &str, task: TaskId) -> rusqlite::R
 
 /// The one of the owner and key given.
 fn load<T: Own>(c: &Connection, key: impl Params) -> rusqlite::Result<Option<T>> {
-    let which: String = T::KEY.iter().enumerate().map(|(i, k)| format!(" AND {k} = ?{}", i + 2)).collect();
-    c.query_row(&format!("SELECT {} FROM {} WHERE owner_id = ?1{which}", names::<T>(), T::TABLE), key, row).optional()
+    c.query_row(&format!("SELECT {} FROM {} WHERE {}", names::<T>(), T::TABLE, by_key::<T>()), key, row).optional()
+}
+
+/// The one there is now in the place of `t`.
+pub fn in_place_of<T: Own>(c: &Connection, owner: &str, t: &T) -> rusqlite::Result<Option<T>> {
+    let mut statement = c.prepare_cached(&format!("SELECT {} FROM {} WHERE {}", names::<T>(), T::TABLE, by_key::<T>()))?;
+    bind_key(&mut statement, owner, t)?;
+    statement.raw_query().next()?.map(row).transpose()
+}
+
+/// Of the owner first, then by its key.
+fn by_key<T: Own>() -> String {
+    let key: String = T::KEY.iter().enumerate().map(|(i, k)| format!(" AND {k} = ?{}", i + 2)).collect();
+    format!("owner_id = ?1{key}")
+}
+
+/// Gives `statement` the owner and the key of `t`, whose columns come first.
+fn bind_key<T: Own>(statement: &mut Statement, owner: &str, t: &T) -> rusqlite::Result<()> {
+    statement.raw_bind_parameter(1, owner)?;
+    let mut place = 1;
+    t.bind(&mut |v| {
+        place += 1;
+        if place <= T::KEY.len() + 1 { statement.raw_bind_parameter(place, v) } else { Ok(()) }
+    })
 }
 
 /// Puts `t` in place of the user's with its key.
@@ -158,14 +180,8 @@ pub fn put_own<T: Own>(c: &Connection, owner: &str, t: &T) -> rusqlite::Result<(
 }
 
 pub fn delete_own<T: Own>(c: &Connection, owner: &str, t: &T) -> rusqlite::Result<()> {
-    let which: String = T::KEY.iter().enumerate().map(|(i, k)| format!(" AND {k} = ?{}", i + 2)).collect();
-    let mut statement = c.prepare_cached(&format!("DELETE FROM {} WHERE owner_id = ?1{which}", T::TABLE))?;
-    statement.raw_bind_parameter(1, owner)?;
-    let mut place = 1;
-    t.bind(&mut |v| {
-        place += 1;
-        if place <= T::KEY.len() + 1 { statement.raw_bind_parameter(place, v) } else { Ok(()) }
-    })?;
+    let mut statement = c.prepare_cached(&format!("DELETE FROM {} WHERE {}", T::TABLE, by_key::<T>()))?;
+    bind_key(&mut statement, owner, t)?;
     statement.raw_execute()?;
     Ok(())
 }

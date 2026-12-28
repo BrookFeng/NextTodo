@@ -1,7 +1,7 @@
 //! Plugins and the cards they put up.
 
 use nexttodo_core::board::Board;
-use nexttodo_core::model::{BuiltIn, Localized, Plugin, PluginCard, PluginId};
+use nexttodo_core::model::{AiUse, BuiltIn, Localized, Plugin, PluginCard, PluginId};
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -52,7 +52,7 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for &b in BuiltIn::ALL {
-        let p = Plugin { id: b.into(), on: b.on(&plugins), package: None, scope: None, auto_update: true };
+        let p = Plugin { id: b.into(), on: b.on(&plugins), package: None, scope: None, auto_update: true, ai: AiUse::default() };
         lines.push(text::plugin(&p, &devices));
         data.push(json!({ "id": b, "name": b.name(), "on": p.on }));
     }
@@ -118,6 +118,10 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         if !p.auto_update {
             line += &tr!("；不自动更新");
             d["auto_update"] = json!(false);
+        }
+        if p.ai != AiUse::Confirm {
+            line += &text::ai_use(p);
+            d["ai"] = json!(p.ai);
         }
         if let Some(why) = &k.blocked {
             line += &tr!("；在停用名单上，已停用：{{why}}", why = said(why));

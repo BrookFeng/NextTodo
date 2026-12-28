@@ -216,6 +216,10 @@ fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &
         .collect::<rusqlite::Result<_>>()?;
     let today: u32 = c.query_row("SELECT count(*) FROM pushed WHERE user_id = ?1 AND kind = ?2", params![user, kind], |r| r.get(0))?;
     let picks = ch.filter.picks();
+    // Others may read what goes out, in a group chat say: with the folders picked all gone, nothing does, rather than all there is.
+    if filter::folders_gone(&board, &picks) {
+        return Ok(Due { messages: Vec::new(), digest: None });
+    }
     let passes = filter::passes(&board, &picks, &[], false);
     let mut due = i18n::answering_blocking(store::language(c, user)?, || {
         let all: Vec<Reminder> = reminders::reminders(&board, zone, now)

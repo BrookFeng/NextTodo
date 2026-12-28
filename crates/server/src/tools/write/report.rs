@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 
-use nexttodo_core::board::{Board, Status};
-use nexttodo_core::model::{Change, Device, Effect, Link, Plugin, Task, Updated};
+use nexttodo_core::board::{Board, Snapshot, Status};
+use nexttodo_core::model::{Change, Device, Effect, Folder, FolderId, Link, Plugin, Prefs, Task, TaskId};
 use nexttodo_core::tr;
 use serde_json::{Value, json};
 
@@ -15,9 +15,46 @@ use crate::tools::text::{self, task_view};
 /// How many items a line names, at most.
 const LISTED: usize = 20;
 
-/// What a change did, read with the `names` from after it; of undoing one, what it `kept` as it was.
+/// The settings as they are now, `after`, once they are set, which is not undone.
+pub(super) fn settings(b: &Board, batch: Option<i64>, after: &Prefs) -> Output {
+    let mut lines = Vec::new();
+    if batch.is_none() {
+        lines.push(tr!("预览（未保存）："));
+    }
+    lines.push(tr!("设置已修改，当前为："));
+    lines.extend(text::prefs(after, b).0);
+    Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": [] }) }
+}
+
+/// The folders, the tasks and the dependencies of `after` as they were before `effects`, with what telling their statuses takes.
+pub(super) fn before(after: &Snapshot, effects: &[Effect]) -> Snapshot {
+    let mut folders: HashMap<FolderId, Folder> = after.folders.iter().map(|f| (f.id, f.clone())).collect();
+    let mut tasks: HashMap<TaskId, Task> = after.tasks.iter().map(|t| (t.id, t.clone())).collect();
+    let mut dependencies = after.dependencies.clone();
+    for e in effects.iter().rev() {
+        match e {
+            Effect::Folder(Change::Created(f)) => drop(folders.remove(&f.id)),
+            Effect::Folder(Change::Deleted(f) | Change::Updated { before: f, .. }) => drop(folders.insert(f.id, f.clone())),
+            Effect::Task(Change::Created(t)) => drop(tasks.remove(&t.id)),
+            Effect::Task(Change::Deleted(t) | Change::Updated { before: t, .. }) => drop(tasks.insert(t.id, (**t).clone())),
+            Effect::Dependency(Link::Added(d)) => dependencies.retain(|x| (x.before, x.after) != (d.before, d.after)),
+            Effect::Dependency(Link::Removed(d)) => dependencies.push(d.clone()),
+            _ => {}
+        }
+    }
+    Snapshot {
+        folders: folders.into_values().collect(),
+        tasks: tasks.into_values().collect(),
+        dependencies,
+        shares: after.shares.clone(),
+        people: after.people.clone(),
+        ..Snapshot::default()
+    }
+}
+
+/// What a change did to the board it `was`, read with the `names` from after it; of undoing one, what it `kept` as it was.
 pub(super) fn report(
-    b: &Board,
+    (was, b): (&Board, &Board),
     mut names: Names,
     devices: &[Device],
     now: i64,
@@ -35,13 +72,6 @@ pub(super) fn report(
     let mut data = json!({ "batch": batch, "changes": changes });
     if kept.is_some() {
         data["kept"] = kept_data.into();
-    }
-    // Settings, which are not undone: as they are now.
-    if let [Effect::Prefs(Updated { after, .. })] = effects {
-        lines.push(tr!("设置已修改，当前为："));
-        lines.extend(text::prefs(after, b).0);
-        lines.extend(kept);
-        return Output { text: lines.join("\n"), data };
     }
     // A reminder put off or asked for, or no more, which is not undone either.
     if let [Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. })] = effects
@@ -127,6 +157,7 @@ pub(super) fn report(
             if !after.auto_update {
                 line += &tr!("；不自动更新");
             }
+            line += &text::ai_use(after);
             lines.push(line);
             // Installed, another version, or one imported turned on: what it may do now.
             if let Some(k) = &after.package
@@ -152,21 +183,17 @@ pub(super) fn report(
     if effects.is_empty() {
         lines.push(tr!("无变化"));
     }
-    let mut unlocked: Vec<&Task> = Vec::new();
-    for e in effects {
-        if let Effect::Task(Change::Updated { before, after }) = e
-            && b.holds_up(before)
-            && let Some(t) = b.task(after.id)
-            && !b.holds_up(t)
-        {
-            for a in b.after(t) {
-                if b.status(a) == Status::Ready && !unlocked.iter().any(|u| u.id == a.id) {
-                    unlocked.push(a);
-                }
-            }
-        }
-    }
-    b.sort(&mut unlocked);
+    // The tasks after one that they waited for till now and don't any more, or, `again`, the other way round.
+    let turned = |again: bool| {
+        let turns = |t: &&Task| was.task(t.id).is_some_and(|before| (was.holds_up(before), b.holds_up(t)) == (!again, again));
+        let ready = |b: &Board, id| b.task(id).is_some_and(|t| b.status(t) == Status::Ready);
+        let mut list: Vec<&Task> = b.tasks().filter(turns).flat_map(|t| b.after(t)).collect();
+        list.retain(|t| if again { ready(was, t.id) && b.waiting_on(t, b.now()) > 0 } else { ready(b, t.id) });
+        b.sort(&mut list);
+        list.dedup_by_key(|t| t.id);
+        list
+    };
+    let unlocked = turned(false);
     match unlocked.as_slice() {
         [] => {}
         [t] => lines.push(tr!("解锁 {{task}}", task = text::item(b, t))),
@@ -177,6 +204,25 @@ pub(super) fn report(
     }
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
+    }
+    let again = turned(true);
+    if !again.is_empty() {
+        let items: Vec<String> = again.iter().map(|t| text::item(b, t)).collect();
+        lines.push(tr!("{{count}} 项重新等待前置：{{tasks}}", count = again.len(), tasks = log::listed(&items, LISTED)));
+        data["waiting_again"] = again.iter().map(|t| task_view(b, t)).collect();
+    }
+    let archived = effects.iter().filter_map(|e| match e {
+        Effect::Folder(Change::Updated { before, after }) if before.archived_at.is_none() && after.archived_at.is_some() => Some(after.id),
+        _ => None,
+    });
+    let mut held: Vec<&Task> = archived.flat_map(|f| b.held_by(f)).collect();
+    b.sort(&mut held);
+    held.dedup_by_key(|t| t.id);
+    if !held.is_empty() {
+        let items: Vec<String> = held.iter().map(|t| text::item(b, t)).collect();
+        let tasks = log::listed(&items, LISTED);
+        lines.push(tr!("别处仍有 {{count}} 项在等其中的事项：{{tasks}}", count = held.len(), tasks = tasks));
+        data["still_waiting"] = held.iter().map(|t| task_view(b, t)).collect();
     }
     // Set now, a deadline later than a task after it is to be done by is most likely a mistake, or has that to be put off too.
     let set = |e: &Effect| match e {

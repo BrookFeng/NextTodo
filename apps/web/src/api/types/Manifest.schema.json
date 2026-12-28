@@ -155,6 +155,16 @@
         }
       ]
     },
+    "sounds": {
+      "description": "Since 1.9, asked for written empty too, as `dialogs`.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/PluginSound"
+      }
+    },
     "themes": {
       "type": "array",
       "items": {
@@ -236,6 +246,17 @@
           "items": {
             "$ref": "#/$defs/Action"
           }
+        },
+        "keywords": {
+          "description": "What the user says who means this plugin, besides its name, for the app's AI to think of it. Since 1.9.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Keywords"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -580,6 +601,25 @@
         "underlined"
       ]
     },
+    "Keywords": {
+      "description": "Up to 20 words in each language, of up to 20 characters (docs/design/plugins/agent.md#关键词).",
+      "type": "object",
+      "properties": {
+        "en": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "zh": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "Leading": {
       "type": "string",
       "enum": [
@@ -754,12 +794,45 @@
         "ai",
         "clipboard",
         "backup",
-        "location"
+        "location",
+        "microphone"
       ]
     },
     "PlaceId": {
       "type": "string",
       "format": "PlaceId"
+    },
+    "PluginSound": {
+      "description": "A sound the plugin plays (`nt.ui.sound`), as loud as the others or as the user has the plugin's\n(docs/design/plugins/runtime.md#声音). Since 1.9.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "description": "In the package: MP3 or WAV, played for 60 seconds at most, or over and over.",
+          "$ref": "#/$defs/PackagePath"
+        },
+        "id": {
+          "$ref": "#/$defs/PlaceId"
+        },
+        "loudness": {
+          "description": "How loud it is to be against the others, in hundredths: 1 to 100, 100 unless said.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "title": {
+          "$ref": "#/$defs/Localized"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "file"
+      ]
     },
     "PluginTheme": {
       "description": "A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.",

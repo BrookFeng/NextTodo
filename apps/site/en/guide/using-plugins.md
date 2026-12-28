@@ -43,13 +43,17 @@ For plugins that read or change tasks, set **Can read and change** when installi
 | Cards | In the phone's "Plugin card" widget, and in "Plugin cards" of the computer's menu bar panel and desktop widgets, see [FAQ](./faq#plugin-cards) |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
-The desktop app's menu bar mini window has the panels plugins put there and their cards; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges, cards and marks on the calendar. Buttons on a card work right there in the computer's and Android's widgets, without opening the app, such as checking in a habit or starting to focus.
+The desktop app's menu bar mini window has the panels plugins put there and their cards; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges, cards and marks on the calendar. Buttons on a card work right there in the computer's and Android's widgets, without opening the app, such as checking in a habit or starting to focus; others open a page of the plugin, to add a note say, in HarmonyOS widgets too.
 
 ## Which devices a plugin is on
 
 - Each plugin's switch in Settings → Plugins turns it on or off on this device. One on no device yet turns on for all devices, except plugins meant to run on one device and the Daily digest, which turn on for this one. Calendar subscription and Email and push run on the server, so their switches are for all devices.
 - With more than one device, tap a plugin to open its page, where Enabled on can be all devices, all phones, all computers or chosen devices; the first three include devices you sign in on later.
 - A plugin's panels can be turned off under Show on its page, on this device only.
+
+## Letting AI use them {#ai}
+
+When you mention a plugin, AI add and AI organize can have it do the work: "Add a habit: 8 glasses of water a day", say. See [Have a plugin do it](./ai#plugins). A plugin that can be used this way has "Use by AI" on its page: with "Ask first", the default, AI writes what it would do and nothing happens until you tap; or choose "Run right away" or "Never".
 
 ## Updates and rolling back
 
@@ -65,6 +69,7 @@ Remove plugin on its page removes it from every device. If it has kept data, you
 
 - When a plugin runs into an error, its place says so, with Retry and Turn off on this device.
 - If a plugin stopped NextTodo from running properly, loading plugins is paused the next time it opens, naming the plugin, so you can turn it off and carry on (not on a web page opened over plain HTTP: use the next way).
+- If you aren't sure which plugin is the problem, turn on "Pause community plugins" in Settings → Plugins, and this device loads none of them. If the problem goes away, turn it off again and turn plugins off one by one to find out.
 - On the web, open NextTodo with `?plugins=off` after the address to load no plugins, then turn off the one with problems in Settings → Plugins.
 - Errors of plugins running in the background are listed under Errors at the bottom of the plugin's page.
 - For plugins installed from GitHub, Report an issue on their page lets you tell the author.

@@ -1,6 +1,7 @@
 //! AI organizing: jobs turned into tasks in the background, or into suggestions for a folder's
 //! tasks, or into a report on some days of the recap, with each user's own model. See `docs/ai.md`.
 
+pub mod actions;
 pub mod llm;
 pub mod notes;
 pub mod organize;
@@ -18,25 +19,28 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use nexttodo_core::board::{Board, Now};
+use nexttodo_core::filter;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, CompletionMark, Date, Holder, JobKind, JobState, JobText, MutationId, PluginId, Suggestion, Tag, Time,
+    AiJob, AiJobId, Attachment, CallState, CompletionMark, ForPlugins, Holder, JobKind, JobState, JobText, MutationId, PluginId, RunId,
+    Suggestion, Tag, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tags;
 use nexttodo_core::tr;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{Notify, Semaphore, oneshot};
+use tokio::sync::{Notify, Semaphore, SemaphorePermit, oneshot};
 use uuid::Uuid;
 
 use crate::auth::Auth;
 use crate::drive::{self, Drive, Maker, Route, StepFn};
 use crate::error::{ApiError, Json};
-use crate::mutate::{self, Actor, Done};
+use crate::mutate::{self, Actor, Done, JobStep, asked};
 use crate::rt::Instant;
 use crate::store;
 use crate::{AppState, Hub};
+use actions::{First, Handed, Mentioned};
 use llm::{Api, Config};
 use notes::notes_along;
 use secret::SecretKey;
@@ -136,7 +140,7 @@ pub async fn interrupted(st: &AppState) -> Result<(), ApiError> {
             if let Some((_, _, owner)) = rounds.first() {
                 let owner = owner.clone();
                 let language = st.db.call(move |c| Ok(store::language(c, &owner)?)).await?;
-                i18n::answering(language, async { cut_rounds(st, &drive, rounds, &cut()) }).await;
+                i18n::answering(language, async { cut_rounds(st, &drive, rounds, cut()) }).await;
             }
             return Ok(());
         }
@@ -150,13 +154,18 @@ pub async fn interrupted(st: &AppState) -> Result<(), ApiError> {
 /// starts without a drive, and as syncing through one is turned on, before its first snapshot
 /// (docs/local/drive.md#运行).
 pub(crate) fn fail_running(c: &mut Connection, hub: &Hub, error: fn() -> String, now: i64) -> Result<(), ApiError> {
-    let running: Vec<(String, AiJobId)> = c
-        .prepare("SELECT owner_id, id FROM ai_jobs WHERE state = 'running'")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+    let running: Vec<(String, AiJobId, Option<MutationId>)> = c
+        .prepare("SELECT owner_id, id, run FROM ai_jobs WHERE state = 'running'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
-    for (owner, id) in running {
-        let error = i18n::answering_blocking(store::language(c, &owner)?, error);
-        mutate::set_job_state(c, &actor(&owner), id, JobState::Running, JobState::Failed, Some(error), now)?;
+    for (owner, id, run) in running {
+        let why = i18n::answering_blocking(store::language(c, &owner)?, error);
+        let failed = |c: &Connection, a: &Actor, now| mutate::failed(c, a, id, JobState::Running, &why, now);
+        mutate::step(c, &actor(&owner), MutationId(Uuid::now_v7()), now, failed)?;
+        // None begun by an earlier version.
+        if let Some(run) = run {
+            store::forget_calls(c, run)?;
+        }
         hub.changed(&owner);
     }
     Ok(())
@@ -198,7 +207,8 @@ async fn start_waiting(st: &AppState, owner: Option<String>) -> Result<(), ApiEr
                     let (owner, now, hub) = (turn.owner.clone(), st.clock.now(), st.hub.clone());
                     st.db
                         .call(move |c| {
-                            mutate::set_job_state(c, &actor(&owner), job, JobState::Waiting, JobState::Failed, Some(unopened()), now)?;
+                            let failed = |c: &Connection, a: &Actor, now| mutate::failed(c, a, job, JobState::Waiting, &unopened(), now);
+                            mutate::step(c, &actor(&owner), MutationId(Uuid::now_v7()), now, failed)?;
                             hub.changed(&owner);
                             Ok(())
                         })
@@ -228,7 +238,7 @@ pub(crate) async fn own_rounds(st: &AppState) -> Result<Vec<OwnRound>, ApiError>
 
 /// Fails, with `error`, the jobs of `rounds` still in them, through `drive`: rounds whose organizing
 /// has ended, as the server stopped, or as syncing did and resumed after stopping failed.
-pub(crate) fn cut_rounds(st: &AppState, drive: &Drive, rounds: Vec<OwnRound>, error: &str) {
+pub(crate) fn cut_rounds(st: &AppState, drive: &Drive, rounds: Vec<OwnRound>, error: String) {
     for (run, failed) in fail_rounds(drive, rounds, error) {
         let st = st.clone();
         crate::spawn(async move {
@@ -245,7 +255,7 @@ pub(crate) fn cut_rounds(st: &AppState, drive: &Drive, rounds: Vec<OwnRound>, er
 pub(crate) async fn end_rounds(st: &AppState, drive: &Drive) {
     // A failure to read them is logged as it is made; syncing stops all the same.
     let Ok(rounds) = own_rounds(st).await else { return };
-    let failing = fail_rounds(drive, rounds, &stopped());
+    let failing = fail_rounds(drive, rounds, stopped());
     let _ = crate::rt::timeout(drive::WAIT, async {
         for (_, failed) in failing {
             let _ = failed.await;
@@ -259,13 +269,13 @@ pub(crate) async fn end_rounds(st: &AppState, drive: &Drive) {
 fn fail_rounds(
     drive: &Drive,
     rounds: Vec<OwnRound>,
-    error: &str,
+    error: String,
 ) -> Vec<(MutationId, impl Future<Output = Result<bool, ApiError>> + use<>)> {
     rounds
         .into_iter()
         .map(|(run, job, owner)| {
-            let cut = moved(job, JobState::Running, JobState::Failed, Some(error.to_owned()));
-            (run, drive.step(maker(&owner), MutationId(Uuid::now_v7()), within(job, run, cut)))
+            let cut = within(job, run, failing(job, error.clone()));
+            (run, drive.step(maker(&owner), MutationId(Uuid::now_v7()), cut))
         })
         .collect()
 }
@@ -285,19 +295,10 @@ async fn start(st: &AppState, turn: Turn, job: AiJobId, config: Config) -> Resul
         Route::Drive(drive) => return start_synced(st, drive, turn, job, config).await,
         Route::Direct(held) => held,
     };
-    let (owner, now, hub) = (turn.owner.clone(), st.clock.now(), st.hub.clone());
-    let started = st
-        .db
-        .call(move |c| {
-            let started = mutate::set_job_state(c, &actor(&owner), job, JobState::Waiting, JobState::Running, None, now)?.is_some();
-            if started {
-                hub.changed(&owner);
-            }
-            Ok(started)
-        })
-        .await?;
+    let run = MutationId(Uuid::now_v7());
+    let started = make_here(st, maker(&turn.owner), run, starting(job)).await?;
     if started {
-        crate::spawn(organize(st.clone(), turn, job, config, Round::Here { since: st.drive.turned_on() }));
+        crate::spawn(organize(st.clone(), turn, job, config, Round { run, way: Way::Here { since: st.drive.turned_on() } }));
     }
     Ok(started)
 }
@@ -309,7 +310,7 @@ async fn start_synced(st: &AppState, drive: Arc<Drive>, turn: Turn, job: AiJobId
     // start of the app knows to end the round.
     let run = MutationId(Uuid::now_v7());
     st.db.call(move |c| Ok(c.execute("INSERT INTO sync_runs (run, job_id) VALUES (?1, ?2)", params![run, job])?)).await?;
-    let started = drive.step(maker(&turn.owner), run, moved(job, JobState::Waiting, JobState::Running, None));
+    let started = drive.step(maker(&turn.owner), run, starting(job));
     let (tell, told) = oneshot::channel();
     let st = st.clone();
     crate::spawn(async move {
@@ -318,7 +319,7 @@ async fn start_synced(st: &AppState, drive: Arc<Drive>, turn: Turn, job: AiJobId
         // The request may have stopped waiting.
         let _ = tell.send(started);
         if go {
-            organize(st, turn, job, config, Round::Synced { drive, run }).await;
+            organize(st, turn, job, config, Round { run, way: Way::Drive(drive) }).await;
         } else {
             forget(&st, run).await;
         }
@@ -329,26 +330,28 @@ async fn start_synced(st: &AppState, drive: Arc<Drive>, turn: Turn, job: AiJobId
     }
 }
 
-/// Where the changes of one round of organizing a job go: made here at once; or, syncing through a
-/// drive, through it, and only while the job is still in the round, which change `run` started
-/// (docs/local/drive.md#运行).
-enum Round {
-    /// Begun without a drive, as syncing had been turned on `since` times: over once it is again,
-    /// as the job is failed then.
-    Here {
-        since: u64,
-    },
-    Synced {
-        drive: Arc<Drive>,
-        run: MutationId,
-    },
+/// One round of organizing a job or of having its calls done, which change `run` began: its changes count only while the job is
+/// still in it, not once it was deleted and that undone, say (docs/local/drive.md#运行).
+struct Round {
+    run: MutationId,
+    way: Way,
 }
 
-/// Makes the change to `owner`'s job `job` that `make` works out, in `round`: whether it applied.
-async fn change(st: &AppState, owner: &str, job: AiJobId, round: &Round, make: StepFn) -> Result<bool, ApiError> {
-    let since = match round {
-        Round::Synced { drive, run } => return drive.step(maker(owner), MutationId(Uuid::now_v7()), within(job, *run, make)).await,
-        Round::Here { since } => *since,
+/// Where the changes of a round go.
+enum Way {
+    /// Made here at once, the round having begun as syncing had been turned on `since` times: over once it is again,
+    /// as the job is failed then.
+    Here { since: u64 },
+    /// Through the drive.
+    Drive(Arc<Drive>),
+}
+
+/// Makes change `id` to `owner`'s job `job`, which `make` works out, in `round`: whether it applied.
+async fn change(st: &AppState, owner: &str, job: AiJobId, round: &Round, id: MutationId, make: StepFn) -> Result<bool, ApiError> {
+    let make = within(job, round.run, make);
+    let since = match &round.way {
+        Way::Drive(drive) => return drive.step(maker(owner), id, make).await,
+        Way::Here { since } => *since,
     };
     let _direct = match st.drive.route().await {
         Route::Drive(_) => return Ok(false),
@@ -358,16 +361,53 @@ async fn change(st: &AppState, owner: &str, job: AiJobId, round: &Round, make: S
     if st.drive.turned_on() != since {
         return Ok(false);
     }
-    let (owner, now, hub) = (owner.to_owned(), st.clock.now(), st.hub.clone());
+    make_here(st, maker(owner), id, make).await
+}
+
+/// Makes `maker`'s change `id`, which `make` works out, here at once: whether there was one to make.
+async fn make_here(st: &AppState, maker: Maker, id: MutationId, make: StepFn) -> Result<bool, ApiError> {
+    let (now, hub) = (st.clock.now(), st.hub.clone());
     st.db
         .call(move |c| {
-            let tx = c.transaction()?;
-            let actor = actor(&owner);
-            let Some((ops, done)) = make(&tx, &actor, now)? else { return Ok(false) };
-            let recorded = mutate::record(&tx, &actor, MutationId(Uuid::now_v7()), &ops, &done, now)?;
-            tx.commit()?;
-            hub.notify(&recorded.to);
-            Ok(true)
+            let made = mutate::step(c, &maker.actor(), id, now, make)?;
+            Ok(made.map(|r| hub.notify(&r.to)).is_some())
+        })
+        .await
+}
+
+/// Makes `maker`'s change `id`, which has job `job` run and `make` works out: the round it begins, once it is made. Through a
+/// drive, however long that takes.
+async fn begin(st: &AppState, maker: Maker, id: MutationId, job: AiJobId, make: StepFn) -> Result<Round, ApiError> {
+    let _direct = match st.drive.route().await {
+        Route::Drive(drive) => {
+            // As `start_synced` has it.
+            st.db.call(move |c| Ok(c.execute("INSERT INTO sync_runs (run, job_id) VALUES (?1, ?2)", params![id, job])?)).await?;
+            let begun = drive.step(maker, id, make).await;
+            if begun.is_err() {
+                forget(st, id).await;
+            }
+            return begun.map(|_| Round { run: id, way: Way::Drive(drive) });
+        }
+        Route::Direct(held) => held,
+    };
+    make_here(st, maker, id, make).await?;
+    Ok(Round { run: id, way: Way::Here { since: st.drive.turned_on() } })
+}
+
+/// Whether job `job` is still in `round`, for its call `call` to be done, which begins then as run `run`, `cut` being how it ended
+/// should it be cut short.
+async fn goes_on(st: &AppState, job: AiJobId, round: &Round, call: RunId, run: RunId, cut: CallState) -> Result<bool, ApiError> {
+    if matches!(round.way, Way::Here { since } if st.drive.turned_on() != since) {
+        return Ok(false);
+    }
+    let round = round.run;
+    st.db
+        .call(move |c| {
+            let on = store::in_round(c, job, round)?;
+            if on {
+                store::begin_call(c, round, call, run, &cut)?;
+            }
+            Ok(on)
         })
         .await
 }
@@ -375,24 +415,29 @@ async fn change(st: &AppState, owner: &str, job: AiJobId, round: &Round, make: S
 /// `make`, while job `job` is in round `run`: so that a round's late answer does not count in one
 /// started since, after the job was deleted and that undone, say.
 fn within(job: AiJobId, run: MutationId, make: StepFn) -> StepFn {
-    Box::new(move |c, actor, now| {
-        let current: Option<MutationId> = c.query_row("SELECT run FROM ai_jobs WHERE id = ?1", [job], |r| r.get(0)).optional()?.flatten();
-        if current == Some(run) { make(c, actor, now) } else { Ok(None) }
-    })
+    Box::new(move |c, actor, now| if store::in_round(c, job, run)? { make(c, actor, now) } else { Ok(None) })
 }
 
-/// Moves job `job` on from state `from` to `to`, with `error`.
-fn moved(job: AiJobId, from: JobState, to: JobState, error: Option<String>) -> StepFn {
-    Box::new(move |c, actor, now| {
-        let moved = |j| AiJob { state: to, error: error.clone(), ..j };
-        Ok(mutate::job_change(c, actor, job, from, moved, now)?.map(|(_, done)| (Vec::new(), done)))
-    })
+/// Job `job`, waiting, being organized.
+fn starting(job: AiJobId) -> StepFn {
+    Box::new(move |c, actor, now| mutate::started(c, actor, job, now))
+}
+
+/// Job `job`, running, failed for `why`.
+fn failing(job: AiJobId, why: String) -> StepFn {
+    Box::new(move |c, actor, now| mutate::failed(c, actor, job, JobState::Running, &why, now))
 }
 
 /// Forgets round `run`, over. Should that fail, the next start of the app ends it again, to no effect.
 async fn forget(st: &AppState, run: MutationId) {
     // The error is logged as it is made.
-    let _ = st.db.call(move |c| Ok(c.execute("DELETE FROM sync_runs WHERE run = ?1", [run])?)).await;
+    let _ = st
+        .db
+        .call(move |c| {
+            store::forget_calls(c, run)?;
+            Ok(c.execute("DELETE FROM sync_runs WHERE run = ?1", [run])?)
+        })
+        .await;
 }
 
 /// What `f` gives, and how long it took.
@@ -418,27 +463,50 @@ enum Shown {
     Recap,
 }
 
-/// What a job's model answered: tasks, with the refs of the attachments each lists; or suggestions.
+/// What a job's model answered: tasks, with the refs of the attachments each lists; or suggestions; and with either what plugins
+/// are to do.
 enum Answer {
-    Tasks(organize::Organized, organize::Shown),
-    Suggestions(Vec<Suggestion>),
+    Tasks(organize::Organized, organize::Shown, Option<Handed>),
+    Suggestions(Vec<Suggestion>, Option<ForPlugins>),
     Report(String),
 }
 
-/// Asks the model and adds what it answers, or keeps its suggestions, or fails the job.
-async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round: Round) {
-    let _slot = st.ai.slots.acquire().await.expect("the semaphore stays open");
-    let began = Instant::now();
-    let (owner, vision) = (turn.owner.clone(), config.vision);
-    let read = st
-        .db
+impl Answer {
+    /// Whether plugins are to do something of it at once.
+    fn begins(&self) -> bool {
+        match self {
+            Self::Tasks(_, _, handed) => handed.as_ref().is_some_and(Handed::begins),
+            Self::Suggestions(_, plugins) => plugins.iter().flat_map(|p| &p.calls).any(|c| c.state == CallState::Running),
+            Self::Report(_) => false,
+        }
+    }
+}
+
+/// What there is to ask of a job.
+struct Asking {
+    prompt: llm::Prompt,
+    shown: Shown,
+    pictures: Vec<organize::PictureFile>,
+    /// The plugins its text names, for the second question, with the job and what its user is called.
+    plugins: Vec<Mentioned>,
+    job: AiJob,
+    user: String,
+}
+
+/// What there is to ask of `owner`'s job `job`, the model shown pictures with `vision`: none for one no longer being organized, or
+/// why it can't be asked.
+async fn asking(st: &AppState, owner: &str, job: AiJobId, vision: bool) -> Result<Option<Result<Asking, String>>, ApiError> {
+    let owner = owner.to_owned();
+    st.db
         .call(move |c| {
             let Some(j) = store::load_job(c, &owner, job)?.filter(|j| j.state == JobState::Running) else { return Ok(None) };
             let snap = store::shown(c, &owner)?;
             // Organizing reads no task's status, for which the board needs the user's day.
             let board = Board::new(&snap, Now::utc(j.created_at), &owner);
             let notes = notes_along(&board, &store::ai_notes(c, &owner)?, j.folder_id);
-            Ok(Some(match j.kind {
+            let user = board.person(&owner).map_or_else(|| owner.clone(), |p| p.display_name.clone());
+            let plugins = if j.kind == JobKind::Recap { Vec::new() } else { actions::mentioned(&snap.plugins, j.text.as_str()) };
+            let (prompt, shown, pictures) = match j.kind {
                 JobKind::Organize => {
                     let mut attached: Vec<&Attachment> = snap.attachments.iter().filter(|a| a.holder == Holder::Job(j.id)).collect();
                     // Ids are UUIDv7, made as the files were added.
@@ -452,81 +520,147 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     if j.text.as_str().trim().is_empty() && pictures.is_empty() {
                         return Ok(Some(Err(tr!("无原文，且模型无法识别图片"))));
                     }
-                    Ok((prompt, Shown::Organize(shown), pictures))
+                    (prompt, Shown::Organize(shown), pictures)
                 }
                 JobKind::Tidy => {
                     let (prompt, shown) = tidy::prompt(&j, snap, &owner, notes);
-                    Ok((prompt, Shown::Tidy(Box::new(shown)), Vec::new()))
+                    (prompt, Shown::Tidy(Box::new(shown)), Vec::new())
                 }
-                JobKind::Recap => Ok((recap::prompt(&j, &snap, &owner, &store::postponements(c, &owner)?), Shown::Recap, Vec::new())),
-            }))
-        })
-        .await;
-    let (mut status, outcome, call) = match read {
-        Ok(None) => return,
-        Ok(Some(Err(message))) => (None, Err(message), None),
-        Ok(Some(Ok((mut prompt, shown, pictures)))) => {
-            let (files, model) = (st.files.clone(), config.model.clone());
-            let at = st.clock.now();
-            let read = crate::spawn_blocking(move || pictures.into_iter().map(|p| p.read(&files)).collect::<std::io::Result<_>>())
-                .await
-                .expect("reading pictures panicked");
-            let asked = match read {
-                Ok(pictures) => {
-                    prompt.pictures = pictures;
-                    // A report is Markdown.
-                    let json = !matches!(shown, Shown::Recap);
-                    Ok(timed(st.ai.api.chat(config, prompt, json, TIMEOUT)).await)
-                }
-                Err(e) => {
-                    tracing::error!(job = %job, error = %e, "reading a picture for the model");
-                    Err(tr!("读取附件中的图片失败"))
+                JobKind::Recap => {
+                    // Rather than show the model all there is.
+                    if j.recap.as_ref().is_some_and(|r| filter::folders_gone(&board, &r.filter)) {
+                        return Ok(Some(Err(tr!("所选文件夹已不在或已归档"))));
+                    }
+                    (recap::prompt(&j, &snap, &owner, &store::postponements(c, &owner)?), Shown::Recap, Vec::new())
                 }
             };
-            match asked {
-                Ok((answer, took)) => {
-                    let kind = match shown {
-                        Shown::Organize(_) => usage::Kind::Organize,
-                        Shown::Tidy(_) => usage::Kind::Tidy,
-                        Shown::Recap => usage::Kind::Recap,
-                    };
-                    let (spent, status, error) = match &answer {
-                        Ok(r) => (r.spent, None, None),
-                        Err(f) => (f.spent, f.status, Some(f.message.clone())),
-                    };
-                    let outcome = match (answer, shown) {
-                        (Err(f), _) => Err(f.message),
-                        (Ok(r), Shown::Organize(shown)) => {
-                            organize::parse(&r.text, &shown).map(|organized| Answer::Tasks(organized, shown))
-                        }
-                        (Ok(r), Shown::Tidy(shown)) => tidy::parse(&r.text, &shown).map(Answer::Suggestions),
-                        (Ok(r), Shown::Recap) => recap::parse(&r.text).map(Answer::Report),
-                    };
-                    (status, outcome, Some(usage::Call { at, kind, plugin: None, model, spent, took, error }))
+            Ok(Some(Ok(Asking { prompt, shown, pictures, plugins, job: j, user })))
+        })
+        .await
+}
+
+/// What asking a job's model came to: its answer or why there is none, the HTTP status when its API answered one, and the calls made.
+#[derive(Default)]
+struct Asked {
+    status: Option<u16>,
+    calls: Vec<usage::Call>,
+}
+
+/// Asks the model, and about the plugins the job's text names once more.
+async fn answer(
+    st: &AppState,
+    owner: &str,
+    config: Config,
+    asking: Asking,
+    asked: &mut Asked,
+    slot: SemaphorePermit<'_>,
+) -> Result<Answer, String> {
+    let Asking { mut prompt, shown, pictures, plugins, job, user } = asking;
+    let kind = match shown {
+        Shown::Organize(_) => usage::Kind::Organize,
+        Shown::Tidy(_) => usage::Kind::Tidy,
+        Shown::Recap => usage::Kind::Recap,
+    };
+    let (files, model) = (st.files.clone(), config.model.clone());
+    let pictures: Vec<llm::Picture> =
+        crate::spawn_blocking(move || pictures.into_iter().map(|p| p.read(&files)).collect::<std::io::Result<_>>())
+            .await
+            .expect("reading pictures panicked")
+            .map_err(|e| {
+                tracing::error!(job = %job.id, error = %e, "reading a picture for the model");
+                tr!("读取附件中的图片失败")
+            })?;
+    // For the second question.
+    let again = (!plugins.is_empty()).then(|| (config.clone(), pictures.clone()));
+    let input = prompt.user.clone();
+    prompt.pictures = pictures;
+    let at = st.clock.now();
+    // A report is Markdown.
+    let json = !matches!(shown, Shown::Recap);
+    let (answer, took) = timed(st.ai.api.chat(config, prompt, json, TIMEOUT)).await;
+    // Not held as plugins are at work: they may ask a model too.
+    drop(slot);
+    let (spent, error) = match &answer {
+        Ok(r) => (r.spent, None),
+        Err(f) => (f.spent, Some(f.message.clone())),
+    };
+    asked.calls.push(usage::Call { at, kind, plugin: None, model, spent, took, error });
+    let reply = answer.map_err(|f| {
+        asked.status = f.status;
+        f.message
+    })?;
+    let hand = async |first: First| -> Result<Option<Handed>, String> {
+        let Some((config, pictures)) = again else { return Ok(None) };
+        let held = actions::held(st, owner, &plugins).await;
+        let question = actions::prompt(job.text.as_str(), job.local_time.as_str(), &user, &first, &plugins, &held);
+        let _slot = st.ai.slots.acquire().await.expect("the semaphore stays open");
+        let (handed, calls) = actions::ask(st, config, question, pictures, &plugins, kind).await;
+        asked.calls.extend(calls);
+        handed.map(|h| (!h.is_empty()).then_some(h)).map_err(|e| {
+            let names = plugins.iter().map(|p| format!("“{}”", p.name)).collect::<Vec<_>>().join(&tr!("、"));
+            tr!("判断是否使用插件{{plugins}}失败：{{error}}", plugins = names, error = e)
+        })
+    };
+    match shown {
+        Shown::Organize(shown) => {
+            let organized = organize::parse(&reply.text, &shown)?;
+            let first = First::Added { tasks: actions::listed(&reply.text, "tasks"), left: organized.edits.clone() };
+            let handed = hand(first).await?;
+            Ok(Answer::Tasks(organized, shown, handed))
+        }
+        Shown::Tidy(shown) => {
+            let said = actions::listed(&reply.text, "suggestions");
+            let first = First::Tidied { tasks: tidy::open_tasks(&input), suggestions: said.clone() };
+            // Read once it is known what of it plugins do, which may be what wouldn't hold.
+            match hand(first).await? {
+                None => Ok(Answer::Suggestions(tidy::parse(&reply.text, &shown)?, None)),
+                Some(handed) => {
+                    let (suggestions, plugins) = handed.over_tidying(&reply.text, &said, &shown)?;
+                    Ok(Answer::Suggestions(suggestions, Some(plugins)))
                 }
-                Err(message) => (None, Err(message), None),
             }
         }
-        Err(e) => (None, Err(e.describe()), None),
+        Shown::Recap => recap::parse(&reply.text).map(Answer::Report),
+    }
+}
+
+/// Asks the model and adds what it answers, or keeps its suggestions, or fails the job; what plugins are to do of it at once, done.
+async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round: Round) {
+    let slot = st.ai.slots.acquire().await.expect("the semaphore stays open");
+    let began = Instant::now();
+    let mut asked = Asked::default();
+    let outcome = match asking(&st, &turn.owner, job, config.vision).await {
+        Ok(None) => return,
+        Ok(Some(Err(message))) => Err(message),
+        Ok(Some(Ok(asking))) => answer(&st, &turn.owner, config, asking, &mut asked, slot).await,
+        Err(e) => Err(e.describe()),
     };
-    if outcome.is_ok() {
-        status = Some(200);
-    }
+    let status = if outcome.is_ok() { Some(200) } else { asked.status };
+    let begun = outcome.as_ref().is_ok_and(Answer::begins);
     let ended = finish(&st, &turn.owner, job, outcome, &round).await;
-    if let (Ok(_), Round::Synced { run, .. }) = (&ended, &round) {
-        forget(&st, *run).await;
+    // Answered, the job failed for the answer: unreadable, or not to be added, its plan making a cycle
+    // say. Not with the job's reason, which may name the tasks in it.
+    if matches!(ended, Ok(Ended::Failed))
+        && asked.calls.iter().all(|c| c.error.is_none())
+        && let Some(call) = asked.calls.first_mut()
+    {
+        call.error = Some(unusable());
     }
-    if let Some(mut call) = call {
-        // Answered, the job failed for the answer: unreadable, or not to be added, its plan making a cycle
-        // say. Not with the job's reason, which may name the tasks in it.
-        if call.error.is_none() && matches!(ended, Ok(Ended::Failed)) {
-            call.error = Some(unusable());
-        }
+    for call in asked.calls {
         // A failure to keep it is logged as it is made: the job has ended.
         let (owner, now) = (turn.owner.clone(), st.clock.now());
         let _ = st.db.call(move |c| Ok(usage::record(c, &owner, &call, now)?)).await;
     }
-    tracing::info!(job = %job, ended = ?ended.ok(), status, ms = began.elapsed().as_millis(), "ai job");
+    let went = ended.ok();
+    tracing::info!(job = %job, ended = ?went, status, ms = began.elapsed().as_millis(), "ai job");
+    let mut over = went.is_some();
+    if begun && matches!(went, Some(Ended::Done)) {
+        // Why one isn't done is with it; a failure to keep that is logged as it is made.
+        over = actions::carry_out(&st, &turn.owner, job, &round, None).await.is_ok();
+    }
+    if over {
+        forget(&st, round.run).await;
+    }
 }
 
 /// Why a call is said to have failed when the model's answer could not be used (docs/ai.md#用量).
@@ -535,27 +669,30 @@ fn unusable() -> String {
 }
 
 /// Ends a job being organized in `round`: its tasks added and the job deleted, in one change, or left
-/// with what it asks of tasks there are; a tidying ready, with its suggestions; a recap ready, with its
+/// with what it asks of tasks there are, or of plugins; a tidying ready, with its suggestions; a recap ready, with its
 /// report; or the job failed.
 async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer, String>, round: &Round) -> Result<Ended, ApiError> {
+    let id = MutationId(Uuid::now_v7());
     let failure = match outcome {
         Err(message) => message,
-        Ok(Answer::Suggestions(suggestions)) => {
+        Ok(Answer::Suggestions(suggestions, plugins)) => {
+            let begins = plugins.iter().flat_map(|p| &p.calls).any(|c| c.state == CallState::Running);
             let ready: StepFn = Box::new(move |c, actor, now| {
-                let ready = |j| AiJob { state: JobState::Ready, suggestions: Some(suggestions.clone()), ..j };
+                let state = if begins { JobState::Running } else { JobState::Ready };
+                let ready = |j| AiJob { state, suggestions: (!begins).then(|| suggestions.clone()), plugins: plugins.clone(), ..j };
                 Ok(mutate::job_change(c, actor, job, JobState::Running, ready, now)?.map(|(_, done)| (Vec::new(), done)))
             });
-            return Ok(if change(st, owner, job, round, ready).await? { Ended::Done } else { Ended::Dropped });
+            return Ok(if change(st, owner, job, round, id, ready).await? { Ended::Done } else { Ended::Dropped });
         }
         Ok(Answer::Report(report)) => {
             let ready: StepFn = Box::new(move |c, actor, now| {
                 Ok(mutate::report_written(c, actor, job, report.clone(), now)?.map(|done| (Vec::new(), done)))
             });
-            return Ok(if change(st, owner, job, round, ready).await? { Ended::Done } else { Ended::Dropped });
+            return Ok(if change(st, owner, job, round, id, ready).await? { Ended::Done } else { Ended::Dropped });
         }
-        Ok(Answer::Tasks(organized, shown)) => {
-            let add: StepFn = Box::new(move |c, actor, now| added(c, actor, job, &organized, &shown, now));
-            match change(st, owner, job, round, add).await {
+        Ok(Answer::Tasks(organized, shown, handed)) => {
+            let add: StepFn = Box::new(move |c, actor, now| added(c, actor, job, &organized, handed.as_ref(), &shown, now));
+            match change(st, owner, job, round, id, add).await {
                 Ok(added) => return Ok(if added { Ended::Done } else { Ended::Dropped }),
                 Err(e) if e.code() == "internal" => return Err(e),
                 // Nothing of the plan is kept.
@@ -563,7 +700,7 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
             }
         }
     };
-    let failed = change(st, owner, job, round, moved(job, JobState::Running, JobState::Failed, Some(failure))).await?;
+    let failed = change(st, owner, job, round, MutationId(Uuid::now_v7()), failing(job, failure)).await?;
     Ok(if failed { Ended::Failed } else { Ended::Dropped })
 }
 
@@ -572,14 +709,16 @@ fn to_tidy() -> String {
     tr!("此处只能新建事项，修改已有事项请用 AI 整理事项")
 }
 
-/// The tasks job `job`'s model answered added, the job's attachments put under them, and the job
-/// deleted; or, when the answer left what the text asks of tasks there are, the job failed with that as
-/// its text, for tidying the folder. Nothing when it is gone or no longer being organized.
+/// The tasks job `job`'s model answered added, the job's attachments put under them, and the job deleted. When the answer left
+/// what the text asks of tasks there are, the job failed with that as its text, for tidying the folder; when plugins are to do
+/// some of it, the job with that, and with the tasks that would be in its place, a job of its own for what is left to tidying.
+/// Nothing when it is gone or no longer being organized.
 fn added(
     c: &Connection,
     actor: &Actor,
     job: AiJobId,
     answer: &organize::Organized,
+    handed: Option<&Handed>,
     shown: &organize::Shown,
     now: i64,
 ) -> Result<Option<(Vec<Op>, Done)>, ApiError> {
@@ -588,40 +727,76 @@ fn added(
     let snap = store::shown(c, owner)?;
     let local = asked(&j);
     let mut ops = Vec::new();
-    if !answer.tasks.is_empty() {
-        let board = Board::new(&snap, local.clone(), owner);
-        let plan = organize::plan(&board, j.folder_id, &answer.tasks, shown, j.created_at, j.reminders.as_ref())?;
+    let mut instead = Vec::new();
+    // The tasks made, by their places in the answer.
+    let mut ids: Vec<Option<TaskId>> = vec![None; answer.tasks.len()];
+    let dropped = handed.map(|h| h.dropped("task-")).unwrap_or_default();
+    let board = Board::new(&snap, local.clone(), owner);
+    let plan = |at: Vec<usize>| {
+        if at.is_empty() {
+            return Ok(None);
+        }
+        let gone: Vec<_> = (0..ids.len()).filter(|i| !at.contains(i)).map(|i| &answer.tasks[i]).collect();
+        let tasks: Vec<_> = at.iter().map(|&i| answer.tasks[i].without(&gone)).collect();
+        organize::plan(&board, j.folder_id, &tasks, shown, j.created_at, j.reminders.as_ref()).map(|plan| Some((at, plan)))
+    };
+    let kept: Vec<usize> = (0..ids.len()).filter(|i| !dropped.contains(i)).collect();
+    // One that isn't to be, a plugin having it, may not hold as a task: the others are made all the same.
+    let planned = plan((0..ids.len()).collect()).or_else(|e| if dropped.is_empty() { Err(e) } else { plan(kept.clone()) })?;
+    if let Some((at, mut plan)) = planned {
+        for (&i, &id) in at.iter().zip(&plan.ids) {
+            ids[i] = Some(id);
+        }
+        let taken: HashSet<TaskId> = dropped.iter().filter_map(|&i| ids.get(i).copied().flatten()).collect();
+        if let Some(first) = kept.first().and_then(|&i| ids[i]) {
+            plan.first = first;
+        }
         let holders: Vec<Op> = snap
             .attachments
             .iter()
             .filter(|a| a.holder == Holder::Job(job))
-            .map(|a| match plan.holder(a.id, shown) {
-                Some(task) => Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task), job_id: None },
-                None => Op::AttachmentDelete { id: a.id },
+            .filter_map(|a| match plan.holder(a.id, shown) {
+                Some(task) => Some(Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task), job_id: None }),
+                // One not to be kept goes with the job.
+                None => handed.is_none().then_some(Op::AttachmentDelete { id: a.id }),
             })
             .collect();
-        ops = plan.ops;
-        ops.extend(holders);
+        (instead, ops) = plan.ops.into_iter().chain(holders).partition(|op| match op {
+            Op::TaskCreate(t) => taken.contains(&t.id),
+            Op::DepAdd { before, after } => taken.contains(before) || taken.contains(after),
+            Op::AttachmentUpdate { task_id: Some(task), .. } => taken.contains(task),
+            _ => false,
+        });
     }
-    if answer.edits.is_empty() {
-        ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
-        let done = mutate::run(c, actor, &ops, now, &local)?;
-        return Ok(Some((ops, done)));
+    let gone = handed.map(|h| h.dropped("left-")).unwrap_or_default();
+    let edits: Vec<&str> = answer.edits.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, e)| e.as_str()).collect();
+    let mut steps = Vec::new();
+    if let Some(h) = handed {
+        let calls =
+            h.calls(true, |id| id.strip_prefix("task-")?.parse::<usize>().ok()?.checked_sub(1).and_then(|i| ids.get(i).copied().flatten()));
+        let begins = h.begins();
+        let after = AiJob {
+            state: if begins { JobState::Running } else { JobState::Ready },
+            suggestions: (!begins).then(Vec::new),
+            plugins: Some(ForPlugins { calls, instead, cannot: h.cannot.clone() }),
+            ..j.clone()
+        };
+        steps.push(JobStep::Changed { before: Box::new(j.clone()), after: Box::new(after) });
     }
-    let text =
-        JobText::try_from(answer.edits.join("\n")).map_err(|e| ApiError::invalid(tr!("模型摘出的待修改部分：{{e}}", e = e), None))?;
-    let left = AiJob { text, state: JobState::Failed, error: Some(to_tidy()), to_tidy: true, updated_at: now, ..j.clone() };
-    let done = mutate::run_then(c, actor, &ops, (j, left), now, &local)?;
+    if edits.is_empty() {
+        if handed.is_none() {
+            ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
+        }
+    } else {
+        let text = JobText::try_from(edits.join("\n")).map_err(|e| ApiError::invalid(tr!("模型摘出的待修改部分：{{e}}", e = e), None))?;
+        let left = AiJob { text, state: JobState::Failed, error: Some(to_tidy()), to_tidy: true, updated_at: now, ..j.clone() };
+        steps.push(match handed {
+            None => JobStep::Changed { before: Box::new(j), after: Box::new(left) },
+            Some(_) => JobStep::Created(Box::new(AiJob { id: AiJobId(Uuid::now_v7()), created_at: now, ..left })),
+        });
+    }
+    let done = mutate::run_then(c, actor, &ops, steps, now, &local)?;
     Ok(Some((ops, done)))
-}
-
-/// The day and time job `j` was asked on its device, as its `local_time` has them first,
-/// `2026-11-04 16:30 星期三`; UTC's when it was made when it doesn't.
-pub(super) fn asked(j: &AiJob) -> Now {
-    let mut parts = j.local_time.as_str().split_whitespace();
-    let today = parts.next().and_then(|d| Date::try_from(d.to_owned()).ok());
-    let time = parts.next().and_then(|t| Time::try_from(t.to_owned()).ok());
-    today.map_or_else(|| Now::utc(j.created_at), |today| Now { today, time })
 }
 
 // The API.

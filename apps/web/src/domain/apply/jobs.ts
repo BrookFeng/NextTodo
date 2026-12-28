@@ -2,6 +2,8 @@
 
 import type { AiJob } from "../../api/types/AiJob";
 import type { FolderId } from "../../api/types/FolderId";
+import type { PluginCall } from "../../api/types/PluginCall";
+import type { RunId } from "../../api/types/RunId";
 import { tr } from "../../i18n";
 import { same } from "../data";
 import { RECAP_DAYS } from "../recap";
@@ -37,9 +39,11 @@ export function aiJobCreate(cx: Cx, op: OpOf<"ai_job.create">) {
 
 export function aiJobRetry(cx: Cx, op: OpOf<"ai_job.retry">) {
   const before = getJob(cx, op.id);
+  // It would add again the tasks it has added.
+  if (before.kind === "organize" && before.plugins) throw new Rejected("conflict", tr("该请求中的事项已添加，无法重新整理"));
   if (before.state === "running") throw new Rejected("conflict", tr("正在整理，请稍后再修改"));
   if (before.state === "waiting") throw new Rejected("conflict", tr("这条请求已在等待整理"));
-  const { reminders: _, to_tidy: _toTidy, ...kept } = before;
+  const { reminders: _, to_tidy: _toTidy, plugins: _plugins, ...kept } = before;
   const j: AiJob = { ...kept, state: "waiting", error: null, suggestions: null, ...(op.reminders && { reminders: op.reminders }) };
   if (op.text !== undefined) j.text = op.text;
   if (op.folder_id !== undefined) {
@@ -84,8 +88,30 @@ function checkJobTarget(cx: Cx, f: FolderId | null) {
 }
 
 /** Job `j` as it was before what is undone: what was being organized, failed, as what came of it was
- * thrown away or is undone now; its suggestions to look at, not to be taken again. */
+ * thrown away or is undone now; its suggestions to look at, not to be taken again; plugins' actions being done, to do again. */
 export function was(j: AiJob, now: number): AiJob {
-  const { apply: _, ...rest } = j.state === "running" ? { ...j, state: "failed" as const, error: "已撤销" } : j;
+  const { apply: _, ...rest } = j.state !== "running" ? j : j.plugins ? { ...j, state: "ready" as const, suggestions: [], plugins: { ...j.plugins, calls: j.plugins.calls.map(toDo) } } : { ...j, state: "failed" as const, error: "已撤销" };
   return { ...rest, updated_at: now };
+}
+
+const toDo = (c: PluginCall): PluginCall => (c.state === "running" ? { ...c, state: "waiting" } : c);
+
+/** What of a job's calls a change did, undone but for what those made (`Cx::undo_calls`): the ones it had done, began or left out, to
+ * do again. */
+export function undoCalls(cx: Cx, before: AiJob, after: AiJob) {
+  const cur = cx.d.ai_jobs.get(after.id);
+  if (!cur) return jobBack(cx, before);
+  // Asked again since, it has others.
+  if (!cur.plugins) return;
+  const of = (j: AiJob, id: RunId) => j.plugins?.calls.find((c) => c.id === id)?.state;
+  const back = was(before, cx.now);
+  const calls = back.plugins!.calls.flatMap((c) => {
+    const now = of(cur, c.id);
+    if (now === undefined) return of(after, c.id) === undefined ? [c] : [];
+    return [same(now, of(after, c.id)) ? c : { ...c, state: now }];
+  });
+  // Those the change didn't have, others left out before it, stay where they were.
+  const all = cur.plugins.calls.map((c) => calls.find((x) => x.id === c.id) ?? c);
+  for (const [i, c] of calls.entries()) if (!all.some((x) => x.id === c.id)) all.splice(all.findIndex((x) => x.id === calls[i - 1]?.id) + 1, 0, c);
+  updateJob(cx, cur, { ...cur, state: "ready", error: null, suggestions: after.suggestions === null ? back.suggestions : cur.suggestions, plugins: { ...cur.plugins, calls: all } });
 }

@@ -1,0 +1,8 @@
+[
+  {"why": "from being created", "created": "2026-12-24 21:45", "done": "2026-12-25 19:56", "text": "22 小时 11 分钟"},
+  {"why": "from the start of its span", "created": "2026-12-24 21:45", "done": "2026-12-25 19:56", "task": {"due": {"date": "2026-12-25", "time": "20:00", "from": {"date": "2026-12-25", "time": "09:00"}}}, "text": "10 小时 56 分钟"},
+  {"why": "from when it could be done, the start of the day without a time", "created": "2026-12-20 10:00", "done": "2026-12-25 19:56", "task": {"start": "2026-12-25"}, "text": "19 小时 56 分钟"},
+  {"why": "from the later of the two", "created": "2026-12-20 10:00", "done": "2026-12-25 19:56", "task": {"start": "2026-12-23", "start_time": "08:00", "due": {"date": "2026-12-26", "from": {"date": "2026-12-25"}}}, "text": "19 小时 56 分钟"},
+  {"why": "not from a start that had not come", "created": "2026-12-20 10:00", "done": "2026-12-25 19:56", "task": {"start": "2026-12-25", "start_time": "18:00", "due": {"date": "2026-12-26", "time": "15:00", "from": {"date": "2026-12-26", "time": "14:00"}}}, "text": "1 小时 56 分钟"},
+  {"why": "created after its start", "created": "2026-12-25 12:00", "done": "2026-12-25 19:56", "task": {"start": "2026-12-25"}, "text": "7 小时 56 分钟"}
+]

@@ -68,7 +68,10 @@ use crate::ai::settings::Synced;
 /// 36: the items are packed (`Packed`).
 /// 37: a kept filter may pick by `state`, `assignee`, `idle` and `every_tag`; a task that doesn't repeat may be paused
 /// too, any with what for (`pause_note`).
-pub(crate) const FORMAT: i64 = 37;
+/// 38: a folder may be archived, `archived`.
+/// 39: a plugin's package may have `sounds`, and `keywords` in its `agent`; an AI job may have something for plugins to do,
+/// `plugins`, and a plugin how AI uses it, `ai`.
+pub(crate) const FORMAT: i64 = 39;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;

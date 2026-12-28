@@ -70,7 +70,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
            AND (m.hidden IS NULL OR CASE WHEN d.effects IS NULL THEN json_array_length(m.hidden) < json_array_length(m.effects)
              ELSE EXISTS (SELECT 1 FROM json_each(d.effects) e WHERE NOT ({HIDDEN})) END)
            AND (json_array_length(m.ops) = 0 AND EXISTS (SELECT 1 FROM json_each(m.effects) e WHERE json_extract(e.value, '$.kind') NOT IN ('plugin', 'plugin_data', 'plugin_badge', 'plugin_mark', 'plugin_card'))
-             OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.scope', 'plugin.auto_update', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'plugin.mark', 'plugin.card', 'reminder.handle', 'next.order')))
+             OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.scope', 'plugin.auto_update', 'plugin.ai', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'plugin.mark', 'plugin.card', 'reminder.handle', 'next.order')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
                AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null' AND NOT ({HIDDEN})))
@@ -148,6 +148,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
                 names.undo(&e);
             }
         }
+        names.asked(&r.ops);
         // In full only for the one batch asked for; the names are stepped back over it once, below.
         let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
         let mut head = log::head(&r.effects, &mut names.clone());
@@ -156,7 +157,13 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
         let undoes = match r.ops.as_slice() {
             [Op::Undo { mutation }] => {
-                let undoes: Option<i64> = c.query_row("SELECT seq FROM mutations WHERE id = ?1", [mutation], |r| r.get(0)).optional()?;
+                let undone: Option<(i64, Option<String>)> =
+                    c.query_row("SELECT seq, ops FROM mutations WHERE id = ?1", [mutation], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+                let undoes = undone.as_ref().map(|(batch, _)| *batch);
+                // None once it is past the retention period, which the undoing is not yet.
+                if let Some(ops) = undone.and_then(|(_, ops)| ops) {
+                    names.asked(&serde_json::from_str::<Vec<Op>>(&ops)?);
+                }
                 summary = match undoes {
                     Some(batch) => tr!("撤销批次 {{batch}}：{{summary}}", batch = batch, summary = summary),
                     None => tr!("撤销：{{summary}}", summary = summary),
@@ -315,11 +322,23 @@ fn undone(c: &Connection, user: &str, from: i64) -> Result<impl Fn(&str) -> bool
             place.insert(id, (start.clone(), far));
         }
     }
+    // What a job's calls made, by the change that ended those, which undoes it too (docs/ai.md#确认和执行).
+    let mut ending: HashMap<String, String> = HashMap::new();
+    let mut made = c.prepare(
+        "SELECT m.id, made.value FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(m.effects) e,
+           json_each(e.value, '$.after.plugins.calls') call,
+           json_each(coalesce(call.value -> '$.state.done.made', call.value -> '$.state.failed.made', '[]')) made
+         WHERE d.user_id = ?1 AND d.seq >= ?2 AND m.actor = ?3 AND json_extract(e.value, '$.kind') = 'ai_job'",
+    )?;
+    for r in made.query_map(params![user, from, crate::ai::ACTOR], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (by, id): (String, String) = r?;
+        ending.entry(id).or_insert(by);
+    }
     // Which way each line goes now: as the latest in it.
     let now: HashMap<String, usize> = order.iter().map(|u| (place[u].0.clone(), place[u].1 % 2)).collect();
     fn undone(id: &str, place: &HashMap<String, (String, usize)>, now: &HashMap<String, usize>, by: &HashMap<String, Vec<String>>) -> bool {
         let (start, far) = place.get(id).map_or((id, 0), |(start, far)| (start.as_str(), *far));
         now.get(start).is_some_and(|way| *way != far % 2) || by.get(id).is_some_and(|all| all.iter().any(|b| !undone(b, place, now, by)))
     }
-    Ok(move |id: &str| undone(id, &place, &now, &by))
+    Ok(move |id: &str| undone(id, &place, &now, &by) || ending.get(id).is_some_and(|by_| undone(by_, &place, &now, &by)))
 }

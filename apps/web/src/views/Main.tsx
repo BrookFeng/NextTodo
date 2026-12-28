@@ -1,9 +1,9 @@
 // The signed-in app: the layout for the screen size, the desktop app's panel, or Android's quick add
 // card; and what the session reports.
 
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocalRunner } from "../ai";
-import { aiTap, tellEnded } from "../ai-notices";
+import { aiTap, tellEnded, undoes } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { app, beside, inCard, webLocal } from "../api/http";
 import { windowless } from "../capacitor";
@@ -16,8 +16,12 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { keptByUndo } from "../domain/apply/undo";
 import type { Board } from "../domain/board";
+import { same } from "../domain/data";
 import { startLabel } from "../domain/dates";
+import { toldHere } from "../calls";
+import { callsLeft, ended, endedSaid, handedOver, restSaid } from "../domain/calls";
 import { AI_ACTOR } from "../domain/jobs";
+import { useRunCalls } from "./calls";
 import { inPanel } from "../desktop";
 import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
@@ -32,7 +36,7 @@ import { useDev } from "../plugins/dev";
 import { useKept } from "../kept";
 import { supports } from "../plugins/on-device";
 import { KeptPluginTheme } from "../plugins/theme";
-import { SwipedMenus } from "../plugins/host";
+import { SwipedMenus } from "../plugins/shown";
 import { told, untold } from "../plugins/waiting";
 import { olderThanApp, useServerVersions } from "../server-update";
 import { AUTO_UPDATE, EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
@@ -47,12 +51,14 @@ import { Unlocked } from "./unlocked";
 import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
+import { PluginMenu, menuPicked } from "./plugin-menus";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
 import { ADD_PLUGIN_LINK, addPluginUrl, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
+import { Recording } from "./Recording";
 import { useUpdateNextTodo } from "./About";
 import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
@@ -65,11 +71,12 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const wide = useWide();
   // Opened from outside the app: quick add from the widget or the panel opening (`?add`); a task from
   // the widget or a reminder, on the page of what to do next, or from the panel, on the page it shows
-  // (`?open=<task>`); the calendar on a day from a widget or the panel (`?view=`). Dialogs make way.
+  // (`?open=<task>`); a plugin's menu item picked there (`?menu=`); the calendar on a day from a widget or the panel
+  // (`?view=`). Dialogs make way.
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const open = params.get("open");
-  const outside = !!open || params.has("add") || (location === "/calendar" && params.has("view"));
+  const outside = !!open || params.has("add") || params.has("menu") || (location === "/calendar" && params.has("view"));
   useEffect(() => followPrefs(session), [session]);
   // A plugin's notification tapped: kept for its background, the page it opened left as it is.
   const search = params.toString();
@@ -86,9 +93,10 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const className = inPanel ? "app phone panel" : inCard ? "app phone card" : wide ? "app desk" : "app phone";
   // A link to install a plugin opens the page plugins are added on (docs/ui/settings.md#插件).
   if (location === ADD_PLUGIN_LINK) return <Redirect to={`${addPluginUrl}?${params}`} replace />;
-  // A plugin's card tapped on a widget opens the plugin, as one tapped on a page does (`?plugin=<id>`).
+  // A plugin's card tapped on a widget opens the plugin, as one tapped on a page does (`?plugin=<id>`), or a button of it a page
+  // of the plugin's (`&page=<id>&item=<item>`).
   const plugin = params.get("plugin");
-  if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin)} replace />;
+  if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin, { page: params.get("page"), item: params.get("item") })} replace />;
   return (
     <SessionContext value={session}>
       <SwipedMenus value={swipedMenu}>
@@ -97,6 +105,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
             <Banners>
               {webLocal && <WebBanners />}
               <PluginsPaused />
+              <Recording />
             </Banners>
             {inPanel || beside ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
             {!inPanel && !inCard && <PluginBackgrounds />}
@@ -146,6 +155,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     if (by) snack(tr("已在 {{device}} 上解锁", { device: by }));
   }, [snack]);
   const undo = useUndo();
+  const run = useRunCalls();
   const marking = useMarking();
   // As the page is when a snackbar's 查看 is clicked, which may be another than when it showed.
   const { select: selectNow } = useSelection();
@@ -159,26 +169,31 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const [params] = useSearchParams();
   const search = params.toString();
   const going = useGoingHome(location);
-  // AI organizing's notification tapped: the page shows what it added, with the snackbar to undo that; its 撤销
+  // AI organizing's notification tapped: the page shows what it added, or plugins did, with the snackbar to undo that; its 撤销
   // undoes it.
   const tappedAi = useEffectEvent(() => {
     const t = aiTap(session.user.id, new URLSearchParams(search));
     if (!t) return;
-    const added = t.notice.added;
-    if (added && t.action === "undo") undo(added.change);
-    else if (added) snack({ text: t.notice.title, action: tr("撤销"), onAction: () => undo(added.change), news: true });
+    const change = undoes(t.notice);
+    if (change && t.action === "undo") undo(change);
+    else if (change) snack({ text: t.notice.added ? t.notice.title : tr("{{title}}：{{body}}", { title: t.notice.title, body: t.notice.body }), action: tr("撤销"), onAction: () => undo(change), news: true });
     navigate(location, { replace: true });
   });
   useEffect(() => {
     if (!going) tappedAi();
   }, [search, going]);
-  // A task, on top of the page without details, which closing them goes back to: there may be no page before.
+  // A task, on top of the page without details, which closing them goes back to: there may be no page before. And a plugin's
+  // menu item picked on it, or on the folder.
   const open = params.get("open");
+  const picks = params.has("menu");
+  const picked = going ? null : menuPicked(location, params);
+  const [menu, setMenu] = useState(picked);
+  if (picked && !same(picked, menu)) setMenu(picked);
   useEffect(() => {
-    if (!open || going) return;
+    if (!(open || picks) || going) return;
     navigate(location, { replace: true });
-    navigate(`${location}?t=${open}`, { state: { sheet: true } });
-  }, [open, going, location, navigate]);
+    if (open) navigate(`${location}?t=${open}`, { state: { sheet: true } });
+  }, [open, picks, going, location, navigate]);
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
@@ -216,6 +231,24 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             const plugin = plugins[i] && (plugins.find((p) => p?.first) ?? plugins[i]);
             if (plugin?.nextTodo) return snack({ text: plugin.text, action: tr("更新 NextTodo"), onAction: updateNextTodo, news: true, first: true });
             if (plugin) return snack({ text: plugin.text, action: tr("查看"), onAction: () => navigate(pluginUrl(plugin.id)), news: true });
+            // What a plugin did for AI, told of as that ends; by the page that had it done, if it was this one.
+            if (e.plugin && e.actor === AI_ACTOR) continue;
+            const calls = ended(e);
+            if (calls) {
+              if (toldHere(calls.job.id) || (!calls.done.length && !calls.failed)) continue;
+              return snack({ text: endedSaid(calls), ...(calls.undoes && { action: tr("撤销"), onAction: () => undo(e.id) }), news: true });
+            }
+            // What plugins are to do of a text, and nothing added: to be had done from here, one alone.
+            const asks = handedOver(e);
+            if (asks && !asks.added) {
+              // Being done already, that is told of as it ends.
+              if (asks.job.state !== "ready") continue;
+              const calls = callsLeft(asks.job);
+              const [one] = calls;
+              if (!one) return snack({ text: tr("插件无法处理：{{what}}", { what: asks.job.plugins!.cannot![0] }), news: true });
+              if (calls.length > 1) return snack({ text: tr("AI 整理完成，{{count}} 个插件动作待确认", { count: calls.length }), action: tr("查看"), onAction: () => navigate("/"), news: true });
+              return snack({ text: tr("AI 整理完成，待确认：{{what}}", { what: one.summary }), action: tr("执行"), onAction: () => void run(asks.job, [one]), news: true });
+            }
             const via = through(e, board);
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the page listing them.
@@ -243,7 +276,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [session]);
-  return null;
+  return menu && <PluginMenu key={JSON.stringify(menu)} {...menu} onClose={() => setMenu(null)} />;
 }
 
 /** Has AI organize, with what is set up on this device (ai.ts). */
@@ -430,8 +463,10 @@ function describe(entry: LogEntry, through: string, board: Board): string {
     // One with a start to come stays out of 接下来 and looks never added: say when it shows.
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
-    if (created.length === 1 && t) return tr("AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}", { where, title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
-    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到可做时间", { count: later.length }) : "" });
+    const asks = handedOver(entry);
+    const rest = asks ? restSaid(asks.job) : "";
+    if (created.length === 1 && t) return tr("AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}", { where, title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) }) + rest;
+    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到可做时间", { count: later.length }) : "" }) + rest;
   }
   if (created.length && created.length === tasks.length) return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor, where: addedIn(board, folders), count: created.length });
   const ended = tasks.filter((e) => e.before && e.after && e.before.done_at === null && e.after.done_at !== null);

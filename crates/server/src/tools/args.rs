@@ -3,9 +3,9 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
-    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PauseNote, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag,
-    TagGroup, TimeZone, Title, WeekStart,
+    AiPictures, AiUse, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
+    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId, QuickPrompts, RepeatFrom,
+    SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -428,10 +428,11 @@ pub struct TasksArgs {
     pub tasks: Vec<TaskRef>,
 }
 
-/// The tasks given in a list, or one alone.
+/// The tasks given in a list, or one alone, or none: under its other name a null comes to here (`drop_nulls`).
 fn one_or_more<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<TaskRef>, D::Error> {
     let tasks = match Value::deserialize(d)? {
         Value::Array(tasks) => tasks,
+        Value::Null => Vec::new(),
         one => vec![one],
     };
     tasks.into_iter().map(|t| serde_json::from_value(t).map_err(D::Error::custom)).collect()
@@ -454,11 +455,26 @@ pub struct RescheduleArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PauseArgs {
-    #[schemars(description = "事项编号", length(min = 1))]
+    #[serde(default)]
+    #[schemars(description = "要暂停的事项编号")]
     pub tasks: Vec<TaskRef>,
+    #[serde(default)]
+    #[schemars(description = "要归档的文件夹路径，其中的子文件夹和事项一并归档")]
+    pub folders: Vec<String>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(with = "Option<String>", description = "在等什么，一句话，如“等房东回复”，最多 100 个字；已暂停的事项也可再改，null 清除")]
     pub note: Option<Option<PauseNote>>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResumeArgs {
+    #[serde(default)]
+    #[schemars(description = "暂停的事项编号")]
+    pub tasks: Vec<TaskRef>,
+    #[serde(default)]
+    #[schemars(description = "已归档的文件夹的路径，见 tree")]
+    pub folders: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -519,6 +535,22 @@ pub struct DescribeArgs {
     pub folder: String,
     #[schemars(with = "String", description = "描述，Markdown：这个文件夹放什么、项目的背景；整段替换，空字符串清除")]
     pub description: Description,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiNotesArgs {
+    #[schemars(description = "文件夹路径：仅列出适用于它的，从根目录到它，外层在前；不提供时全部列出")]
+    pub folder: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetAiNoteArgs {
+    #[schemars(description = "文件夹路径；/ 即根目录，它的说明适用于所有文件夹")]
+    pub folder: String,
+    #[schemars(with = "String", description = "说明：要 AI 怎么做，最多 2000 字；整段替换，空字符串清除")]
+    pub text: NoteText,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -1021,6 +1053,16 @@ pub struct AutoUpdateArgs {
     pub plugin: String,
     #[schemars(description = "是否每天自动更新；false 时有新版本由用户在详情页同意后更新")]
     pub on: bool,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PluginAiArgs {
+    #[schemars(description = "安装的插件的 ID 或名称，见 plugins")]
+    pub plugin: String,
+    #[schemars(description = "confirm 先给用户确认（默认），run 直接执行，off 不使用")]
+    #[serde(rename = "use")]
+    pub ai: AiUse,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

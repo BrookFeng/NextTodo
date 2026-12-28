@@ -16,10 +16,12 @@
 .cal-week span { min-height: 28px; display: grid; place-items: center; font-size: 12px; color: var(--on-surface-faint); }
 .cal-days button { min-height: var(--day); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; font-size: 15px; font-variant-numeric: tabular-nums; outline: none; }
 /* The day, and under it the lunar day (docs/design/repeat.md#农历). */
-.cal-days span { position: relative; width: 100%; max-width: 42px; min-height: calc(var(--day) - 4px); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; transition: background-color .15s, color .15s; }
+.cal-days span { position: relative; width: 100%; max-width: 42px; min-height: calc(var(--day) - 4px); padding: 3px 0; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; transition: background-color .15s, color .15s; }
 .cal-days small { font-size: 10px; color: var(--on-surface-variant); }
 .cal-days .out, .cal-days .out small, .cal-days [aria-pressed="true"] small, .cal-days :disabled small { color: inherit; }
 .cal-days .out { color: var(--on-surface-faint); }
+/* Beside its number, however large the text, with no room under it as in the month's grid. */
+.cal-days .day-mark { zoom: calc(1.15 / max(1.15, var(--text-scale))); }
 /* The year's months in their place, as high as the days with the names of the week. */
 .cal-months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(calc(7px + 1.5 * var(--day)), auto)); }
 .cal-months button { display: grid; place-items: center; font-size: 15px; outline: none; }
@@ -62,8 +64,8 @@
 .cal-bar > :first-child { flex: 1; margin: 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* As a title, below the other tabs' on a phone: at 32 “2026年12月” and the buttons beside it take two lines
    360 wide. Its buttons go together on a line below it, on the right, where they don't fit beside it, as in
-   a narrow middle column or window or with a large system font. */
-:is(.cal-hero, .head-bar) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
+   a narrow middle column or window or with a large system font; so do the recap's, under its days. */
+:is(.cal-hero, .head-bar, .recap) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
 :is(.cal-hero, .head-bar) .cal-bar > h1 { flex: 1 0 auto; font-size: 28px; font-weight: 700; line-height: 1.2; }
 .cal-hero h1 small { font-size: 14px; font-weight: 500; color: var(--on-surface-variant); }
 /* As high as the other pages' titles, under the line of where they are. */
@@ -313,7 +315,7 @@
 
 /* Hours and minutes, side by side. */
 .time-menu { min-width: 0; padding: 6px; }
-.time-input { display: block; width: 100%; min-height: 40px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 10px; background: var(--surface-container); padding: 0 8px; text-align: center; font: var(--text-weight) 16px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); outline: none; }
+.time-input { display: block; min-height: 40px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 10px; background: var(--surface-container); padding: 0 8px; text-align: center; font: var(--text-weight) 16px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); outline: none; }
 .time-input:focus { border-color: var(--primary); }
 .time-input[aria-invalid="true"] { border-color: var(--error); }
 /* Two wheels, five rows in sight (day-time.tsx's ROW high), a band across their middle: what is in it is picked;

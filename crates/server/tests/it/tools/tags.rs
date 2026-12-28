@@ -69,7 +69,11 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     assert_eq!(tags(&bob, json!(1)).await, json!(["晨间", "运动"]), "in its place");
     assert_eq!(tags(&alice, json!(1)).await, json!(["早上"]), "where bob can only view it, it stays");
     let log = t.ok(&bob, "log", json!({ "batch": renamed["data"]["batch"] })).await;
-    assert!(text(&log).ends_with("\n  修改 #1 跑步\n    标签：早上、运动 → 晨间、运动"), "{}", text(&log));
+    assert!(
+        text(&log).ends_with("\n  修改 #1 跑步\n    标签：早上、运动 → 晨间、运动\n  标签改名 #早上 → #晨间\n  修改筛选 早晨"),
+        "{}",
+        text(&log)
+    );
     let (filters, styles) = settings().await;
     assert_eq!(filters, json!([{ "name": "早晨", "folders": [], "tags": ["晨间"] }]));
     assert_eq!(
@@ -90,7 +94,8 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     let renamed = t.ok(&bob, "tag", json!({ "name": "早上", "rename": "晨间" })).await;
     t.ok(&bob, "edit", json!({ "task": 1, "untag": ["晨间"], "tag": ["早上", "户外"] })).await;
     let undone = t.ok(&bob, "undo", json!({ "batch": renamed["data"]["batch"] })).await;
-    assert!(text(&undone).ends_with("\n保留之后的修改：#1 跑步（标签）"), "{}", text(&undone));
+    let said = "标签改名 #晨间 → #早上\n修改筛选 早晨\n保留之后的修改：#1 跑步（标签）\n";
+    assert!(text(&undone).starts_with(said), "{}", text(&undone));
     t.ok(&bob, "edit", json!({ "task": 1, "untag": ["早上", "运动", "户外"] })).await;
     t.ok(&bob, "edit", json!({ "task": 1, "tag": ["早上", "运动"] })).await;
 
@@ -242,6 +247,40 @@ async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
     assert_eq!(listed().await, json!([]));
     t.ok(&alice, "add", json!({ "title": "跑步", "tags": ["早上"] })).await;
     assert_eq!(t.tool(&alice, "tag", json!({ "name": "早上" })).await.status, StatusCode::CONFLICT, "one a task has is there too");
+}
+
+#[tokio::test]
+async fn the_history_tells_of_tags_no_task_has_and_of_the_filters_by_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "tag", json!({ "name": "报销", "color": "pink" })).await;
+    t.ok(&s, "tag", json!({ "name": "记账", "color": "cyan" })).await;
+    t.ok(&s, "set_prefs", json!({ "filters": [{ "name": "钱", "tags": ["报销"], "page": true }] })).await;
+    let head = async || t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["head"].clone();
+
+    let renamed = t.ok(&s, "tag", json!({ "name": "报销", "rename": "报账" })).await;
+    let batch = renamed["data"]["batch"].as_i64().unwrap();
+    assert_eq!(text(&renamed), format!("标签改名 #报销 → #报账\n修改筛选 钱\n批次 {batch}，可撤销"));
+    let kinds: Vec<&str> = renamed["data"]["changes"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["tag_renamed", "filter_edited"]);
+    assert_eq!(head().await["title"], "#报销 → #报账");
+    // Merged into another, it is told as such; undone, it is there again.
+    let merged = t.ok(&s, "tag", json!({ "name": "报账", "rename": "记账" })).await;
+    assert!(text(&merged).starts_with("合并标签 #报账 → #记账\n修改筛选 钱\n"), "{}", text(&merged));
+    assert_eq!(head().await["title"], "#报账 → #记账");
+    let back = t.ok(&s, "undo", json!({ "batch": merged["data"]["batch"] })).await;
+    assert!(text(&back).starts_with("新建标签 #报账\n修改筛选 钱\n"), "{}", text(&back));
+    assert_eq!(head().await["title"], "撤销：#报账 → #记账");
+    // In one batch, each with the one it went into.
+    t.ok(&s, "tag", json!({ "name": "发票", "color": "blue" })).await;
+    let rename = |from: &str, to: &str| json!({ "op": "tag.rename", "from": from, "to": to });
+    let r = t.mutate(&s, json!([rename("报账", "记账"), rename("记账", "报账"), rename("报账", "发票")])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let batch = t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0].clone();
+    assert_eq!(batch["changes"], json!(["标签改名 #记账 → #报账", "合并 2 个标签：#报账 → #记账、#报账 → #发票", "修改筛选 钱"]));
+    t.ok(&s, "undo", json!({ "batch": batch["batch"] })).await;
+    // How one looks, a setting, is told as it is.
+    assert!(text(&t.ok(&s, "tag", json!({ "name": "报账", "color": "red" })).await).starts_with("设置已修改"));
 }
 
 #[tokio::test]

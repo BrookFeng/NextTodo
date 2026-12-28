@@ -14,7 +14,6 @@ import type { Op } from "./api/types/Op";
 import type { AppIcon } from "./mobile";
 import type { Notices } from "./mobile/watch";
 import type { DeviceNotice } from "./plugins/here";
-import { type Hex, rgbOf } from "./domain/color";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
@@ -22,6 +21,7 @@ import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
+import { anew } from "./opened";
 import { busy } from "./reload";
 import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
@@ -186,6 +186,7 @@ export function watch(
       localStorage.removeItem(widgetPageKey(removed));
       localStorage.removeItem(widgetNameKey(removed));
       localStorage.removeItem(widgetTitlesKey(removed));
+      localStorage.removeItem(widgetGroupingKey(removed));
       localStorage.removeItem(widgetCardsKey(removed));
       localStorage.removeItem(widgetThroughKey(removed));
       localStorage.removeItem(widgetLockedKey(removed));
@@ -233,25 +234,23 @@ export const desktopShows = app === "desktop" && !inPanel && (desktopOs === "mac
 
 /** What the system draws of the main window, as `dressWindow` last told it: kept with the window, which stays so
  * when the page loads again. */
-type Dressed = { scheme: Scheme; through: boolean; bar: Hex | null };
+type Dressed = { scheme: Scheme; through: boolean };
 const DRESSED = "nexttodo.dressed";
 
 /** Has what the system draws of the main window go with the page: the desktop shows `through`, in the system's
- * material (docs/ui/themes.md#玻璃), or on Windows the title bar is in `surface`, the page's background
- * (docs/desktop.md#窗口和图标); as light or dark as the page's `scheme`. */
-export async function dressWindow(scheme: Scheme, through: boolean, surface: Hex) {
+ * material (docs/ui/themes.md#玻璃); on Windows, as light or dark as the page's `scheme`, its edge too. */
+export async function dressWindow(scheme: Scheme, through: boolean) {
   const window = getCurrentWindow();
   const windows = desktopOs === "Windows";
   const kept = sessionStorage.getItem(DRESSED);
-  const was: Dressed = kept ? JSON.parse(kept) : { scheme: "system", through: false, bar: null };
-  const now: Dressed = { scheme: through || windows ? scheme : "system", through, bar: windows && !windows10 && !through ? surface : null };
+  const was: Dressed = kept ? JSON.parse(kept) : { scheme: "system", through: false };
+  const now: Dressed = { scheme: through || windows ? scheme : "system", through };
   sessionStorage.setItem(DRESSED, JSON.stringify(now));
   await Promise.all([
     // The window (on macOS, the whole app) follows the system unless told otherwise: told only what the user
     // picked, so that it goes on following the system else.
     now.scheme !== was.scheme && window.setTheme(now.scheme === "system" ? null : now.scheme),
     through !== was.through && (through ? window.setEffects({ effects: [windows ? Effect.Mica : Effect.Sidebar] }) : window.clearEffects()),
-    now.bar !== was.bar && invoke<void>("color_title_bar", { color: now.bar && rgbOf(now.bar) }),
   ]);
 }
 
@@ -406,7 +405,7 @@ export async function listen() {
   // Not under what covers it, the details or a list, which it shows again as they were.
   if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
   // Each time anew, for the page to show it over a search (views/Desktop.tsx).
-  const open = (path: string) => navigate(path, { state: { opened: Date.now() } });
+  const open = (path: string) => navigate(path, anew());
   await here.listen<string>("open", (e) => open(e.payload));
   await here.listen<string>("oauth", (e) => signedIn(new URLSearchParams(e.payload)));
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
@@ -441,6 +440,8 @@ export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
 export const widgetNameKey = (label: string) => `nexttodo.widgetName.${label}`;
 /** Under which it keeps whether its month shows titles. */
 export const widgetTitlesKey = (label: string) => `nexttodo.widgetTitles.${label}`;
+/** Under which it keeps what its “接下来” is grouped by. */
+export const widgetGroupingKey = (label: string) => `nexttodo.widgetGrouping.${label}`;
 /** Under which it keeps the plugins' cards it leaves out. */
 export const widgetCardsKey = (label: string) => `nexttodo.widgetCards.${label}`;
 /** Kept while the pointer goes through the widget `label` (widget.ts). */

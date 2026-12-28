@@ -5,7 +5,7 @@ import type { Task } from "../api/types/Task";
 import { apply } from "./apply";
 import { emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
-import { agenda, completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll } from "./calendar";
+import { agenda, completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll, withoutJust } from "./calendar";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -63,6 +63,24 @@ test("those just done stay in the agenda where they were till they go, each day 
   const now = tasks.map((t) => (t.number !== 4 && just.some((j) => j.id === t.id) ? done(t.number) : t));
   expect(listed(now, just)).toEqual(before);
   expect(listed(now, just, false)).toEqual([before[0], before[1], ["21", ["出差"]]]);
+});
+
+test("what was done on a day is without what is shown where it was still: of a repeating task that time alone, not those before", () => {
+  const daily = { every: 1, unit: "day", from: "due" } as const;
+  const at = new Date(2026, 10, 20, 9).getTime();
+  const drink = task(1, "喝水", { due: { date: "2026-11-21", repeat: daily } });
+  const last = task(2, "练卷子", { due: { date: "2026-11-21" }, done_at: at });
+  // Each done twice on the 20th, the second for good the last time.
+  const b = board(
+    [{ ...drink, due: { date: "2026-11-22", repeat: daily } }, last, task(3, "交报告", { done_at: at }), task(4, "买菜", { done_at: at })],
+    [1, 2].flatMap((n) => ["2026-11-20", "2026-11-21"].map((due) => ({ task_id: id(n), due, done: "2026-11-20", again: 0 }))),
+  );
+  const left = withoutJust(b, doneByDay(b).get("2026-11-20")!, [{ ...drink, done_at: at }, last, b.task(id(3))!]);
+  expect(left.map((d) => [d.task.title, d.record?.due ?? null])).toEqual([
+    ["买菜", null],
+    ["喝水", "2026-11-20"],
+    ["练卷子", "2026-11-20"],
+  ]);
 });
 
 test("the calendar can leave out the times repeating tasks will be due later, and what has ended", () => {

@@ -6,8 +6,10 @@ use std::hash::Hash;
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Show, Task, TaskId,
+    AiJob, Attachment, AttachmentId, CallState, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person,
+    Prefs, Show, Tag, Task, TaskId, Updated,
 };
+use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -29,6 +31,9 @@ pub struct Names {
     tasks: HashMap<TaskId, (i64, Option<String>)>,
     /// The start of each such task's title, as it was then.
     titles: HashMap<TaskId, String>,
+    /// The tags the batch being read was asked to rename, each to what: one gone into another is, by what it changed
+    /// alone, one deleted.
+    renaming: Vec<(Tag, Tag)>,
 }
 
 impl Names {
@@ -42,11 +47,18 @@ impl Names {
             shares: snap.shares.iter().map(|sh| (sh.folder_id, sh.owner.clone())).collect(),
             tasks: HashMap::new(),
             titles: HashMap::new(),
+            renaming: Vec::new(),
         };
         for t in &snap.tasks {
             names.seen(t);
         }
         names
+    }
+
+    /// To read what `ops` did.
+    pub fn asked(&mut self, ops: &[Op]) {
+        let renames = ops.iter().filter_map(|op| if let Op::TagRename { from, to } = op { Some((from.clone(), to.clone())) } else { None });
+        self.renaming = renames.collect();
     }
 
     fn seen(&mut self, t: &Task) {
@@ -194,6 +206,9 @@ pub fn strangers<'a>(snap: &Snapshot, effects: impl IntoIterator<Item = &'a Effe
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Kind {
+    TagRenamed,
+    TagMerged,
+    TagDeleted,
     FolderCreated,
     FolderRenamed,
     FolderMoved,
@@ -201,6 +216,8 @@ enum Kind {
     FolderSortBy,
     FolderStyled,
     FolderDescribed,
+    FolderArchived,
+    FolderRestored,
     FolderShown,
     FolderDeleted,
     TaskCreated,
@@ -228,10 +245,16 @@ enum Kind {
     JobReady,
     JobRetried,
     JobDeleted,
+    CallConfirmed,
+    CallDone,
+    CallFailed,
     MemberAdded,
     MemberRemoved,
     MemberRole,
     PersonRenamed,
+    // After what they come with: an import's folders, a tag's renaming.
+    TagCreated,
+    FilterEdited,
 }
 
 impl Kind {
@@ -240,6 +263,11 @@ impl Kind {
     /// otherwise.
     fn one(self) -> String {
         match self {
+            Kind::TagCreated => tr!("新建标签", context = "log"),
+            Kind::TagRenamed => tr!("标签改名", context = "log"),
+            Kind::TagMerged => tr!("合并标签", context = "log"),
+            Kind::TagDeleted => tr!("删除标签", context = "log"),
+            Kind::FilterEdited => tr!("修改筛选", context = "log"),
             Kind::FolderCreated => tr!("新建文件夹", context = "log"),
             Kind::FolderRenamed => tr!("文件夹改名", context = "log"),
             Kind::FolderMoved => tr!("移动文件夹", context = "log"),
@@ -247,6 +275,8 @@ impl Kind {
             Kind::FolderSortBy => tr!("改排序方式", context = "log"),
             Kind::FolderStyled => tr!("改文件夹的颜色和图标", context = "log"),
             Kind::FolderDescribed => tr!("修改文件夹的描述", context = "log"),
+            Kind::FolderArchived => tr!("归档文件夹", context = "log"),
+            Kind::FolderRestored => tr!("恢复文件夹", context = "log"),
             Kind::FolderShown => tr!("改文件夹出现的位置", context = "log"),
             Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
             Kind::TaskCreated => tr!("添加", context = "log"),
@@ -274,6 +304,9 @@ impl Kind {
             Kind::JobReady => tr!("AI 整理建议就绪", context = "log"),
             Kind::JobRetried => tr!("重试 AI 整理", context = "log"),
             Kind::JobDeleted => tr!("移除 AI 整理请求", context = "log"),
+            Kind::CallConfirmed => tr!("确认插件动作", context = "log"),
+            Kind::CallDone => tr!("执行插件动作", context = "log"),
+            Kind::CallFailed => tr!("插件动作执行失败", context = "log"),
             Kind::MemberAdded => tr!("添加成员", context = "log"),
             Kind::MemberRemoved => tr!("移除成员", context = "log"),
             Kind::MemberRole => tr!("改成员的权限", context = "log"),
@@ -284,6 +317,11 @@ impl Kind {
     /// How `count` changes read, before a list of what they changed.
     fn many(self, count: usize) -> String {
         match self {
+            Kind::TagCreated => tr!("新建 {{count}} 个标签", count = count),
+            Kind::TagRenamed => tr!("改名 {{count}} 个标签", count = count),
+            Kind::TagMerged => tr!("合并 {{count}} 个标签", count = count),
+            Kind::TagDeleted => tr!("删除 {{count}} 个标签", count = count),
+            Kind::FilterEdited => tr!("修改 {{count}} 个筛选", count = count),
             Kind::FolderCreated => tr!("新建 {{count}} 个文件夹", count = count),
             Kind::FolderRenamed => tr!("改名 {{count}} 个文件夹", count = count),
             Kind::FolderMoved => tr!("移动 {{count}} 个文件夹", count = count),
@@ -291,6 +329,8 @@ impl Kind {
             Kind::FolderSortBy => tr!("改排序方式 {{count}} 个文件夹", count = count),
             Kind::FolderStyled => tr!("改颜色和图标 {{count}} 个文件夹", count = count),
             Kind::FolderDescribed => tr!("修改 {{count}} 个文件夹的描述", count = count),
+            Kind::FolderArchived => tr!("归档 {{count}} 个文件夹", count = count),
+            Kind::FolderRestored => tr!("恢复 {{count}} 个文件夹", count = count),
             Kind::FolderShown => tr!("改 {{count}} 个文件夹出现的位置", count = count),
             Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
             Kind::TaskCreated => tr!("添加 {{count}} 项", count = count),
@@ -318,6 +358,9 @@ impl Kind {
             Kind::JobReady => tr!("AI 整理建议就绪 {{count}} 条", count = count),
             Kind::JobRetried => tr!("重试 AI 整理 {{count}} 条", count = count),
             Kind::JobDeleted => tr!("移除 AI 整理请求 {{count}} 条", count = count),
+            Kind::CallConfirmed => tr!("确认 {{count}} 个插件动作", count = count),
+            Kind::CallDone => tr!("执行 {{count}} 个插件动作", count = count),
+            Kind::CallFailed => tr!("{{count}} 个插件动作执行失败", count = count),
             Kind::MemberAdded => tr!("添加成员 {{count}} 人", count = count),
             Kind::MemberRemoved => tr!("移除成员 {{count}} 人", count = count),
             Kind::MemberRole => tr!("改权限 {{count}} 人", count = count),
@@ -328,21 +371,31 @@ impl Kind {
     /// Whether it adds what it is about, deletes it or changes it.
     fn change(self) -> LogChange {
         match self {
-            Kind::FolderCreated | Kind::TaskCreated | Kind::DepAdded | Kind::AttachmentAdded | Kind::JobCreated | Kind::MemberAdded => {
-                LogChange::Created
-            }
-            Kind::FolderDeleted
+            Kind::TagCreated
+            | Kind::FolderCreated
+            | Kind::TaskCreated
+            | Kind::DepAdded
+            | Kind::AttachmentAdded
+            | Kind::JobCreated
+            | Kind::MemberAdded => LogChange::Created,
+            Kind::TagDeleted
+            | Kind::FolderDeleted
             | Kind::TaskDeleted
             | Kind::DepRemoved
             | Kind::AttachmentDeleted
             | Kind::JobDeleted
             | Kind::MemberRemoved => LogChange::Deleted,
-            Kind::FolderRenamed
+            Kind::TagRenamed
+            | Kind::TagMerged
+            | Kind::FilterEdited
+            | Kind::FolderRenamed
             | Kind::FolderMoved
             | Kind::FolderSorted
             | Kind::FolderSortBy
             | Kind::FolderStyled
             | Kind::FolderDescribed
+            | Kind::FolderArchived
+            | Kind::FolderRestored
             | Kind::FolderShown
             | Kind::TaskDone
             | Kind::TaskDropped
@@ -361,6 +414,9 @@ impl Kind {
             | Kind::JobFailed
             | Kind::JobReady
             | Kind::JobRetried
+            | Kind::CallConfirmed
+            | Kind::CallDone
+            | Kind::CallFailed
             | Kind::MemberRole
             | Kind::PersonRenamed => LogChange::Updated,
         }
@@ -369,6 +425,11 @@ impl Kind {
     /// Its name in data.
     fn code(self) -> &'static str {
         match self {
+            Kind::TagCreated => "tag_created",
+            Kind::TagRenamed => "tag_renamed",
+            Kind::TagMerged => "tag_merged",
+            Kind::TagDeleted => "tag_deleted",
+            Kind::FilterEdited => "filter_edited",
             Kind::FolderCreated => "folder_created",
             Kind::FolderRenamed => "folder_renamed",
             Kind::FolderMoved => "folder_moved",
@@ -376,6 +437,8 @@ impl Kind {
             Kind::FolderSortBy => "folder_sort_by",
             Kind::FolderStyled => "folder_styled",
             Kind::FolderDescribed => "folder_described",
+            Kind::FolderArchived => "folder_archived",
+            Kind::FolderRestored => "folder_restored",
             Kind::FolderShown => "folder_shown",
             Kind::FolderDeleted => "folder_deleted",
             Kind::TaskCreated => "task_created",
@@ -403,6 +466,9 @@ impl Kind {
             Kind::JobReady => "job_ready",
             Kind::JobRetried => "job_retried",
             Kind::JobDeleted => "job_deleted",
+            Kind::CallConfirmed => "plugin_call_confirmed",
+            Kind::CallDone => "plugin_call_done",
+            Kind::CallFailed => "plugin_call_failed",
             Kind::MemberAdded => "member_added",
             Kind::MemberRemoved => "member_removed",
             Kind::MemberRole => "member_role",
@@ -519,6 +585,11 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             if before.description != after.description {
                 found.push((Kind::FolderDescribed, old.clone(), json!({ "folder": old })));
+            }
+            match (before.archived_at, after.archived_at) {
+                (None, Some(_)) => found.push((Kind::FolderArchived, old.clone(), json!({ "folder": old }))),
+                (Some(_), None) => found.push((Kind::FolderRestored, old.clone(), json!({ "folder": old }))),
+                _ => {}
             }
             // As its plugin chose; not as one removed leaves it, an ordinary folder.
             if let (Some(b), Some(a)) = (&before.plugin, &after.plugin)
@@ -665,11 +736,11 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             vec![(Kind::PersonRenamed, said.join(&tr!("，")), json!({ "user": after.username, "name": after.display_name }))]
         }
+        Effect::Prefs(Updated { before, after }) => tags_turned(before, after, n),
         // Someone met in a folder shared since: what is new is the sharing.
         // The task's change says it was done.
         Effect::Person(_)
         | Effect::Completion(_)
-        | Effect::Prefs(_)
         | Effect::Device(_)
         | Effect::Plugin(_)
         | Effect::PluginData(_)
@@ -679,6 +750,9 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         | Effect::ReminderHandle(_)
         | Effect::NextOrder(_) => Vec::new(),
         Effect::AiJob(Change::Created(j)) => vec![(Kind::JobCreated, job_item(j), json!({ "job": j.id }))],
+        Effect::AiJob(Change::Updated { before, after }) if before.plugins.is_some() && after.plugins.is_some() => {
+            calls_turned(before, after)
+        }
         Effect::AiJob(Change::Updated { after: j, .. }) => vec![match j.state {
             JobState::Running => (Kind::JobStarted, job_item(j), json!({ "job": j.id })),
             JobState::Failed => {
@@ -688,8 +762,60 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             JobState::Waiting => (Kind::JobRetried, job_item(j), json!({ "job": j.id })),
             JobState::Ready => (Kind::JobReady, job_item(j), json!({ "job": j.id })),
         }],
+        // Over with its last call done, which says so.
+        Effect::AiJob(Change::Deleted(j)) if j.plugins.as_ref().is_some_and(|p| !p.calls.is_empty() && p.left().next().is_none()) => {
+            Vec::new()
+        }
         Effect::AiJob(Change::Deleted(j)) => vec![(Kind::JobDeleted, job_item(j), json!({ "job": j.id }))],
     }
+}
+
+/// What became of a job's calls: those the user confirmed, and as they ended those done and the one that wasn't.
+fn calls_turned(before: &AiJob, after: &AiJob) -> Vec<(Kind, String, Value)> {
+    let was = |id| before.plugins.iter().flat_map(|p| &p.calls).find(|c| c.id == id).map(|c| &c.state);
+    after
+        .plugins
+        .iter()
+        .flat_map(|p| &p.calls)
+        .filter(|c| was(c.id).is_some_and(|was| *was != c.state))
+        .filter_map(|c| {
+            let mut data = json!({ "job": after.id, "plugin": c.plugin, "action": c.action, "args": c.args });
+            let kind = match &c.state {
+                CallState::Waiting => return None,
+                CallState::Running => Kind::CallConfirmed,
+                CallState::Done { .. } => Kind::CallDone,
+                CallState::Failed { why, .. } => {
+                    data["error"] = why.as_str().into();
+                    return Some((Kind::CallFailed, tr!("{{v1}}（{{v2}}）", v1 = c.summary, v2 = why), data));
+                }
+            };
+            Some((kind, c.summary.clone(), data))
+        })
+        .collect()
+}
+
+/// The tags there are no more of those the user set up, and those there are now, one in another's place being renamed; and the
+/// filters that go by them. Of how tags look, and the other settings, nothing is told.
+fn tags_turned(before: &Prefs, after: &Prefs, n: &Names) -> Vec<(Kind, String, Value)> {
+    let filters = |p: &Prefs| p.filters.as_ref().map_or(&[][..], |f| f.get()).to_vec();
+    let was_by = filters(before);
+    let filtered = filters(after).into_iter().filter(|f| was_by.iter().any(|b| b.name == f.name && b != f)).map(|f| {
+        let name = f.name.as_str().to_owned();
+        (Kind::FilterEdited, name.clone(), json!({ "filter": name }))
+    });
+    let names = |p: &Prefs| -> Vec<Tag> { p.tag_styles.as_ref().map_or(&[][..], |s| s.get()).iter().map(|s| s.name.clone()).collect() };
+    let (was, is) = (names(before), names(after));
+    let but = |list: &[Tag], others: &[Tag]| -> Vec<Tag> { list.iter().filter(|t| !others.contains(t)).cloned().collect() };
+    let (gone, new) = (but(&was, &is), but(&is, &was));
+    let turned =
+        |kind: Kind, from: &Tag, to: &Tag| (kind, format!("#{} → #{}", from.as_str(), to.as_str()), json!({ "tag": to, "was": from }));
+    if let ([from], [to]) = (gone.as_slice(), new.as_slice()) {
+        return std::iter::once(turned(Kind::TagRenamed, from, to)).chain(filtered).collect();
+    }
+    let alone = |kind: Kind, t: &Tag| (kind, format!("#{}", t.as_str()), json!({ "tag": t }));
+    let into = |t: &Tag| n.renaming.iter().find(|(from, to)| from == t && is.contains(to)).map(|(_, to)| to);
+    let gone = gone.iter().map(|t| into(t).map_or_else(|| alone(Kind::TagDeleted, t), |to| turned(Kind::TagMerged, t, to)));
+    gone.chain(new.iter().map(|t| alone(Kind::TagCreated, t))).chain(filtered).collect()
 }
 
 /// The task to list a change by.
@@ -936,13 +1062,14 @@ pub struct LogHead {
 }
 
 /// What a change was to, telling the same thing changed twice from two alike: a member by the folder and
-/// the user; what no change elsewhere is to, by where it was said.
+/// the user, a kept filter by its name; what no change elsewhere is to, by where it was said.
 #[derive(PartialEq)]
 enum Subject {
     Task(TaskId),
     Folder(FolderId),
     Attachment(AttachmentId),
     Member(FolderId, Value),
+    Filter(Value),
     Said(usize, usize),
 }
 
@@ -965,6 +1092,7 @@ fn subject(e: &Effect, edit: Option<(&Completion, &Completion)>, data: &Value, s
         (Effect::Share(Change::Created(sh) | Change::Updated { after: sh, .. } | Change::Deleted(sh)), _) => {
             Subject::Member(sh.folder_id, data["user"].clone())
         }
+        (Effect::Prefs(_), _) if !data["filter"].is_null() => Subject::Filter(data["filter"].clone()),
         _ => Subject::Said(said.0, said.1),
     }
 }

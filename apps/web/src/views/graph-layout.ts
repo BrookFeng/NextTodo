@@ -7,7 +7,17 @@ import type { GraphEdges } from "../api/types/GraphEdges";
 import type { TaskId } from "../api/types/TaskId";
 import { type Chain, type Edge, chainsOf, widest } from "../domain/graph";
 
-const elk = new ELK({ workerUrl });
+let fail: (e: Error) => void;
+/** Rejects as the worker can't run, its script not fetched say: ELK would wait for its answers for good. */
+const broken = new Promise<never>((_, reject) => (fail = reject));
+const elk = new ELK({
+  workerUrl,
+  workerFactory(url) {
+    const worker = new Worker(url!);
+    worker.addEventListener("error", (e) => fail(new Error(`the graph's layout: ${e.message || "not loaded"}`)));
+    return worker;
+  },
+});
 
 export interface Size {
   width: number;
@@ -74,7 +84,7 @@ export async function layout(tasks: TaskId[], edges: Edge[], height: number, acr
 }
 
 function layoutChain({ tasks, edges }: Chain, node: Size, across: boolean, lines: GraphEdges, beside: number, layers: number): Promise<ElkNode> {
-  return elk.layout({
+  const laid = elk.layout({
     id: "root",
     layoutOptions: {
       "elk.algorithm": "layered",
@@ -95,6 +105,7 @@ function layoutChain({ tasks, edges }: Chain, node: Size, across: boolean, lines
     children: tasks.map((id) => ({ id, ...node })),
     edges: edges.map((e) => ({ id: edgeKey(e), sources: [e[0]], targets: [e[1]] })),
   });
+  return Promise.race([laid, broken]);
 }
 
 /** The SVG path of a line ELK laid out, of a chain that is at `by`. A spline comes as cubic Bézier segments: its bend points

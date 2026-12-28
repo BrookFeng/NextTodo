@@ -1,56 +1,21 @@
-// The plugins' backgrounds (docs/design/plugins.md#扩展点): a frame each, not shown, running while NextTodo
-// is open and unlocked; in one page or window of the user's on this device at a time, the others taking
-// over as it closes. What goes wrong in them is kept for their pages, not said. They start again as the copy comes
-// anew whole, the changes in it not told of one by one: as they start, they catch up from the data.
+// The plugins' backgrounds (plugins/backgrounds.tsx), fetched once a plugin that runs has one. Not fetched, that is kept for their
+// pages, as what goes wrong in them is.
 
-import { useEffect, useState } from "react";
 import { windowless } from "../capacitor";
 import { logError } from "../plugins/errors";
 import { useRunning } from "../plugins/here";
-import { PluginFrame } from "../plugins/host";
 import { useTold } from "../plugins/told";
-import { useSession, useView } from "../session";
-import { webLocks } from "../sync/locks";
+import { tr } from "../i18n";
+import { later } from "../ui/later";
+
+const Backgrounds = later(() => import("../plugins/backgrounds").then((m) => m.Backgrounds), {
+  ahead: false,
+  onMissing: ({ plugins }) => plugins.forEach((p) => logError(p.id, tr("此处内容未能加载，请联网后重新加载。"))),
+});
 
 export function PluginBackgrounds() {
   const told = useTold();
   // With no window, those it has something for alone: it is there for a moment.
   const plugins = useRunning().filter((p) => p.package!.manifest.background && (!windowless || told.has(p.id)));
-  const { fresh } = useView();
-  const ours = useTurn(plugins.length > 0);
-  if (!ours) return null;
-  return (
-    <div hidden>
-      {plugins.map((plugin) => (
-        <PluginFrame key={`${plugin.id} ${plugin.package!.file} ${plugin.package!.generation} ${fresh}`} plugin={plugin} at={{ place: "background" }} onError={(message) => logError(plugin.id, message)} />
-      ))}
-    </div>
-  );
-}
-
-/** Whether the backgrounds run in this page: once `wanted`, waiting while another page has them. */
-function useTurn(wanted: boolean): boolean {
-  const { user } = useSession();
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (!wanted || !webLocks) return;
-    const stop = new AbortController();
-    let release!: () => void;
-    const released = new Promise<void>((r) => (release = r));
-    webLocks
-      .request(`nexttodo.pluginBackgrounds ${user.id}`, { signal: stop.signal }, () => {
-        setHeld(true);
-        return released;
-      })
-      .catch((e: unknown) => {
-        if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
-      });
-    return () => {
-      stop.abort();
-      release();
-      setHeld(false);
-    };
-  }, [wanted, user.id]);
-  // A page on plain HTTP has no Web Locks to take turns by: each runs them (docs/web.md#经-http-打开).
-  return webLocks ? held : wanted;
+  return plugins.length > 0 && <Backgrounds plugins={plugins} />;
 }

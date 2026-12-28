@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
+import { ArrowUpRight, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
@@ -11,6 +11,7 @@ import type { Op } from "../api/types/Op";
 import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
+import type { TaskFields } from "../domain/apply";
 import { type Board, type Dated, makes } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { lateness } from "../domain/calendar";
@@ -18,8 +19,8 @@ import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } fro
 import { readdable } from "../domain/jobs";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
-import { skippable } from "../domain/repeat";
-import { asShown, moves, sortOp } from "../domain/reorder";
+import { movesAmong } from "../domain/folds";
+import { asShown, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
@@ -38,7 +39,7 @@ import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
 import { FolderPicker } from "./pickers";
 import { useLater } from "./later";
-import { useDays } from "./reschedule";
+import { canWait, useNotNow } from "./not-now";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { pinching, useSwipeAction } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
@@ -70,8 +71,13 @@ export interface RowActions {
   /** Puts the star on it, or takes it off (docs/design/tags.md#星标). */
   star(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
-  /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
+  /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#改期). */
   reschedule(t: Task, date: string, time?: string | null): void;
+  /** Changes its dates as their dialog has them, saying from when it can be done. */
+  setDates(t: Task, fields: TaskFields): void;
+  /** Has `after` wait for `before`; or for a new task called `title` in `folder`, `dir` it. */
+  link(before: TaskId, after: TaskId): void;
+  linkNew(t: Task, dir: "pred" | "succ", title: string, folder: FolderId | null): void;
   /** Puts off the tasks after it, which it is due later than (docs/design/dates.md#后续一并顺延). */
   putOffAfter(t: Task): void;
   /** Reminds of it once more at `until`, or for `null` no more (docs/design/dates.md#提醒). */
@@ -90,15 +96,58 @@ const FOUND_SHOWN = 3;
 /** How far a row is swiped, in px, for letting it go to do what that does. */
 const ACTS = 90;
 
-/** That it is paused, and what for. */
-export const pausedLabel = ({ pause_note: note }: Task) => (note ? tr("已暂停：{{note}}", { note }) : tr("已暂停"));
+/** Why there is nothing to do with `t` now, put aside as it is (`Board.aside`), in the line under its title: its folder is
+ * archived, or it is paused, and what for. */
+export const asideMeta = (board: Board, t: Task) => (
+  <span key="aside" className="m-wait">
+    <span>{board.archived(t.folder_id) ? tr("已归档") : t.pause_note ? tr("已暂停：{{note}}", { note: t.pause_note }) : tr("已暂停")}</span>
+  </span>
+);
 
-/** `overdue` or `today` for a pending task due then, which is when the date is coloured. */
-export function dueClass(t: Task, now: Date): string {
-  if (t.done_at !== null || t.paused || !t.due) return "";
+/** `overdue` or `today` for a task to do due then, which is when the date is coloured. */
+export function dueClass(board: Board, t: Task, now: Date): string {
+  if (!board.active(t) || !t.due) return "";
   const kind = dueKind(t.due, now);
   return kind === "overdue" || kind === "today" ? kind : "";
 }
+
+/** When a task is due, or within how long of its prerequisites, in the line under its title; none for neither. */
+export function dueMeta(board: Board, t: Task, now: Date, countdown: boolean) {
+  if (t.due)
+    return (
+      <span key="due" className={dueClass(board, t, now)}>
+        <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
+        {upperFirst(dueLabel(t.due, now, countdown))}
+      </span>
+    );
+  return (
+    t.due_after && (
+      <span key="due" className="m-after">
+        <Icon of={Clock} size={14} />
+        <span>{dueAfterLabel(t.due_after)}</span>
+      </span>
+    )
+  );
+}
+
+/** What a task waits for, there too. */
+export const waitMeta = (text: string) => (
+  <span key="wait" className="m-wait">
+    <Icon of={Inbound} size={14} />
+    <span>{text}</span>
+  </span>
+);
+
+/** From when a task can be done, there too. */
+export const startMeta = (t: Task, now: Date) => (
+  <span key="start">
+    <Icon of={Hourglass} size={14} />
+    {upperFirst(startLabel(t.start!, t.start_time, now))}
+  </span>
+);
+
+/** The tasks of the rows right over and under row `i` of a list with no rail, none for a row of something else (docs/ui.md#轨道). */
+export const beside = (tasks: (Task | undefined)[], i: number) => ({ above: tasks[i - 1], below: tasks[i + 1] });
 
 export function TaskRow({
   task: t,
@@ -113,6 +162,8 @@ export function TaskRow({
   leaving,
   batchable,
   selected,
+  above,
+  below,
   chain,
   theirs,
   found,
@@ -137,9 +188,12 @@ export function TaskRow({
   /** On a page where tasks can be chosen for [batch operations](docs/ui/batch.md). */
   batchable?: boolean;
   selected: boolean;
+  /** `beside` it: a line joins it to one it waits for, or that waits for it. */
+  above?: Task;
+  below?: Task;
   /** In “接下来”, for an open task with open ones after it: whether they are unfolded under the row
-   * (docs/ui/next.md#接下来里的后续). */
-  chain?: { open: boolean; toggle(): void };
+   * (docs/ui/next.md#接下来里的后续). In a folder's list, for what comes next in a long chain: whether the `whole` of it shows. */
+  chain?: ChainButton & { whole?: boolean };
   /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
   theirs?: boolean;
   /** In a search's results, its attachments whose names have what was looked for, which open from a line
@@ -150,7 +204,7 @@ export function TaskRow({
   const marks = useMarks();
   const status = board.status(t);
   const counts = useCountdown();
-  const countdown = counts(t) && status !== "done" && status !== "dropped";
+  const countdown = counts(t) && status !== "archived" && status !== "done" && status !== "dropped";
   const [notes] = useRowNotes();
   const note = notes ? rowNote(t) : undefined;
   const paths = useFolderPaths();
@@ -158,7 +212,8 @@ export function TaskRow({
   const meta: ReactNode[] = [];
   if (found?.number) meta.push(<span key="number">{board.label(t)}</span>);
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
-  if (status === "paused") meta.push(<span key="paused" className="m-wait"><span>{pausedLabel(t)}</span></span>);
+  // In an archived folder's own page, its note says so.
+  if (status === "paused" || (status === "archived" && path)) meta.push(asideMeta(board, t));
   // Its time, should it have been, is no time to do it in while it is paused.
   const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
@@ -173,12 +228,7 @@ export function TaskRow({
     );
   }
   if (dated && t.due) {
-    meta.push(
-      <span key="due" className={dueClass(t, now)}>
-        <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
-        {upperFirst(dueLabel(t.due, now, countdown))}
-      </span>,
-    );
+    meta.push(dueMeta(board, t, now, countdown));
     if (dueBy)
       meta.push(
         <span key="by" className="m-warn">
@@ -187,36 +237,19 @@ export function TaskRow({
       );
   } else if (dated && dueBy) {
     meta.push(
-      <span key="due" className={dueClass({ ...dueBy, due: makes(dueBy) }, now)}>
+      <span key="due" className={dueClass(board, { ...dueBy, due: makes(dueBy) }, now)}>
         <Icon of={Clock} size={14} />
         {tr("后续 {{v1}}", { v1: dueLabel(makes(dueBy), now, counts(dueBy)) })}
       </span>,
     );
   } else if (dated && t.due_after) {
-    meta.push(
-      <span key="due">
-        <Icon of={Clock} size={14} />
-        {dueAfterLabel(t.due_after)}
-      </span>,
-    );
+    meta.push(dueMeta(board, t, now, countdown));
   }
   if (status === "waiting" && board.waitingOn(t) > 0) {
     const on = board.before(t).filter((p) => board.holdsUp(p));
-    meta.push(
-      <span key="wait" className="m-wait">
-        <Icon of={Inbound} size={14} />
-        <span>{on.length === 1 ? tr("等“{{title}}”", { title: on[0].title }) : tr("等 {{count}} 项", { count: on.length })}</span>
-      </span>,
-    );
+    meta.push(waitMeta(on.length === 1 ? tr("等“{{title}}”", { title: on[0].title }) : tr("等 {{count}} 项", { count: on.length })));
   }
-  if (status === "waiting" && board.notStarted(t)) {
-    meta.push(
-      <span key="start">
-        <Icon of={Hourglass} size={14} />
-        {upperFirst(startLabel(t.start!, t.start_time, now))}
-      </span>,
-    );
-  }
+  if (status === "waiting" && board.notStarted(t)) meta.push(startMeta(t, now));
   const at = step ? board.step(t) : undefined;
   if (unlocks) {
     meta.push(
@@ -268,7 +301,7 @@ export function TaskRow({
     // Not resuming a paused one, which the circle does.
     if (a === "done") return t.paused || !toggles ? null : () => actions.toggle(t);
     if (a === "delete") return () => actions.remove(acted);
-    if (a === "reschedule") return can.days ? (row) => open("reschedule", row) : null;
+    if (a === "reschedule") return can.later ? (row) => open("reschedule", row) : null;
     if (a === "move") return can.move ? (row) => open("move", row) : null;
     if (a === "star") return () => actions.star(acted);
     if (a === "copy") return () => actions.copyTitle(acted);
@@ -277,7 +310,13 @@ export function TaskRow({
   };
   const rightClick = useRightClick((at) => open("more", at), choosing);
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && "chain-open", choice.on && !choosing && "off"].filter(Boolean).join(" ");
+  const unfolded = chain?.open && !chain.whole;
+  // A repeating one put aside waits for nothing, nor does anything for it.
+  const joined = (a: Task | undefined, b: Task | undefined) => !!a && !!b && !marks.leaving.has(a.id) && !board.standsAside(a) && !board.standsAside(b) && board.after(a).some((x) => x.id === b.id);
+  const lineIn = joined(above, t);
+  const lineOut = unfolded || joined(t, below);
+  const lines = [lineIn && (board.status(above!) === "ready" ? "line-in live-in" : "line-in"), lineOut && (status === "ready" ? "line-out live-out" : "line-out")];
+  const cls = ["row", "task", status, ...lines, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", unfolded && "chain-open", choice.on && !choosing && "off"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
@@ -314,7 +353,7 @@ export function TaskRow({
         </div>
         <div className="row-inner" ref={inner}>
           <Check
-            status={status}
+            status={t.paused ? "paused" : status}
             color={color(t)}
             pop={marks.pop.has(t.id)}
             left={railX === undefined ? undefined : railX - 12}
@@ -339,16 +378,16 @@ export function TaskRow({
           <EdgeBadges badges={badges.end} at="end" />
           {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
           {/* After the avatars, for the times of a day to line up. */}
-          {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
-          {chain && !choosing && (
-            <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
+          {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(board, t, now)}`}>{t.due.time}</span>}
+          {chain?.toggle && !choosing && (
+            <Tip label={chain.whole ? (chain.open ? tr("收起这一串") : tr("展开这一串")) : chain.open ? tr("收起后续") : tr("展开后续")}>
               <button
                 type="button"
-                className={`icon-btn sm chain-btn${chain.open ? " open" : ""}`}
+                className={`icon-btn sm chain-btn${chain.whole ? " whole" : ""}`}
                 aria-expanded={chain.open}
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (!swiped.current) chain.toggle();
+                  if (!swiped.current) chain.toggle!();
                 }}
               >
                 <Icon of={ChevronDown} size={18} />
@@ -438,7 +477,7 @@ export function TimeDoneRow({ task, record, time, actions }: { task: Task; recor
 
 /** A task's menu (docs/ui.md#事项菜单), which a right click opens, and a swipe set to: “打开” unless it is
  * `selected`, “在文件夹中显示” in lists that show the `path`; only those where the user can only view it.
- * With its page of the `days` to move it to, those not done; `move` opening the folder picker; and the
+ * With its page of what to do with it `later`, where it can be; `move` opening the folder picker; and the
  * dialogs they open. In its `details`, what is not there otherwise (views/detail-bar.tsx). */
 export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path, details }: { selected?: boolean; path?: boolean; details?: boolean }) {
   const { board } = useView();
@@ -446,8 +485,8 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const ai = useBuiltIn("ai");
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
-  const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
-  const later = useLater(board, t, now, (until) => actions.remindLater(t, until));
+  const remind = useLater(board, t, now, (until) => actions.remindLater(t, until));
+  const later = useNotNow(t, now, actions, remind.items);
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
@@ -457,13 +496,13 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   ];
   const dialogs = (
     <>
-      {later.dialog}
+      {remind.dialog}
       {plugins.dialog}
     </>
   );
   const title: MenuItem = { icon: Copy, label: tr("复制标题"), onSelect: () => actions.copyTitle(t) };
   // Reminders are each user's own, of what they can only view too.
-  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...later.items, title, ...plugins.items], days: null, move: null, picker: dialogs };
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...remind.items, title, ...plugins.items], later: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
   const heads: MenuItem[] = [
@@ -472,47 +511,43 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
       : open
         ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
         : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
-    ...(open ? [{ row: true, icon: CalendarArrowRight, label: tr("改期"), items: dates.items }] : []),
+    ...(later.items ? [{ row: true, icon: CalendarArrowRight, label: tr("以后再做"), items: later.items }] : []),
     ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
     t.starred ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) },
   ];
   const rest: MenuItem[] = [
-    ...later.items,
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
-    ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
-    ...(open && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
-    ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
     title,
-    { icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) },
+    // It goes beside it: not in an archived folder, which takes nothing more.
+    ...(board.archived(t.folder_id) ? [] : [{ icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) }]),
     ...plugins.items,
   ];
   const menu = details ? [...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
-      {dates.dialog}
+      {later.dialogs}
       {dialogs}
     </>
   );
   const can = opens(board, t);
-  return { menu, days: can.days ? dates.items : null, move: can.move ? move : null, picker };
+  return { menu, later: later.items, move: can.move ? move : null, picker };
 }
 
-/** What a task's menu opens on besides its menu, as a swipe opens it: the days to move it to. */
+/** What a task's menu opens on besides its menu, as a swipe opens it: what to do with it later. */
 type Opening = "reschedule" | "move" | "more";
 
-/** What a task's menu has that a swipe can open by itself: the days to move it to, while it is open; the folder
- * picker, while it is in the folder tree. Neither in a folder only viewed. */
+/** What a task's menu has that a swipe can open by itself: what to do with it later; the folder picker, while it is in the
+ * folder tree. Neither in a folder only viewed. */
 function opens(board: Board, t: Task) {
-  const editable = board.editable(t.folder_id);
-  return { days: editable && t.done_at === null, move: editable && board.shows(t.folder_id, "tree") };
+  return { later: canWait(board, t), move: board.editable(t.folder_id) && board.shows(t.folder_id, "tree") };
 }
 
-/** Task `task`'s menu as `how` opens it, built only now: the days to move it to or all of it, hung `at` a point
+/** Task `task`'s menu as `how` opens it, built only now: what to do with it later or all of it, hung `at` a point
  * right-clicked or a box on the page, as of a row in a plugin's frame, or in a row; or the folder picker. With the
  * dialogs they open, which it stays for once the menu closes. */
 function TaskMenuAt({
@@ -520,7 +555,7 @@ function TaskMenuAt({
   now = new Date(),
   actions,
   selected,
-  path = true,
+  path,
   how,
   at,
 }: {
@@ -532,13 +567,13 @@ function TaskMenuAt({
   how: Opening;
   at: Rect | Element;
 }) {
-  const { menu, days, move, picker } = useTaskMenu(task, now, actions, { selected, path });
+  const { menu, later, move, picker } = useTaskMenu(task, now, actions, { selected, path });
   const [held, setHeld] = useState(how !== "move");
   useEffect(() => {
     if (how === "move") move?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens
   }, []);
-  const items = how === "reschedule" ? days : menu;
+  const items = how === "reschedule" ? later : menu;
   const shown = held && items && (at instanceof Element ? createPortal(<OpenMenu items={items} onClose={() => setHeld(false)} />, at) : <OpenMenu items={items} at={at} onClose={() => setHeld(false)} />);
   return (
     <>
@@ -549,7 +584,7 @@ function TaskMenuAt({
 }
 
 /** `TaskMenuAt` for the `n`th swipe in a frame, as the app hands it to the frames (plugins/host.tsx `SwipedMenus`). */
-export const swipedMenu = ({ n, ...swiped }: { task: Task; how: Opening; at: Rect; actions: RowActions; n: number }) => <TaskMenuAt key={n} {...swiped} />;
+export const swipedMenu = ({ n, ...swiped }: { task: Task; how: Opening; at: Rect; actions: RowActions; n: number }) => <TaskMenuAt key={n} path {...swiped} />;
 
 /** The star after the title of a starred task, whole however long the title; not in a desktop widget, as in none
  * (docs/design/tags.md#星标). */
@@ -565,7 +600,7 @@ function TitleStar({ task }: { task: Task }) {
 /** Each swipe's icon and name, as under the row swiped and in the settings. */
 export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {
   done: [CheckIcon, tr("完成")],
-  reschedule: [CalendarArrowRight, tr("改期")],
+  reschedule: [CalendarArrowRight, tr("以后再做")],
   move: [FolderInput, tr("移动到")],
   star: [Star, tr("标星")],
   copy: [Copy, tr("复制标题")],
@@ -663,30 +698,33 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
 }
 
 /** Folder `folder`'s row in a list, `depth` levels in from the page's own folders, with the arrow that
- * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `found` by a search, with
- * where it is instead. */
+ * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `listed` among those a search found
+ * or the archived ones, with where it is instead. */
 export function FolderRow({
   folder,
   board,
   depth = 0,
   unfold = null,
-  found = false,
+  listed,
   onOpen,
 }: {
   folder: Folder;
   board: Board;
   depth?: number;
   unfold?: { open: boolean; toggle(): void } | null;
-  found?: boolean;
+  listed?: "found" | "archive";
   onOpen(): void;
 }) {
+  const away = board.archived(folder.id) !== undefined;
   const pending = board.within(folder.id).filter((t) => t.done_at === null);
   const ready = pending.filter((t) => board.status(t) === "ready").length;
-  const holds = pending.length ? tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length }) : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
+  const all = away ? tr("共 {{count}} 项待办", { count: pending.length }) : tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length });
+  const holds = pending.length ? all : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
   const parent = board.parent(folder.id);
+  const sub = [listed === "found" && away && tr("已归档"), listed && parent && board.place(parent), holds].filter(Boolean).join(" · ");
   return (
     <FolderContextMenu folder={folder.id}>
-      <button className={`row folder-row${found ? " found" : ""}`} data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
+      <button className={`row folder-row${listed ? " found" : ""}${away ? " away" : ""}`} data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
         <div className="row-inner">
           <span
             className={`unfold${unfold?.open ? " open" : ""}`}
@@ -696,14 +734,14 @@ export function FolderRow({
               unfold.toggle();
             }}
           >
-            {!found && <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>}
+            {!listed && <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>}
             <FolderGlyph board={board} id={folder.id} size={22} />
           </span>
           <span className="folder-main">
             <span>
               <FolderName board={board} id={folder.id} />
             </span>
-            <span className="folder-sub">{found && parent ? `${board.place(parent)} · ${holds}` : holds}</span>
+            <span className="folder-sub">{sub}</span>
           </span>
           <span className="chev">
             <Icon of={ChevronRight} size={18} />
@@ -720,18 +758,31 @@ const rowNote = (t: Task) => firstWords(t.description);
 /** How many lanes the rail may take before the list goes without it: on a phone, on a computer. */
 export const MAX_LANES = { narrow: 3, wide: 5 };
 
+/** Whether what goes with a row's task in its chain shows, and turning that, by the button at the row's end; none, where another
+ * row of the chain has it. */
+export interface ChainButton {
+  open: boolean;
+  toggle?(): void;
+}
+
 export function RailList({
-  tasks,
+  open: listed,
+  shown: tasks,
   folding,
+  chains,
   board,
   now,
   selected,
   actions,
   unfolded,
 }: {
-  tasks: Task[];
-  /** Those folding away, completed. */
+  /** The folder's, in order, and of them those shown, the others folded up. */
+  open: Task[];
+  shown: Task[];
+  /** Those folding away, completed or with their chain. */
   folding: Set<TaskId>;
+  /** What comes next in each chain that can be folded up. */
+  chains: ReadonlyMap<TaskId, ChainButton>;
   board: Board;
   now: Date;
   selected: TaskId | null;
@@ -755,18 +806,18 @@ export function RailList({
   // (docs/design.md#排序).
   const folder = tasks[0].folder_id;
   const sorted = board.sortBy(folder) !== undefined;
-  const shown = () => (sorted ? asShown(board, tasks) : { list: tasks, keys: [] });
+  const ordered = () => (sorted ? asShown(board, listed) : { list: listed, keys: [] });
   // Only into a folder while listed by a plugin's badges, the user's own order, which would become all members'
   // by hand.
   const byBadges = useBadgeSorts()(folder) !== undefined;
   useRowDrag(list, ".row.task", {
     off: choice.on || tasks.some((t) => !board.editable(t.folder_id)),
-    places: (from) => (byBadges ? inPlace(list, ".row.task", from) : moves(board, shown().list, from).to),
+    places: (from) => (byBadges ? inPlace(list, ".row.task", from) : movesAmong(board, ordered().list, tasks, from).to),
     drop(from, target) {
       if (byBadges) return;
       const t = tasks[from];
-      const now = shown();
-      const { to, follows } = moves(board, now.list, from);
+      const now = ordered();
+      const { to, follows } = movesAmong(board, now.list, tasks, from);
       // The one it follows may be done already, kept in the list.
       if (target < to[0].at) snack(tr("{{v1}}，只能排在其后", { v1: follows!.done_at === null ? tr("“{{title}}”需等待“{{title2}}”完成", { title: t.title, title2: follows!.title }) : tr("“{{title}}”在“{{title2}}”之后", { title: t.title, title2: follows!.title }) }));
       else if (target > to.at(-1)!.at) snack(tr("“{{title}}”排在“{{title2}}”之后，只能在同一串中移动", { title: t.title, title2: follows!.title }));
@@ -780,7 +831,7 @@ export function RailList({
         if (r) snack({ text: tr("已改为自定义顺序"), action: tr("撤销"), onAction: () => undo(r.id) });
       }
     },
-    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(folder),
+    canInto: (from, folder) => folder !== tasks[from].folder_id && board.takes(folder),
     into: (from, folder) => actions.move(tasks[from], folder),
   });
   return (
@@ -808,9 +859,25 @@ export function RailList({
         ))}
       <div className={unfolded ? "rail-list reorderable" : "rail-list reorderable tasks"} ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
         {layout && <Rail layout={layout} rows={tasks.length} indent={indent} />}
-        {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} board={board} now={now} railX={rail.x(t) + indent} leaving={folding.has(t.id)} batchable selected={selected === t.id} actions={actions} />
-        ))}
+        {tasks.map((t) => {
+          const chain = chains.get(t.id);
+          return (
+            <TaskRow
+              key={t.id}
+              task={t}
+              board={board}
+              now={now}
+              // Folded up, its rail no longer shows which step it is.
+              step={chain?.open === false}
+              railX={rail.x(t) + indent}
+              leaving={folding.has(t.id)}
+              batchable
+              selected={selected === t.id}
+              chain={chain && { ...chain, whole: true }}
+              actions={actions}
+            />
+          );
+        })}
       </div>
     </>
   );
@@ -850,7 +917,7 @@ function railRow(row: HTMLElement): RailRow {
 }
 
 /** Where a task is, in its row: the folder's path, after its glyph when the folder has a look. */
-function PathMeta({ board, folder }: { board: Board; folder: FolderId }) {
+export function PathMeta({ board, folder }: { board: Board; folder: FolderId | null }) {
   const place = board.place(folder);
   return styled(board, folder) ? (
     <span className="m-folder">

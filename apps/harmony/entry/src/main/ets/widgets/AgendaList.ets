@@ -3,7 +3,7 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, overdue, shortLabel, startOf, timeLabel, upperFirst } from './Due';
 import { badgeViews, countdown, folderName, foldersOf, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Entry, hidden, Listed, listOf, occurrence, timeDue } from './Kept';
+import { AppKept, Card, Entry, hidden, Listed, listOf, MOST_LISTED, occurrence, timeDue } from './Kept';
 import { same } from './NextList';
 import { languageOf } from './Say';
 import { badgesTaken, dayRow, dueHigh, headerHeight, taken, taskRow, titleLines } from './Titles';
@@ -14,9 +14,6 @@ import { CardView, DayGroup, DueRow, DueTone } from './View';
 
 /** How many days from today it lists. */
 const DAYS = 7;
-
-/** The most tasks it lists, the rest only counted, as on Android; and the “一周” card on a day. */
-export const MOST = 30;
 
 /** What is due on `date`; with none, what is overdue. */
 export interface Dated {
@@ -122,7 +119,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
   const look = kept.look;
   const shows = signedIn(kept);
   const all = shows ? listed(id, kept, now) : [];
-  let left = MOST;
+  let left = MOST_LISTED;
   const days: Dated[] = [];
   for (const d of all) {
     const entries = d.entries.slice(0, left);
@@ -131,7 +128,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
       days.push({ date: d.date, entries: entries });
     }
   }
-  const more = all.reduce((n, d) => n + d.entries.length, 0) - (MOST - left);
+  const more = all.reduce((n, d) => n + d.entries.length, 0) - (MOST_LISTED - left);
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : card.dimension !== formInfo.FormDimension.Dimension_4_4;
   const language = languageOf(say);
   const tones = (e: Entry, dark: boolean): DueTone => {

@@ -6,6 +6,7 @@ import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
+import { unlessTaken } from "./focus";
 import { Dropped, Icon, Increment } from "./icons";
 import { lens } from "./lens";
 import { useTapOpens } from "./menu";
@@ -250,7 +251,7 @@ export function Select<T extends string>({
 }
 
 /** The menu a `Select` opens under what opened it: `items`, the chosen one ticked. */
-export function SelectMenu({ items, align, onCloseAutoFocus }: { items: ([string, string, string?] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
+export function SelectMenu({ items, align, onCloseAutoFocus = unlessTaken }: { items: ([string, string, string?] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const hint = useId();
@@ -291,7 +292,8 @@ export interface Option<T> {
 }
 
 /** A row whose menu ticks any number of options, in `groups`, and stays open meanwhile; `text` says what
- * is ticked. First is `none`, ticked while nothing else is, which takes the rest off; last may be `more`,
+ * is ticked. First is `none`, ticked while nothing else is, unless what is ticked is `mixed` among those it is for, which takes
+ * the rest off; last may be `more`,
  * an action of its own that closes the menu, such as adding one not listed, which stays in view while
  * the rest scroll. A `chip` is one of those of a task in its details instead (docs/ui.md#详情), saying
  * `label` while nothing is ticked; its menu opens from elsewhere too, so `open` holds whether it is. */
@@ -303,6 +305,7 @@ export function MultiSelect<T extends string>({
   value,
   onChange,
   none,
+  mixed = false,
   more,
 }: {
   label: string;
@@ -312,6 +315,7 @@ export function MultiSelect<T extends string>({
   value: T[];
   onChange(v: T[]): void;
   none: string;
+  mixed?: boolean;
   more?: [string, () => void];
 }) {
   const root = useContext(RootContext);
@@ -327,7 +331,11 @@ export function MultiSelect<T extends string>({
   );
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger className={!chip ? "row pick" : value.length ? "set-chip" : "set-chip ghost"} aria-label={label} {...tap.trigger}>
+      <DropdownMenu.Trigger
+        className={!chip ? "row pick" : value.length ? "set-chip" : "set-chip ghost"}
+        aria-label={chip && !value.length ? label : `${label} ${text}`}
+        {...tap.trigger}
+      >
         {chip ? (
           <>
             <Icon of={chip.icon} size={16} />
@@ -346,7 +354,7 @@ export function MultiSelect<T extends string>({
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} collisionBoundary={safe} {...tap.content}>
           <div className="menu-scroll">
-            <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
+            <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0 && !mixed} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
               {none}
               {tick}
             </DropdownMenu.CheckboxItem>

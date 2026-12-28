@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use nexttodo_core::model::{AiJob, AiJobId, Date, FolderId, NoteText, TaskId};
+use nexttodo_core::model::{AiJob, AiJobId, CallState, Date, FolderId, JobState, MutationId, NoteText, RunId, TaskId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::columns::{columns, insert, names, row, update};
@@ -26,7 +26,8 @@ columns!(AiJob {
     apply,
     to_tidy,
     recap: json,
-    report
+    report,
+    plugins: json
 });
 
 /// The AI jobs in the subtree rooted at `id`, with whose they are.
@@ -95,6 +96,70 @@ pub fn update_job(c: &Connection, j: &AiJob) -> rusqlite::Result<()> {
 pub fn delete_job(c: &Connection, id: AiJobId) -> rusqlite::Result<()> {
     c.execute("DELETE FROM ai_jobs WHERE id = ?1", [id])?;
     Ok(())
+}
+
+/// Job `after`, `before` as change `id` found it: started, it is in the round that began; no longer running, in none.
+pub fn set_round(c: &Connection, id: MutationId, before: &AiJob, after: &AiJob) -> rusqlite::Result<()> {
+    let round = match (before.state, after.state) {
+        (JobState::Running, JobState::Running) => return Ok(()),
+        (_, JobState::Running) => Some(id),
+        _ => None,
+    };
+    c.execute("UPDATE ai_jobs SET run = ?2 WHERE id = ?1", params![after.id, round])?;
+    Ok(())
+}
+
+/// Whether job `id` is still in round `round`.
+pub fn in_round(c: &Connection, id: AiJobId, round: MutationId) -> rusqlite::Result<bool> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?1 AND run = ?2)", params![id, round], |r| r.get(0))
+}
+
+/// Call `call` begins here in round `round`, as run `run` of its action, `cut` being how it ended should it be cut short.
+pub fn begin_call(c: &Connection, round: MutationId, call: RunId, run: RunId, cut: &CallState) -> rusqlite::Result<()> {
+    c.execute("INSERT INTO ai_calls (run, round, call, ended) VALUES (?1, ?2, ?3, ?4)", params![run, round, call, written(cut)])?;
+    Ok(())
+}
+
+/// Change `id` was made in run `run`: the call that is, if it is one that goes on, made it.
+pub fn call_made(c: &Connection, run: RunId, id: MutationId) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE ai_calls SET ended = json_set(ended, '$.failed.made', json_insert(coalesce(ended -> '$.failed.made', '[]'), '$[#]', ?2))
+         WHERE run = ?1 AND ended -> '$.failed' NOTNULL
+           AND NOT EXISTS (SELECT 1 FROM json_each(ended, '$.failed.made') WHERE value = ?2)",
+        params![run, id],
+    )?;
+    Ok(())
+}
+
+/// How the call that is run `run` ended: while it goes on, as it would be cut short now. None once its round is over.
+pub fn call_of_run(c: &Connection, run: RunId) -> rusqlite::Result<Option<CallState>> {
+    Ok(c.query_row("SELECT ended FROM ai_calls WHERE run = ?1", [run], |r| r.get(0)).optional()?.map(read))
+}
+
+/// The call that is run `run` ended as `state`.
+pub fn end_call(c: &Connection, run: RunId, state: &CallState) -> rusqlite::Result<()> {
+    c.execute("UPDATE ai_calls SET ended = ?2 WHERE run = ?1", params![run, written(state)])?;
+    Ok(())
+}
+
+/// How call `call` of job `job` ended here in the round the job is in, none for one not begun.
+pub fn call_here(c: &Connection, job: AiJobId, call: RunId) -> rusqlite::Result<Option<CallState>> {
+    let here = "SELECT ended FROM ai_calls WHERE round = (SELECT run FROM ai_jobs WHERE id = ?1) AND call = ?2";
+    Ok(c.query_row(here, params![job, call], |r| r.get(0)).optional()?.map(read))
+}
+
+/// Forgets how the calls of round `round` went here, which is with their job.
+pub fn forget_calls(c: &Connection, round: MutationId) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM ai_calls WHERE round = ?1", [round])?;
+    Ok(())
+}
+
+fn written(state: &CallState) -> String {
+    serde_json::to_string(state).expect("it goes into JSON")
+}
+
+fn read(state: String) -> CallState {
+    serde_json::from_str(&state).expect("as it was written")
 }
 
 /// Whether job `id` is `user`'s.

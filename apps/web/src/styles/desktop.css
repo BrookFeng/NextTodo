@@ -1,5 +1,5 @@
-/* Clear of the system's bars where there are any, a tablet's say, and of the banners. */
-.app.desk { padding: var(--safe-top) 0 var(--safe-bottom); }
+/* Clear of the system's bars and the camera's hole where there are any, on a tablet say, and of the banners. */
+.app.desk { padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left); }
 .desk-cols { --side-w: var(--sidebar); --pane-w: var(--pane); position: relative; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--pane-w); height: 100%; transition: grid-template-columns .2s var(--ease); }
 .desk-cols.side-closed { --side-w: 0px; }
 .desk-cols.pane-closed { --pane-w: 0px; }
@@ -96,8 +96,8 @@
 .pane-scrim.on { opacity: 1; pointer-events: auto; }
 .detail-empty { height: 100%; display: grid; place-items: center; color: var(--on-surface-faint); font-size: 14px; text-align: center; padding: 32px; }
 /* Higher up in a lower window, as the date's panel just fits one 720 high. */
-.desk .modal { --top: clamp(24px, 40vh - 264px, 12vh); left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(var(--top) + var(--safe-top)); width: 440px; border-radius: 28px; max-height: calc(100vh - var(--top) - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
-.desk .modal.wide { width: clamp(440px, 56%, 640px); }
+.desk .modal { --top: clamp(24px, 40vh - 264px, 12vh); left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(var(--top) + var(--safe-top)); width: min(440px, 100% - 16px); border-radius: 28px; max-height: calc(100vh - var(--top) - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
+.desk .modal.wide { width: min(clamp(440px, 56%, 640px), 100% - 16px); }
 .desk .modal.enter { animation: dialog-in var(--in-card) var(--ease); }
 .desk .modal-scrim.leave { animation-duration: var(--out-card); }
 .desk .modal.leave, .desk .editor.leave { animation: dialog-out var(--out-card) var(--ease-exit) forwards; }
@@ -127,14 +127,30 @@
 /* A banner takes the top of the window, the buttons too: beside them, as high as the phone layout's bar. */
 .macos .banners > .banner:first-child { min-height: calc(56px / var(--zoom)); padding-left: calc(84px / var(--zoom)); }
 
-/* ---------- HarmonyOS app on a computer ---------- */
-/* The window's buttons are at the top right, over the page, as far down as `--system-top` (docs/harmonyos.md#电脑). The columns
-   go up to the top all the same; what is in the middle and the details starts that much lower as it takes to clear them. Under
-   a banner, which clears them itself, all is as anywhere. */
-.harmony-computer .app.desk:not(.with-banner) { --drop: max(0px, var(--system-top) - 24px); padding-top: 0; }
-.harmony-computer .desk:not(.with-banner) .main { padding-top: var(--drop); }
-.harmony-computer .desk:not(.with-banner) .detail-pane { padding-top: calc(var(--drop) + 6px); }
-.harmony-computer .desk:not(.with-banner) .side-closed > .side-toggle { top: calc(31px + var(--drop)); }
+/* ---------- the Windows app, and the HarmonyOS app on a computer ---------- */
+/* The window's buttons are at the top right, over the page, as far down as `--system-top` (docs/desktop.md#窗口和图标,
+   docs/harmonyos.md#电脑). The columns go up to the top all the same; what is in the middle and the details starts that much lower
+   as it takes to clear them. Under a banner, which clears them itself, all is as anywhere. */
+.buttons-right .app.desk:not(.with-banner) { --drop: max(0px, var(--system-top) - 24px); padding-top: 0; }
+.buttons-right .desk:not(.with-banner) .main { padding-top: var(--drop); }
+.buttons-right .desk:not(.with-banner) .detail-pane { padding-top: calc(var(--drop) + 6px); }
+.buttons-right .desk:not(.with-banner) .side-closed > .side-toggle { top: calc(31px + var(--drop)); }
+/* On Windows the page draws them (title-bar.ts), over all it shows, as large as the system's, which don't zoom with it: 46 by 32
+   in the window's points, as the window over them has it (src-tauri/src/title_bar.rs). */
+.windows { --zoom: 1; --safe-area-inset-top: calc(32px / var(--zoom)); }
+/* The bars that move the window are its title bar to WebView2 too, for a finger or a pen, which reach the page too late to drag it
+   by; but while something is over them, which would be out of reach with them. */
+.windows:not(:has(.scrim, .modal-scrim, .dialog-scrim, .grid-scrim, .pane-scrim.on, .viewer, [data-radix-popper-content-wrapper])) [data-tauri-drag-region="deep"] { app-region: drag; }
+.windows :is(a, button, input, textarea, select, label, summary, [role], [tabindex], [contenteditable], .col-edge) { app-region: no-drag; }
+.window-buttons { position: fixed; z-index: 80; top: 0; right: 0; display: flex; }
+.window-buttons button { display: grid; place-items: center; width: calc(46px / var(--zoom)); height: calc(32px / var(--zoom)); color: var(--on-surface); }
+.window-buttons.inactive button:not(.over) { color: var(--outline); }
+/* Over the picture viewer, black in every theme. */
+:root:has(.viewer) .window-buttons { --on-surface: #fff; --outline: rgba(255, 255, 255, .6); --press: rgba(255, 255, 255, .16); }
+.window-buttons .over { background: var(--press); }
+.window-buttons .close.over { background: #c42b1c; color: #fff; }
+.window-buttons .pressed svg { opacity: .6; }
+.window-buttons svg { width: calc(10px / var(--zoom)); height: calc(10px / var(--zoom)); fill: none; stroke: currentColor; }
 
 /* ---------- the desktop app's menu bar or tray panel ---------- */
 /* On macOS, Linux and Windows 10 the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */

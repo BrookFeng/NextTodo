@@ -274,6 +274,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Graph(args) => read("graph", given(args), j),
         Command::Log(args) => read("log", given(args), j),
         Command::Jobs => read("jobs", json!({}), j),
+        Command::AiNotes(AiNotesArgs { folder, text: None, clear: false }) => read("ai_notes", json!({ "folder": folder }), j),
+        Command::AiNotes(AiNotesArgs { folder, text, clear: _ }) => {
+            write("set_ai_note", json!({ "folder": folder, "text": text.unwrap_or_default() }), j)
+        }
         Command::Devices => read("devices", json!({}), j),
         Command::Plugins => read("plugins", json!({}), j),
         Command::Cards(args) => read("cards", given(args), j),
@@ -286,6 +290,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("scope", json!({ "plugin": plugin, "folders": folders }), j)
         }
         Command::AutoUpdate(AutoUpdateArgs { plugin, state }) => write("auto_update", json!({ "plugin": plugin, "on": state == "on" }), j),
+        Command::PluginAi(PluginAiArgs { plugin, ai }) => write("plugin_ai", json!({ "plugin": plugin, "use": ai }), j),
         Command::Install(InstallArgs { from, on }) => install(&from, on, j),
         Command::Rollback(args) => write("rollback", given(args), j),
         Command::Uninstall(args) => write("uninstall", given(args), j),
@@ -318,8 +323,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Reopen(args) => write("reopen", given(args), j),
         Command::Skip(args) => write("skip", given(args), j),
         Command::Snooze(args) => write("snooze", given(args), j),
-        Command::Pause(args) => write("pause", given(args), j),
-        Command::Resume(args) => write("resume", given(args), j),
+        Command::Pause(args) => write("pause", with_items(given(&args), &args.items), j),
+        Command::Resume(ResumeArgs { items }) => write("resume", with_items(json!({}), &items), j),
         Command::Mkdir(args) => write("mkdir", given(args), j),
         Command::Describe(DescribeArgs { folder, description, clear: _ }) => {
             write("describe", json!({ "folder": folder, "description": description.unwrap_or_default() }), j)
