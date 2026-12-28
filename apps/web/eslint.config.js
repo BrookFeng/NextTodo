@@ -61,6 +61,11 @@ export default defineConfig([
     rules: { "no-restricted-properties": ["error", ...missing.map((m) => ({ ...m, message: "Chromium 99 lacks it (docs/web.md#浏览器)." })), ...secureOnly] },
   },
   {
+    // Left there from trying one, the others would no longer run, or that one, and the checks pass all the same (AGENTS.md#测试).
+    files: ["src/**/*.test.ts"],
+    rules: { "no-restricted-properties": ["error", ...["test", "it", "describe"].flatMap((object) => ["only", "skip"].map((property) => ({ object, property })))] },
+  },
+  {
     // Not folders' own icons: a theme doesn't draw those.
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/ui/icons.tsx", "src/views/folder-look.tsx"],
