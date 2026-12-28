@@ -7,7 +7,7 @@ use nexttodo_core::model::{Date, Tag, Time};
 use serde_json::{Map, Value};
 
 use super::{CLAUSE_ENDS, Picked, Says, digit, is_han};
-use crate::tools::typed::{DueText, FESTIVALS, lunar_day_of, number};
+use crate::tools::typed::{BY_DAYS_OFF, DueText, FESTIVALS, lunar_day_of, number};
 
 /// What things to do begin with, of one character: enough to tell several of them from one with several things in it.
 const ACTIONS: &str = "买取寄去交洗修打发写看办订改问找做还借拿送约查收倒扔擦拖晒搬装换";
@@ -39,7 +39,7 @@ impl Says {
         }
         let none = |field: &str| tasks.iter().all(|t| t[field].is_null());
         let then = tasks.len() == 1 && self.reminds_then(&text(&tasks[0], "due"));
-        if self.has("a reminder") && none("remind") && !then {
+        if self.has("a reminder") && tasks.iter().all(|t| unset(&t["remind"])) && !then {
             doubts.push("原文说了提醒，却没有一项写 remind".to_owned());
         }
         let early = |r: &Value| match r.as_str() {
@@ -129,6 +129,9 @@ impl Says {
             let date = |field: &str| date(text(t, field).get(..10)?);
             let from_today = |day: &Date| self.today.as_ref().map(|today| day.days_after(today));
             if let Some(repeat) = t["repeat"].as_str() {
+                if every(repeat).1.starts_with('y') && ["每月", "每个月"].iter().any(|w| said.contains(w)) && !said.contains('年') {
+                    doubts.push(format!("“{title}”的 repeat 写成了每年：原文说的是每月，写 1m"));
+                }
                 if let Some(week) = this_week(said).filter(|_| ["workdays", "sixdays"].contains(&repeat)) {
                     doubts.push(format!("“{title}”是按大小周上班的日子做的，还是每个工作日？按大小周的，原文说了这周是哪种，写 {week}"));
                 }
@@ -171,7 +174,7 @@ impl Says {
             let mut each = listed(remind.take());
             *remind = if each.len() == 1 { each.remove(0) } else { Value::Array(each) };
         }
-        if alone && !fields.contains_key("remind") && self.reminds_then(&text(fields, "due")) {
+        if alone && fields.get("remind").is_none_or(unset) && self.reminds_then(&text(fields, "due")) {
             fields.insert("remind".into(), 0.into());
         }
         if alone && !self.tags.is_empty() && !fields.contains_key("tags") {
@@ -206,9 +209,16 @@ impl Says {
                 }
             });
         }
-        // `写脚本每周自动备份`: made once.
+        // On a day alone: at nine, as days ahead are.
+        each(fields.get_mut("remind"), |r| {
+            if let Some(day) = r.as_str().filter(|r| date(r).is_some() || r.starts_with("农历") && !r.contains(':')) {
+                *r = format!("{} 09:00", day.trim()).into();
+            }
+        });
+        // `写脚本每周自动备份`: made once; of several, what is made at least.
         let makes = ["写", "编写", "做", "配", "设", "搭", "建", "创建", "开发", "实现", "部署"];
-        if self.has("by itself") && makes.iter().any(|w| text(fields, "title").starts_with(w)) {
+        let made = alone || makes.iter().any(|w| text(fields, "title").starts_with(w));
+        if made && self.has("by itself") && fields.contains_key("repeat") {
             fields.remove("repeat");
             fields.remove("repeat_until");
             // Its first time, which a repeat has to have.
@@ -256,7 +266,12 @@ impl Says {
         }
         let Some(said) = self.text.as_deref() else { return };
         // By its name, or the days of both weeks written out.
-        let written_out = ["2w:1,2,3,4,5/1,2,3,4,5,6", "2w:1,2,3,4,5,6/1,2,3,4,5"].contains(&repeat.as_str());
+        let days = |week: &str| week.split(',').map(|day| day.trim().parse().unwrap_or(0)).collect::<Vec<u8>>();
+        let weeks = repeat.strip_prefix("2w:").and_then(|weeks| weeks.strip_suffix(BY_DAYS_OFF).unwrap_or(weeks).split_once('/'));
+        let written_out = weeks.map(|(one, other)| [days(one), days(other)]).is_some_and(|mut weeks| {
+            weeks.sort_by_key(Vec::len);
+            weeks == [vec![1, 2, 3, 4, 5], vec![1, 2, 3, 4, 5, 6]]
+        });
         if (["bigweek", "smallweek"].iter().any(|week| repeat.contains(week)) || written_out)
             && let Some(this) = this_week(said)
         {
@@ -316,6 +331,11 @@ fn conditional(text: &str) -> impl Iterator<Item = &str> {
 /// Whether `text` has a word of `of`, any two characters of it next to each other.
 fn overlaps(of: &str, text: &str) -> bool {
     of.chars().zip(of.chars().skip(1)).any(|(a, b)| text.contains(&format!("{a}{b}")))
+}
+
+/// Whether nothing is given, an empty list too.
+fn unset(value: &Value) -> bool {
+    value.is_null() || value.as_array().is_some_and(Vec::is_empty)
 }
 
 /// Does `f` to a field's value, or to each where it is a list.
@@ -568,6 +588,11 @@ mod tests {
                 json!({ "title": "写日报", "due": "2026-11-04", "repeat": "workdays" }),
             ),
             ("除夕吃年夜饭", json!({ "title": "吃年夜饭", "due": "农历十月十八" }), json!({ "title": "吃年夜饭", "due": "农历除夕" })),
+            (
+                "每月最后一个周五开月会",
+                json!({ "title": "开月会", "due": "2026-11-27", "repeat": "1y:-1fr" }),
+                json!({ "title": "开月会", "due": "2026-11-27", "repeat": "1m:-1fr" }),
+            ),
             ("正月十五看花灯", json!({ "title": "看花灯" }), json!({ "title": "看花灯", "due": "农历正月十五" })),
             (
                 "明天下午三点提醒我取快递",
@@ -694,8 +719,31 @@ mod tests {
             held(says("提前一天提醒我开会"), json!({ "remind": ["1d 00:00", "2026-12-24 00:00", "start 0"] }))["remind"],
             json!(["1d", "2026-12-24 09:00", "start 0"])
         );
+        let days = json!({ "due": "农历八月十五", "remind": ["农历八月十四", "2026-09-24"] });
+        assert_eq!(held(says("中秋前一天提醒我"), days)["remind"], json!(["农历八月十四 09:00", "2026-09-24 09:00"]));
         for text in ["两小时后提醒我关火", "两个钟头后提醒我关火"] {
             assert_eq!(held(says(text), json!({ "due": "2026-11-04 18:30" }))["due"], "2026-11-04 18:30", "{text}");
+        }
+        for (text, written, until) in [
+            (
+                "大小周，这周是小周，上班日填工时表",
+                json!({ "due": "2026-11-04", "repeat": "smallweek", "repeat_until": "2026-11-04" }),
+                Value::Null,
+            ),
+            (
+                "从下周开始，每周三和导师碰进度，这周先不碰",
+                json!({ "due": "2026-11-11", "repeat": "1w", "repeat_until": "2026-11-13" }),
+                Value::Null,
+            ),
+            ("这学期的周三上课", json!({ "due": "2026-11-04", "repeat": "1w", "repeat_until": "2027-01-13" }), json!("2027-01-13")),
+            ("这个月周五都要开会", json!({ "due": "2026-11-27", "repeat": "1w:5", "repeat_until": "2026-11-30" }), json!("2026-11-30")),
+            (
+                "每周三上课，到 11 月 13 号",
+                json!({ "due": "2026-11-11", "repeat": "1w", "repeat_until": "2026-11-13" }),
+                json!("2026-11-13"),
+            ),
+        ] {
+            assert_eq!(held(says(text), written)["repeat_until"], until, "{text}");
         }
         // Of the one thing, at the time it is due; and the day before, as said, though it was reckoned out.
         assert_eq!(
@@ -721,12 +769,19 @@ mod tests {
             ("11 月 5 日 20 点提醒我 6 日 16 点复核前一天的日志", json!({ "due": "2026-11-06 16:00", "remind": "2026-11-05 20:00" })),
             ("每天定时做饭", json!({ "title": "做饭", "due": "2026-11-04", "repeat": "1d" })),
             ("每天自动提醒我写日报", json!({ "title": "写日报", "due": "2026-11-04", "repeat": "1d" })),
+            ("每周自动扣费前看一下余额", json!({ "title": "看余额", "due": "2026-11-04", "repeat": "1w" })),
+            ("每天自动备份完检查一下结果", json!({ "title": "检查备份结果", "due": "2026-11-04", "repeat": "1d" })),
+            ("写个脚本每天自动备份完检查一下结果", json!({ "title": "检查备份结果", "due": "2026-11-04", "repeat": "1d" })),
+            ("写个脚本每天自动备份，备份后都要我检查结果", json!({ "title": "检查备份结果", "due": "2026-11-04", "repeat": "1d" })),
+            ("核对每天自动生成的报表", json!({ "title": "核对报表", "due": "2026-11-04", "repeat": "1d" })),
         ] {
             assert_eq!(held(says(text), fields.clone()), fields, "{text}");
         }
         for text in ["明天下午三点提醒我开会", "明天下午三点开会，到时候提醒我", "明天下午三点开会，记得提醒我一下"]
         {
-            assert_eq!(held(says(text), json!({ "due": "2026-11-05 15:00" }))["remind"], 0, "{text}");
+            for written in [json!({ "due": "2026-11-05 15:00" }), json!({ "due": "2026-11-05 15:00", "remind": [] })] {
+                assert_eq!(held(says(text), written)["remind"], 0, "{text}");
+            }
         }
         // Of several, which it is said of isn't told.
         let mut meeting = json!({ "title": "开会", "due": "2026-11-07", "remind": "2026-11-06 20:00" });
@@ -749,6 +804,11 @@ mod tests {
         let script = json!({ "title": "写脚本每天自动备份", "due": "2026-11-04", "repeat": "1d" });
         assert_eq!(held(says("写个脚本每天自动备份"), script.clone()), json!({ "title": "写脚本每天自动备份" }));
         assert_eq!(held(says("周三前写个脚本每天自动备份"), script)["due"], "2026-11-04");
+        let mut script = json!({ "title": "写每周自动备份的脚本", "due": "2026-11-04", "repeat": "1w" });
+        says("确认能不能导出，能的话写个脚本每周自动备份一次").hold(script.as_object_mut().unwrap(), false);
+        assert_eq!(script, json!({ "title": "写每周自动备份的脚本" }));
+        let merged = json!({ "title": "确认能否导出，能则写脚本备份", "due": "2026-11-04", "repeat": "1w" });
+        assert_eq!(held(says("确认能不能导出，能的话写个脚本每周自动备份一次"), merged)["repeat"], Value::Null);
         // Of which day one later than it is due is, or who does it each week, a machine can't tell.
         for (text, fields) in [
             ("明天上午九点交报告，晚上八点提醒我确认收件", json!({ "due": "2026-11-05 09:00", "remind": "20:00" })),
@@ -773,6 +833,7 @@ mod tests {
             "这个月 天天跑步",
             "整个假期我都要每天跑步",
             "每周三上课，共 8 次",
+            "每周三上课，上 8 节",
         ] {
             assert_eq!(held(says(text), until.clone()), until, "{text}");
         }
@@ -802,7 +863,7 @@ mod tests {
         let small = |repeat: &str| {
             held(says("大小周，这周是小周，上班日打卡；另外每两周周日整理账单"), json!({ "repeat": repeat }))["repeat"].clone()
         };
-        for written in ["bigweek", "bigweek,smallweek", "2w:1,2,3,4,5/1,2,3,4,5,6"] {
+        for written in ["bigweek", "bigweek,smallweek", "2w:1,2,3,4,5/1,2,3,4,5,6", "2w:1,2,3,4,5,6/1,2,3,4,5-holidays"] {
             assert_eq!(small(written), "smallweek", "{written}");
         }
         for other in ["2w:7", "2w:1,2,3,4,5", "2w:1,2,3,4,5/2,3,4,5,6"] {

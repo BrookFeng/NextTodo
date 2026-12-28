@@ -31,7 +31,24 @@ const WORDS: [(&str, &[&str]); 23] = [
     ("start", &["才", "起", "开始", "后", "等", "再", "到", "开放", "开售", "开抢", "生效"]),
     (
         "remind",
-        &["提醒", "记得", "记着", "别忘", "不要忘", "叫我", "喊我", "催我", "通知我", "告诉我", "跟我说", "闹钟", "闹铃", "提前", "到时候"],
+        &[
+            "提醒",
+            "记得",
+            "记着",
+            "别忘",
+            "不要忘",
+            "叫我",
+            "喊我",
+            "催我",
+            "通知我",
+            "告诉我",
+            "跟我说",
+            "闹钟",
+            "铃",
+            "推送",
+            "提前",
+            "到时候",
+        ],
     ),
     // Of what takes some time: its end, for a reminder by that.
     ("ending", &["结束", "散会", "下课", "收工", "打烊", "关门"]),
@@ -89,8 +106,8 @@ const WORDS: [(&str, &[&str]); 23] = [
             "期间", "元旦", "春节", "国庆",
         ],
     ),
-    // Besides an end said in so many words (`ends`): some time it may be all through.
-    ("until", &["这个月", "这月", "本月", "这周", "本周", "这星期", "这礼拜", "今年", "学期", "假", "期间", "整个"]),
+    // Besides an end said in so many words (`ends`), and so many times: some time it may be all through.
+    ("until", &["这个月", "这月", "本月", "今年", "学期", "假", "期间", "整个"]),
     (
         "lunar",
         &[
@@ -191,7 +208,7 @@ impl Says {
                 ("repeat", weekdays(&text)),
                 ("from", pair(&text, |a, b| digit(a) && b == '月')),
                 ("tag", pair(&text, |a, b| "#＃".contains(a) && !b.is_ascii_digit() || a == '标' && b != '题')),
-                ("until", end),
+                ("until", end || pair(&text, |a, b| digit(a) && !"一1".contains(a) && "次节遍回场堂".contains(b))),
                 ("an end", end),
                 ("a day", named_day(&asked)),
                 ("each time", pair(&asked, |a, b| a == '每' && (digit(b) || "天日周星礼月年季个晚早隔".contains(b)))),
@@ -369,11 +386,14 @@ fn reminded_the_day_before(text: &str) -> bool {
     ["前一天", "前一晚", "头天"].iter().any(|day| text.split(day).skip(1).any(asks))
 }
 
-/// Whether all `text` says is done every so often goes on by itself: `每周自动备份`, `每天凌晨自动跑`; not `每天自动提醒我`, of what one does.
+/// Whether all `text` says is done every so often is to go on by itself, once it is made to: `写个脚本每周自动备份`; not where one does
+/// something with it each time, `每天自动备份完看一下结果`.
 fn by_itself(text: &str) -> bool {
-    let tells = |what: &str| ["提醒", "通知", "叫", "喊", "推送", "弹", "响"].iter().any(|w| what.starts_with(w));
-    text.contains('每')
-        && text.split('每').skip(1).all(|then| after_when(then).strip_prefix("自动").is_some_and(|what| !tells(what.trim_start())))
+    const MADE: [&str; 7] = ["脚本", "程序", "定时任务", "自动化", "快捷指令", "机器人", "流水线"];
+    const ONES_OWN: [&str; 15] = ["提醒", "通知", "叫", "喊", "推送", "弹", "响", "前", "后", "完", "时", "再", "就", "要", "的"];
+    let alone = |then: &str| after_when(then).strip_prefix("自动").is_some_and(|rest| !ONES_OWN.iter().any(|w| rest.contains(w)));
+    let other = ["天天", "工作日", "上班日", "隔", "定期"].iter().any(|w| text.contains(w));
+    text.contains('每') && !other && MADE.iter().any(|w| text.contains(w)) && text.split('每').skip(1).all(alone)
 }
 
 /// Whether `text` says till when, or for how long, something goes on: `到 12 月 20 号`, `坚持 21 天`, `考试前每天`, `这个月，天天`.
@@ -538,16 +558,14 @@ mod tests {
                     "每天背单词，做 30 天",
                     "每天遛狗，两个月",
                     "这学期的每个周三上课",
+                    "每周三上课，上 8 节",
                 ],
-                &[
-                    "每周五交周报",
-                    "每天把日报发到群里",
-                    "每 3 天浇一次花",
-                    "两周一次大扫除",
-                    "三天后开始每天跑步",
-                    "2026 年 12 月 3 日起每天打卡",
-                    "一天三次，每次一片",
-                ],
+                &["每周五交周报", "每天把日报发到群里", "三天后开始每天跑步", "2026 年 12 月 3 日起每天打卡"],
+            ),
+            (
+                "an end",
+                &["每天背单词，到 12 月 20 号", "每天背单词，做 30 天", "这个月，每天跑步"],
+                &["这学期的周三上课", "每 3 天浇一次花", "两周一次大扫除", "三天后开始每天跑步", "一天三次，每次一片"],
             ),
             ("lunar", &["除夕吃年夜饭", "初一上香", "二月二剪头发"], &["写初稿", "年初体检"]),
             ("done", &["昨天开了组会", "论文交了"], &["周六买菜"]),
