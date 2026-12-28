@@ -177,6 +177,11 @@ rules() {
     echo "$hashes"
     bad=1
   fi
+  # WebView2 makes a window of the system's for each element marked with it, and a few dozen hold the app up (docs/desktop.md#窗口和图标).
+  if git grep -nE 'app-region *:' -- apps/web packages; then
+    echo "不用 app-region：Windows 上会让窗口卡住，拖动见 apps/web/src/title-bar.ts"
+    bad=1
+  fi
   return $bad
 }
 
