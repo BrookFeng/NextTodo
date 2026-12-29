@@ -12,13 +12,17 @@ import type { FilterDue } from "./api/types/FilterDue";
 import type { FilterPageId } from "./api/types/FilterPageId";
 import type { FilterState } from "./api/types/FilterState";
 import type { FolderId } from "./api/types/FolderId";
+import type { Op } from "./api/types/Op";
 import type { PluginId } from "./api/types/PluginId";
 import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
-import type { Board, FolderPicks } from "./domain/board";
+import { Rejected, apply } from "./domain/apply";
+import { Board, type FolderPicks } from "./domain/board";
 import type { DoneOn, Shows } from "./domain/calendar";
+import { fromSnapshot, toSnapshot } from "./domain/data";
 import { day, formatToday } from "./domain/dates";
 import { daysBefore, plus } from "./domain/repeat";
+import { pastUntil, rescheduled } from "./domain/reschedule";
 import { widgetLabel } from "./desktop";
 import { keep, keysFrom, onKept } from "./kept";
 import { pluginsHere } from "./plugins/on-device";
@@ -28,8 +32,11 @@ import { tr } from "./i18n";
 export interface NextFilter extends FolderPicks {
   direct: boolean;
   /** By when it is to be done, by the deadline each task is to make (docs/design/dates.md#后续的截止); none for any time,
-   * as for the calendar and the recap, which have days of their own. */
+   * as for the calendar and the recap, which have days of their own. For `week`, how many days ahead where not 7; and
+   * whether those with no deadline are picked too, where it is one of days. */
   due?: FilterDue;
+  days?: number;
+  undated?: boolean;
   /** Only the tasks starred (docs/design/tags.md#星标). */
   starred: boolean;
   /** None for any. */
@@ -48,6 +55,8 @@ export interface NextFilter extends FolderPicks {
   state?: FilterState;
 }
 
+type TaskUpdate = Extract<Op, { op: "task.update" }>;
+
 /** What only a filter's page picks by. */
 const MORE = ["every_tag", "assignee", "idle", "state"] as const;
 type More = Pick<NextFilter, (typeof MORE)[number]>;
@@ -62,7 +71,7 @@ export type BadgePicks = Record<PluginId, string[]>;
 export const ALL: NextFilter = { folders: [null], except_folders: [], direct: false, starred: false, tags: [], except_tags: [] };
 
 /** What takes a filter back to that, by when and its badges too, which it has only when picked by some. */
-export const NO_FILTER: Partial<NextFilter> = { ...ALL, due: undefined, badges: undefined, except_badges: undefined, every_tag: undefined, assignee: undefined, idle: undefined, state: undefined };
+export const NO_FILTER: Partial<NextFilter> = { ...ALL, due: undefined, days: undefined, undated: undefined, badges: undefined, except_badges: undefined, every_tag: undefined, assignee: undefined, idle: undefined, state: undefined };
 
 /** Whether `folders` ticked are the root alone, all of them unless `direct`. */
 const everywhere = (folders: readonly (FolderId | null)[]) => folders.length === 1 && folders[0] === null;
@@ -107,6 +116,22 @@ export function tickList<T>(ticks: Ticks<T>, xs: T[], on: boolean): Ticks<T> {
   return besides(ticks.only).length ? { only: besides(ticks.only), except: ticks.except } : null;
 }
 
+/** By when what a filter picks is to be done, with what goes with it. */
+export type ByDue = Pick<NextFilter, "due" | "days" | "undated">;
+
+/** How far ahead `week` goes unless told. */
+export const WEEK_DAYS = 7;
+
+/** `by` with only what counts where it picks by that: a filter keeps the rest for when it does again. */
+export const byDue = ({ due, days, undated }: ByDue): ByDue => ({
+  ...(due && { due }),
+  ...(due === "week" && days !== undefined && days !== WEEK_DAYS && { days }),
+  ...(due && due !== "none" && undated && { undated }),
+});
+
+/** What was picked of when, `by`, as long as that comes to what `f` has: once `f` is changed elsewhere, what it has then. */
+export const stillPicked = (by: ByDue, f: ByDue): ByDue => (sameDue(byDue(by), byDue(f)) ? by : f);
+
 /** What a widget lists: a filter by no badges. */
 export type WidgetFilter = Omit<NextFilter, "badges" | "except_badges" | keyof More>;
 
@@ -114,9 +139,10 @@ export type WidgetFilter = Omit<NextFilter, "badges" | "except_badges" | keyof M
 export type FilterPage = "next" | "calendar" | "recap";
 
 /** What a page shows or not besides what its filter picks: the calendar the times repeating tasks will be due later and
- * what has ended (docs/ui/calendar.md), the recap the descriptions (docs/ui/recap.md). By default, on whose page. */
-export type Shown = "later" | "ended" | "descriptions";
-const SHOWN: Record<Shown, [FilterPage, boolean]> = { later: ["calendar", true], ended: ["calendar", true], descriptions: ["recap", false] };
+ * what has ended (docs/ui/calendar.md), the recap what is yet to be done and the descriptions (docs/ui/recap.md). By default, on
+ * whose page. */
+export type Shown = "later" | "ended" | "todo" | "descriptions";
+const SHOWN: Record<Shown, [FilterPage, boolean]> = { later: ["calendar", true], ended: ["calendar", true], todo: ["recap", false], descriptions: ["recap", false] };
 
 const PAGES: FilterPage[] = ["next", "calendar", "recap"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile/calendar.ts`).
@@ -131,7 +157,7 @@ const key = (part: Part | Shown, page: FilterPage, user: string, label: string |
 
 /** Calls `l` whenever a filter changes, in this window or another. */
 export const onFilters = (l: () => void) =>
-  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|direct|due|starred|later|ended|descriptions):/.test(key)) && l());
+  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|direct|due|days|undated|starred|later|ended|todo|descriptions):/.test(key)) && l());
 
 function stored(page: FilterPage, user: string, label = widgetLabel) {
   const get = (part: Part) => localStorage.getItem(key(part, page, user, label));
@@ -141,7 +167,7 @@ function stored(page: FilterPage, user: string, label = widgetLabel) {
     except_folders: get("except_folders"),
     direct: get("direct"),
     // The calendar and the recap have days of their own.
-    due: page === "next" ? get("due") : null,
+    ...(page === "next" ? { due: get("due"), days: get("days"), undated: get("undated") } : { due: null, days: null, undated: null }),
     starred: get("starred"),
     tags: get("tags"),
     except_tags: get("except_tags"),
@@ -180,6 +206,8 @@ function live(board: Board, f: NextFilter, paused: Paused): NextFilter {
     except_folders,
     direct,
     ...(f.due && { due: f.due }),
+    ...(f.days !== undefined && { days: f.days }),
+    ...(f.undated && { undated: true }),
     starred: f.starred,
     tags: f.tags,
     except_tags: f.except_tags,
@@ -194,6 +222,8 @@ const parsed = (k: Kept): NextFilter => ({
   except_folders: JSON.parse(k.except_folders ?? "[]") as FolderId[],
   direct: k.direct !== null,
   ...(k.due !== null && { due: JSON.parse(k.due) as FilterDue }),
+  ...(k.days !== null && { days: JSON.parse(k.days) as number }),
+  ...(k.undated !== null && { undated: true }),
   starred: k.starred !== null,
   tags: JSON.parse(k.tags ?? "[]") as Tag[],
   except_tags: JSON.parse(k.except_tags ?? "[]") as Tag[],
@@ -216,13 +246,15 @@ export function widgetFilter(board: Board, chosen?: string): WidgetFilter {
 }
 
 /** `filter` as a widget keeps it, none for all: as the app picked it, to be handed the lists of. */
-export function chosenFilter({ folders, except_folders, direct, due, starred, tags, except_tags }: WidgetFilter) {
+export function chosenFilter({ folders, except_folders, direct, due, days, undated, starred, tags, except_tags }: WidgetFilter) {
   if (!narrows({ folders, except_folders, direct, due, starred, tags, except_tags })) return undefined;
   return JSON.stringify({
     folders,
     ...(except_folders.length > 0 && { except_folders }),
     ...(direct && { direct }),
     ...(due && { due }),
+    ...(days !== undefined && { days }),
+    ...(undated && { undated }),
     ...(starred && { starred }),
     tags,
     ...(except_tags.length > 0 && { except_tags }),
@@ -234,11 +266,12 @@ export function chosenFilter({ folders, except_folders, direct, due, starred, ta
 export const showingPage = (page: FilterPageId) => JSON.stringify({ page });
 export const pageShown = (chosen?: string): FilterPageId | undefined => (chosen === undefined ? undefined : (JSON.parse(chosen) as { page?: FilterPageId }).page);
 
-/** Whether what is to be made on `date`, none without a deadline, is `due` as of `today`, as “接下来” groups it. */
-export function isDue(due: FilterDue | undefined, date: string | undefined, today: string): boolean {
+/** Whether what is to be made on `date`, none without a deadline, is due as `by` has it as of `today`. */
+export function isDue({ due, days = WEEK_DAYS, undated }: ByDue, date: string | undefined, today: string): boolean {
   if (due === undefined) return true;
-  if (due === "none" || date === undefined) return due === "none" && date === undefined;
-  return due === "tomorrow" ? date === plus(today, 1) : date <= (due === "today" ? today : plus(today, 7));
+  if (date === undefined) return due === "none" || !!undated;
+  if (due === "none") return false;
+  return due === "tomorrow" ? date === plus(today, 1) : date <= (due === "today" ? today : plus(today, days));
 }
 
 /** `page`'s filter; in the desktop widget `label`, the widget's. */
@@ -252,13 +285,13 @@ export function useFilter(board: Board, page: FilterPage, label = widgetLabel): 
  * widget's. */
 export function setFilter(user: string, page: FilterPage, to: Partial<NextFilter>, label = widgetLabel) {
   // Each part none when it picks all.
-  const put = (part: Part, value: object | string | true | null) => keep(key(part, page, user, label), value && JSON.stringify(value));
+  const put = (part: Part, value: object | string | number | true | null) => keep(key(part, page, user, label), value ? JSON.stringify(value) : null);
   const listed = <T>(list: T[]) => (list.length ? list : null);
   if (to.folders) put("folders", everywhere(to.folders) ? null : to.folders);
   if (to.except_folders) put("except_folders", listed(to.except_folders));
   if (to.direct !== undefined) put("direct", to.direct || null);
   // The calendar and the recap have days of their own.
-  if ("due" in to && page === "next") put("due", to.due ?? null);
+  if (page === "next") for (const part of ["due", "days", "undated"] as const) if (part in to) put(part, to[part] || null);
   if (to.starred !== undefined) put("starred", to.starred || null);
   if (to.tags) put("tags", listed(to.tags));
   if (to.except_tags) put("except_tags", listed(to.except_tags));
@@ -291,7 +324,7 @@ export function takeOverWithin() {
 /** The desktop widget `label` is taken off: its filters go, each user's. */
 export const forgetWidgetFilter = (label: string) =>
   Object.keys(localStorage)
-    .filter((k) => ["folders", "except_folders", "direct", "due", "starred", "tags", "except_tags"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
+    .filter((k) => ["folders", "except_folders", "direct", "due", "days", "undated", "starred", "tags", "except_tags"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
     .forEach((k) => keep(k, null));
 
 /** On this device, a tag renamed keeps its place in the filters under its new name `to`, the desktop
@@ -394,14 +427,17 @@ export function useListedBy(board: Board, of?: PagedFilter): NextFilter {
 
 /** Whether `filter` lets a task through to “接下来”, today or, should it rest (`restsIn`), tomorrow. */
 export const letsThrough = (board: Board, filter: NextFilter) => (t: Task) =>
-  passes(board, filter, t, true) && isDue(filter.due, board.making(t)?.date, board.now.today);
+  passes(board, filter, t, true) && isDue(filter, board.making(t)?.date, board.now.today);
 
-/** Whether a task is back in “接下来” tomorrow, with its next time: one repeating, done today; but where `filter` picks by
- * the days to come (docs/design.md#接下来). */
+/** Whether a repeating task is done with for today: its time was done today, and the next is a later day's. */
+export const doneWith = (board: Board) => (t: Task) => board.doneToday(t, board.now.today) && board.making(t)!.date > board.now.today;
+
+/** Whether a task is back in “接下来” tomorrow, with its next time: one done with for today, as the user has set; but where
+ * `filter` picks by the days to come (docs/design.md#接下来). */
 export function restsIn(board: Board, filter: NextFilter) {
-  const { today } = board.now;
-  const ahead = filter.due === "tomorrow" || filter.due === "week";
-  return (t: Task) => !ahead && board.doneToday(t, today) && board.making(t)!.date > today;
+  const rest = board.snapshot.prefs?.rest_repeats === true && filter.due !== "tomorrow" && filter.due !== "week";
+  const done = doneWith(board);
+  return (t: Task) => rest && done(t);
 }
 
 /** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, put aside
@@ -411,6 +447,66 @@ export function listedIn(board: Board, filter: NextFilter) {
   const { state } = filter;
   const held = (t: Task) => ["waiting", "paused", "archived"].includes(board.status(t));
   return (t: Task) => (state === undefined || held(t) === (state === "waiting")) && lets(t) && !rests(t);
+}
+
+/** `board` as `op`, made now, leaves it, with all that goes with it: a start put off with the deadline, what it depends on left
+ * behind in another place, when it was changed; null where it can't be made. */
+function afterwards(board: Board, op: TaskUpdate): Board | null {
+  const d = fromSnapshot(board.snapshot);
+  try {
+    apply(d, [op], { me: board.me, now: Date.now(), local: board.now, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined });
+  } catch (e) {
+    if (e instanceof Rejected) return null;
+    throw e;
+  }
+  return new Board({ ...board.snapshot, ...toSnapshot(d) }, board.now, board.me);
+}
+
+/** What has the page of `filter` list task `t`, dropped on it (docs/ui/drag.md): due on its day, one overdue on today's too, and
+ * what it lacks of the star, tags and folder one added there has. Null where there is nothing to change; where that isn't one
+ * thing, as some day of the next 7, one of two tags or one of two folders; and where something else keeps it out still, as who
+ * it is assigned to, or as the change itself does, one put off to tomorrow not being what can be done today. */
+export function putOn(board: Board, filter: NextFilter, t: Task): TaskUpdate | null {
+  if (!board.active(t) || !board.mine(t)) return null;
+  const { due, starred, tags, every_tag, folders, direct } = filter;
+  const op: TaskUpdate = { op: "task.update", id: t.id };
+  if (due === "today" || due === "tomorrow") {
+    const date = due === "today" ? board.now.today : plus(board.now.today, 1);
+    if (pastUntil(t, date)) return null;
+    Object.assign(op, rescheduled(board, t, date));
+  } else if (!isDue(filter, board.making(t)?.date, board.now.today)) {
+    if (due === "week" || t.due?.repeat) return null;
+    op.due = null;
+  }
+  if (starred && !t.starred) op.starred = true;
+  const lacks = tags.filter((g) => !t.tags?.includes(g));
+  if (every_tag ? lacks.length : lacks.length === tags.length && lacks.length) {
+    if (!every_tag && tags.length > 1) return null;
+    op.tag = lacks;
+  }
+  if (!board.picks(t.folder_id, filter, true)) {
+    // The root with what is in it is no place to go to: it is one taken out of it that keeps `t` out.
+    if (folders.length !== 1 || (folders[0] === null && !direct) || !board.canPut(t, folders[0])) return null;
+    op.folder_id = folders[0];
+  }
+  if (Object.keys(op).length <= 2) return null;
+  const then = afterwards(board, op);
+  return then && [...readyIn(then, filter), ...waitingIn(then, filter)].some((x) => x.id === t.id) ? op : null;
+}
+
+const judged = new WeakMap<Board, Map<string, boolean>>();
+
+/** Whether the page of `to` lists task `t` once dropped on it (`putOn`). Held over it, that is asked at every move, and looked into
+ * once: a board is made of what it would be. */
+export function takesIn(board: Board, to: PagedFilter, t: Task): boolean {
+  const known = judged.get(board) ?? new Map<string, boolean>();
+  judged.set(board, known);
+  // The filter as it is now: the page goes by no plugin's badges while plugins are paused.
+  const filter = pageFilter(board, to);
+  const key = JSON.stringify([t.id, filter]);
+  const takes = known.get(key) ?? putOn(board, filter, t) !== null;
+  known.set(key, takes);
+  return takes;
 }
 
 /** The ready tasks `filter` lets through to “接下来”. */
@@ -429,7 +525,7 @@ export const endedIn = (board: Board, filter: NextFilter): Task[] =>
 /** Of what was done, `done`, what `filter` lets through to “接下来”: a time of one repeating by when that was due. */
 export const doneIn = (board: Board, filter: NextFilter, done: DoneOn[]): DoneOn[] =>
   done.filter(({ task, record }) =>
-    record ? passes(board, filter, task, true) && isDue(filter.due, record.due, board.now.today) : listedIn(board, filter)(task),
+    record ? passes(board, filter, task, true) && isDue(filter, record.due, board.now.today) : listedIn(board, filter)(task),
   );
 
 /** What a filter saved, or a way's (views/Channels.tsx), picks by. */
@@ -440,6 +536,8 @@ const asSaved = (f: Saved): NextFilter => ({
   except_folders: f.except_folders ?? [],
   direct: !!f.direct,
   due: f.due,
+  days: f.days,
+  undated: f.undated,
   starred: !!f.starred,
   tags: f.tags ?? [],
   except_tags: f.except_tags ?? [],
@@ -463,19 +561,22 @@ export function pageCounts(board: Board, pages: readonly PagedFilter[]): Readonl
 }
 
 /** What the page of a filter called `name`, picking `filter`, says besides that: the day today's or tomorrow's is for, or
- * the last of the next seven, and what else it picks by. */
+ * the last of the days ahead, and what else it picks by. */
 export function pageLine(board: Board, name: string, filter: NextFilter): string {
-  const { due } = filter;
+  const { due, days = WEEK_DAYS, undated } = byDue(filter);
   const parts = filterParts(board, filter);
   const on = (away: number) => formatToday(day(plus(board.now.today, away)));
-  if (due && due !== "none") parts[0] = due === "week" ? tr("截至 {{date}}", { date: on(7) }) : on(due === "today" ? 0 : 1);
+  if (due && due !== "none") {
+    const by = due === "week" ? tr("截至 {{date}}", { date: on(days) }) : on(due === "today" ? 0 : 1);
+    parts[0] = undated ? tr("{{due}}和无截止", { due: by }) : by;
+  }
   const line = parts.join(" · ") || tr("全部");
   return line === name ? "" : line;
 }
 
 /** `filter` as one is saved: what it leaves out of all, none when nothing. */
 export const keptFilter = (f: NextFilter): Saved => ({
-  ...(f.due && { due: f.due }),
+  ...byDue(f),
   ...(!everywhere(f.folders) && { folders: f.folders }),
   ...(f.direct && { direct: true }),
   ...(f.except_folders.length > 0 && { except_folders: f.except_folders }),
@@ -499,12 +600,14 @@ const same = <T>(a: T[], b: T[]) => a.length === b.length && a.every((x) => b.in
 
 const sameBadges = (a: BadgePicks = {}, b: BadgePicks = {}) => same(Object.keys(a), Object.keys(b)) && Object.entries(a).every(([p, texts]) => same(texts, b[p]));
 
+const sameDue = (a: ByDue, b: ByDue) => a.due === b.due && a.days === b.days && a.undated === b.undated;
+
 /** Whether two filters let the same through. */
 export const sameFilter = (a: NextFilter, b: NextFilter) =>
   same(a.folders, b.folders) &&
   same(a.except_folders, b.except_folders) &&
   a.direct === b.direct &&
-  a.due === b.due &&
+  sameDue(byDue(a), byDue(b)) &&
   a.starred === b.starred &&
   same(a.tags, b.tags) &&
   same(a.except_tags, b.except_tags) &&
@@ -522,14 +625,21 @@ export const folderParts = (board: Board, picks: FolderPicks) => [
   ...picks.except_folders.map((f) => out(board.folderName(f))),
 ];
 
-export const dueName = (due: FilterDue) => ({ today: tr("今天"), tomorrow: tr("明天"), week: tr("7 天内"), none: tr("无截止") })[due];
+export const dueName = (due: FilterDue, days = WEEK_DAYS) =>
+  ({ today: tr("今天"), tomorrow: tr("明天"), week: tr("{{count}} 天内", { count: days }), none: tr("无截止") })[due];
+
+/** `7 天内`, or with those of no deadline too, `7 天内和无截止`. */
+function dueParts(filter: ByDue) {
+  const { due, days, undated } = byDue(filter);
+  return due ? [undated ? tr("{{due}}和无截止", { due: dueName(due, days) }) : dueName(due, days)] : [];
+}
 
 export const stateName = (state: FilterState) => (state === "ready" ? tr("可做") : tr("等待中"));
 
 /** What `filter` picks: by when it is due, the folders, then `标星`, the tags as `#早上`, all of them joined as
  * `#早上+#电话`, then the badges' texts, each with those taken out after those ticked, as `不含 #广告`; then `moreParts`. */
 export const filterParts = (board: Board, filter: NextFilter) => [
-  ...(filter.due ? [dueName(filter.due)] : []),
+  ...dueParts(filter),
   ...folderParts(board, filter),
   ...(filter.starred ? [tr("标星", { context: "filter" })] : []),
   ...(filter.every_tag ? [filter.tags.map((g) => `#${g}`).join("+")] : filter.tags.map((g) => `#${g}`)),

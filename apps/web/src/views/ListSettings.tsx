@@ -59,6 +59,12 @@ export function Lists() {
           value={prefs.keep_chains === undefined ? "folders" : prefs.keep_chains ? "all" : "none"}
           onChange={(v) => setPrefs({ keep_chains: v === "folders" ? null : v === "all" })}
         />
+        <Switch
+          label={tr("重复事项做完后立即列出下一次")}
+          sub={tr("关闭后，下一次从第二天起再出现在“接下来”中")}
+          on={prefs.rest_repeats !== true}
+          onChange={(on) => setPrefs({ rest_repeats: on ? null : true })}
+        />
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />

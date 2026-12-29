@@ -36,7 +36,7 @@ export const ABOUT: Record<BuiltInPlugin, [string, string]> = {
   ai: [tr("AI 整理"), tr("用 AI 添加事项、整理文件夹、识别图片和总结回顾")],
   daily_summary: [tr("每日汇总"), tr("每天定时通知今天截止和已逾期的事项")],
   attachments: [tr("附件页"), tr("文件夹里的“附件”页，按月列出其中事项的附件。不影响给事项添加附件")],
-  recap: [tr("回顾"), tr("在“已完成”页回顾一段时间里完成和逾期的事项，可复制为文字或让 AI 总结")],
+  recap: [tr("回顾"), tr("在“已完成”页回顾一段时间里完成、逾期和待办的事项，可复制为文字或让 AI 总结")],
   system_calendar: [tr("写入系统日历"), tr("在系统日历中查看带截止时间的事项")],
   privacy_lock: [tr("隐私锁"), tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")],
   ical: [tr("日历订阅"), tr("在其他日历应用中订阅事项，或导出为 .ics 文件")],
@@ -80,7 +80,7 @@ function allowed(p: Exclude<Permission, "network">): string {
     case "share":
       return tr("管理共享：把文件夹共享给别人、移除成员");
     case "ai":
-      return tr("使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费");
+      return tr("使用 AI：插件交给它的内容（可能包括事项）将发送给已设置的 AI 服务，按其服务商计费");
     case "clipboard":
       return tr("读取剪贴板里的文字");
     case "backup":

@@ -2,7 +2,7 @@
 # Runs every check, as before each commit (AGENTS.md#开发效率): the Rust workspace, the TypeScript
 # types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
 # workspace of its own, the Android app's native part, the links into the docs and between the site's
-# pages, and the release script against stand-ins. They don't depend on one another and run at once; the output of those that fail is shown.
+# pages, a few rules a script can tell, and the release script against stand-ins. They don't depend on one another and run at once; the output of those that fail is shown.
 # Then what the Rust and web tests worked out of the same random cases is compared, and the sync's random tests run
 # against the server the Rust check built (docs/random-tests.md).
 set -euo pipefail
@@ -11,6 +11,9 @@ cd "$(dirname "$0")"
 # `./check.sh release`, before asking to release: on a clean tree, with the packages deploy/build.sh installs,
 # the app page built as well, and the commit they pass on goes to target/checked, which deploy/build.sh doesn't check again. Not on every
 # run: installing rewrites node_modules under what other sessions are running.
+checks=(rust web plugin desktop android links rules release)
+# After them, one at a time: what they made is compared, and the server they built tried.
+steps=(random_same random_sync)
 commit=
 case "$*" in
   "") ;;
@@ -23,12 +26,28 @@ case "$*" in
     fi
     commit=$(git rev-parse HEAD)
     pnpm install --frozen-lockfile
+    steps+=(app_page)
+    # Where only what is written changed since the commit they last passed on, as when the changelogs are given their
+    # version, only what that can break: the links, the examples in the plugin guide, the two changelogs.
+    if [[ -f target/checked ]] && git diff --quiet "$(<target/checked)" HEAD -- . ':(exclude,glob)*.md' ':(exclude,glob)docs/**/*.md' \
+      ':(exclude,glob)apps/site/**/*.md' ':!docs/images' ':!deploy/version'; then
+      checks=(links plugin changelog)
+      steps=()
+    fi
     ;;
   *)
     echo "用法：./check.sh [release]" >&2
     exit 2
     ;;
 esac
+# One at a time in this tree: two at once take 10 GB, and wait for each other's builds all the same. The lock goes with this script,
+# none of what it starts holding it.
+mkdir -p target
+exec 9> target/check.lock
+python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2> /dev/null || {
+  echo "这个目录里还有一个检查在跑，等它完" >&2
+  python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'
+}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/random"
@@ -137,6 +156,35 @@ android() {
   ./gradlew --no-daemon --quiet :app:lintDebug -x rust
 }
 
+changelog() {
+  cd apps/web && pnpm exec vitest run src/changelog.test.ts
+}
+
+rules() {
+  # Scripts are started by name, which without the bit fails: for those of the release, only on its day.
+  local f hashes bad=0
+  for f in $(git ls-files '*.sh' .githooks); do
+    if [[ ! -x $f ]]; then
+      echo "$f 没有可执行位：chmod +x $f"
+      bad=1
+    fi
+  done
+  # Another use of hashes is the user's to decide (AGENTS.md#先问用户): the ones there are (docs/design.md#哈希用途) stay in these files.
+  hashes=$(git grep -lE 'sha[12]::|Sha(1|256|512)\b|\bmd5\b|blake[23]|DefaultHasher|subtle\.digest|createHash|xxhash|MessageDigest|CryptoKit' -- \
+    '*.rs' '*.ts' '*.tsx' '*.js' '*.mjs' '*.kt' '*.swift' '*.ets' ':!crates/server/tests' | grep -vxE 'crates/server/src/(auth|drive/s3|github|hooks|upgrade)\.rs' || true)
+  if [[ -n $hashes ]]; then
+    echo "新的哈希用途要先问用户，同意后写进 docs/design.md#哈希用途 和 check.sh："
+    echo "$hashes"
+    bad=1
+  fi
+  # WebView2 makes a window of the system's for each element marked with it, and a few dozen hold the app up (docs/desktop.md#窗口和图标).
+  if git grep -nE 'app-region *:' -- apps/web packages; then
+    echo "不用 app-region：Windows 上会让窗口卡住，拖动见 apps/web/src/title-bar.ts"
+    bad=1
+  fi
+  return $bad
+}
+
 links() {
   # Not the Android app's native part: a change there raises its native version (docs/android.md#更新),
   # so its links are put right with the next change it has anyway, which .githooks/pre-commit checks.
@@ -152,7 +200,7 @@ links() {
 # again for a while goes, built again when wanted: incremental state after 3 days, a crate's build or a
 # build script's run after 21. Under the locks cargo builds under, those a cargo holds passed over; not
 # at all while a cargo runs, which may be running tests it built long ago and holds no lock for.
-python3 -I - target apps/desktop/src-tauri/target <<'EOF'
+python3 -I - target target/apart apps/desktop/src-tauri/target <<'EOF'
 import fcntl, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -189,7 +237,6 @@ release() {
   deploy/release.test.sh
 }
 
-checks=(rust web plugin desktop android links release)
 pids=()
 stop() {
   kill -TERM -- "${pids[@]/#/-}" 2>/dev/null || true
@@ -198,7 +245,7 @@ stop() {
 }
 trap stop INT TERM
 for check in "${checks[@]}"; do
-  "$check" > "$tmp/$check.log" 2>&1 &
+  "$check" > "$tmp/$check.log" 2>&1 9>&- &
   pids+=($!)
 done
 failed=0
@@ -209,13 +256,8 @@ for i in "${!checks[@]}"; do
     failed=1
   fi
 done
-# The steps after them, one at a time, in the background as well and waited for: under `set -m` one in the
-# foreground has a process group of its own, which Ctrl+C reaches instead of this script and its `stop`, and the
-# step's failure could go unseen. Their commands are joined by && since -e is off in an `if`'s condition.
-after() {
-  "$@" &
-  pids=($!)
-  wait "$!"
+random_same() {
+  ./random.sh compare "$tmp/random" || { echo "用例在 fixtures/random"; return 1; }
 }
 random_sync() {
   cd apps/web && SYNC_SERVER=$tmp/nexttodo-server pnpm exec vitest run src/sync/random.test.ts
@@ -226,20 +268,18 @@ random_sync() {
 app_page() {
   apps/web/scripts/wasm.sh && cd apps/web && pnpm exec vite build --mode app
 }
-if (( !failed )) && ! after ./random.sh compare "$tmp/random" >&2; then
-  echo "用例在 fixtures/random" >&2
-  failed=1
-fi
-if (( !failed )) && ! after random_sync > "$tmp/sync.log" 2>&1; then
-  echo "==== 同步的随机测试没通过 ====" >&2
-  cat "$tmp/sync.log" >&2
-  failed=1
-fi
-if (( !failed )) && [[ -n $commit ]] && ! after app_page > "$tmp/app.log" 2>&1; then
-  echo "==== 网页本机版没构建成 ====" >&2
-  cat "$tmp/app.log" >&2
-  failed=1
-fi
+# In the background as well and waited for: under `set -m` one in the foreground has a process group of its own, which
+# Ctrl+C reaches instead of this script and its `stop`, and the step's failure could go unseen.
+for step in "${steps[@]}"; do
+  (( !failed )) || break
+  "$step" > "$tmp/$step.log" 2>&1 9>&- &
+  pids=($!)
+  if ! wait "$!"; then
+    echo "==== $step 没通过 ====" >&2
+    cat "$tmp/$step.log" >&2
+    failed=1
+  fi
+done
 if (( !failed )) && [[ -n $commit ]]; then
   changes=$(git status --porcelain --untracked-files=normal)
   if [[ -n $changes || $(git rev-parse HEAD) != "$commit" ]]; then

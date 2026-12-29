@@ -1,7 +1,7 @@
 // Syncing local mode's data with other devices through a cloud drive (docs/local/drive.md).
 
 import { RefreshCw } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, webLocal } from "../api/http";
 import type { DriveConfigView } from "../api/types/DriveConfigView";
 import type { DriveSync } from "../api/types/DriveSync";
@@ -23,7 +23,22 @@ const LOOK_MS = 5000;
 export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<void>, () => Promise<void>] {
   const { snack } = useFeedback();
   const [sync, setSync] = useState<DriveSync | null>(null);
-  const load = useCallback(() => api<DriveSync>("GET", "/local/sync").then(setSync, (e) => snack(forUser(tr("读取同步的状态"), e))), [snack]);
+  /** Whether it failed the last time, which is told once, not at every look till it goes well again. */
+  const failed = useRef(false);
+  const load = useCallback(
+    () =>
+      api<DriveSync>("GET", "/local/sync").then(
+        (s) => {
+          failed.current = false;
+          setSync(s);
+        },
+        (e) => {
+          if (!failed.current) snack(forUser(tr("读取同步的状态"), e));
+          failed.current = true;
+        },
+      ),
+    [snack],
+  );
   /** Syncs now, and has how it went then (docs/local/drive.md#立即同步). */
   const now = useCallback(() => api<DriveSync>("POST", "/local/sync/now").then(setSync), []);
   useEffect(() => {

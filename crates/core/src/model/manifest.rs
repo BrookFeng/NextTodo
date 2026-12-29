@@ -82,7 +82,7 @@ text_type!(
 
 /// The version of the API this NextTodo has, the server and every device of one release alike: `api` in
 /// plugin.json asks for one of its major version up to it.
-pub const API_VERSION: (u32, u32) = (1, 9);
+pub const API_VERSION: (u32, u32) = (1, 10);
 
 impl ApiVersion {
     /// Its major and minor version.
@@ -142,6 +142,14 @@ text_type!(
     }
 );
 
+impl Site {
+    /// Whether `host`, in lowercase, is it or one of those it says.
+    pub fn covers(&self, host: &str) -> bool {
+        let site = self.as_str();
+        site == "*" || site == host || site.strip_prefix('*').is_some_and(|domain| host.ends_with(domain))
+    }
+}
+
 text_type!(
     /// What a plugin calls one of the actions it gives agents: lowercase letters, digits and underscores.
     ActionId,
@@ -195,7 +203,7 @@ pub struct Author {
     pub url: Option<String>,
 }
 
-/// A page of its own, or a view of a folder: listed with its title and icon.
+/// A page of its own, a view of a folder, or a small window opened from outside NextTodo: listed with its title and icon.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -427,6 +435,11 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sounds: Option<Vec<PluginSound>>,
+    /// The small windows for one thing opened without NextTodo, from its icon's menu say
+    /// (docs/design/plugins/runtime.md#快捷入口). Since 1.10, asked for written empty too, as `dialogs`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub shortcuts: Option<Vec<Page>>,
 }
 
 /// Checked as a whole too, as written.
@@ -530,6 +543,14 @@ impl Manifest {
                 return Err(tr!("声音“{{sound}}”的 loudness 应为 1 到 100", sound = s.id.as_str()));
             }
         }
+        if let Some(shortcuts) = &self.shortcuts {
+            if self.api.parts() < (1, 10) {
+                return Err(tr!("有快捷入口的插件，接口版本须为 1.10 或更高"));
+            }
+            if shortcuts.len() > 4 {
+                return Err(tr!("快捷入口最多 4 个"));
+            }
+        }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Undo) && !has(Permission::Write) {
             return Err(tr!("申请 undo 权限的插件须同时申请 write：撤销会修改事项，批次要从改动记录里找"));
@@ -544,7 +565,8 @@ impl Manifest {
             && unique(self.menus.iter().map(|m| &m.id).collect())
             && unique(self.dialogs.iter().flatten().map(|d| &d.id).collect())
             && unique(self.themes.iter().map(|t| &t.id).collect())
-            && unique(self.sounds.iter().flatten().map(|s| &s.id).collect()))
+            && unique(self.sounds.iter().flatten().map(|s| &s.id).collect())
+            && unique(self.shortcuts.iter().flatten().map(|s| &s.id).collect()))
         {
             return Err(tr!("同一种扩展点的 ID 不能重复"));
         }
@@ -576,9 +598,10 @@ impl Manifest {
                 }
             }
         }
-        let places = [self.pages.len(), self.views.len(), self.panels.len(), self.menus.len(), self.themes.len()];
+        let shortcuts = self.shortcuts.as_ref().map_or(0, Vec::len);
+        let places = [self.pages.len(), self.views.len(), self.panels.len(), self.menus.len(), self.themes.len(), shortcuts];
         if places.iter().all(|&n| n == 0) && self.settings.is_none() && self.background.is_none() {
-            return Err(tr!("插件须至少包含一个页面、视图、面板、菜单项、设置页、后台或主题"));
+            return Err(tr!("插件须至少包含一个页面、视图、面板、菜单项、快捷入口、设置页、后台或主题"));
         }
         Ok(())
     }
@@ -613,7 +636,7 @@ impl Manifest {
 
     /// Every file it names, for the package to have.
     pub fn files(&self) -> impl Iterator<Item = &PackagePath> {
-        let pages = self.pages.iter().chain(&self.views).flat_map(|p| [&p.icon, &p.file]);
+        let pages = self.pages.iter().chain(&self.views).chain(self.shortcuts.iter().flatten()).flat_map(|p| [&p.icon, &p.file]);
         std::iter::once(&self.icon)
             .chain(&self.screenshots)
             .chain(pages)
@@ -773,6 +796,8 @@ mod tests {
         assert!(with("1.1", &|m| m["themes"][0]["fonts"] = json!([])).is_err());
         assert!(with("1.1", &|m| m["dialogs"] = json!([])).is_err());
         assert!(with("1.2", &|m| m["dialogs"] = json!([])).is_ok());
+        assert!(with("1.9", &|m| m["shortcuts"] = json!([])).is_err());
+        assert!(with("1.10", &|m| m["shortcuts"] = json!([])).is_ok());
         // Nor a category they don't know.
         assert!(with("1.3", &|m| m["categories"] = json!(["entertainment"])).is_err());
         assert!(with("1.4", &|m| m["categories"] = json!(["other"])).is_ok());

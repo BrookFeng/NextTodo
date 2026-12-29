@@ -163,7 +163,7 @@ pub fn permissions(m: &Manifest) -> String {
             Permission::Attach => tr!("添加和删除附件"),
             Permission::Settings => tr!("修改设置"),
             Permission::Share => tr!("管理共享：把文件夹共享给别人、移除成员"),
-            Permission::Ai => tr!("使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费"),
+            Permission::Ai => tr!("使用 AI：插件交给它的内容（可能包括事项）将发送给已设置的 AI 服务，按其服务商计费"),
             Permission::Clipboard => tr!("读取剪贴板里的文字"),
             Permission::Backup => tr!("读取完整的备份：所有事项、附件、设置和其他插件的数据"),
             Permission::Location => tr!("获取大致位置"),
@@ -229,11 +229,14 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         let tag = |t: &Tag| format!("#{}", t.as_str());
         let text = |t: &BadgeText| t.as_str().to_owned();
         let out = |what: String| tr!("不含 {{what}}", what = what);
-        let due = f.due.map(|due| match due {
-            FilterDue::Today => tr!("今天"),
-            FilterDue::Tomorrow => tr!("明天"),
-            FilterDue::Week => tr!("7 天内"),
-            FilterDue::Never => tr!("无截止"),
+        let due = f.by_due().map(|by| {
+            let due = match by.due {
+                FilterDue::Today => tr!("今天"),
+                FilterDue::Tomorrow => tr!("明天"),
+                FilterDue::Week => tr!("{{count}} 天内", count = by.days.map_or(7, u16::from)),
+                FilterDue::Never => return tr!("无截止"),
+            };
+            if by.undated { tr!("{{due}}和无截止", due = due) } else { due }
         });
         // The root ticked says no more than that all are there but those taken out, or what is right in it.
         let root = f.direct && (f.folders.is_empty() || f.folders.contains(&None));
@@ -287,6 +290,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 KeepChains::All => tr!("文件夹和“接下来”中"),
             }
         ),
+        tr!("重复事项做完后，第二天再列出下一次：{{on}}", on = words(p.rest_repeats == Some(true))),
         tr!("快速添加到：{{folder}}", folder = adding),
         tr!(
             "新事项位置：{{at}}",
@@ -321,6 +325,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "countdown_all": p.countdown_all == Some(true),
         "keep_done": keep_done,
         "keep_chains": KeepChains::from(p.keep_chains),
+        "rest_repeats": p.rest_repeats == Some(true),
         "add_to": add_to,
         "new_tasks": p.new_tasks.unwrap_or_default(),
         "root_sort_by": p.root_sort_by,
@@ -339,6 +344,12 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 }
                 if let Some(due) = f.due {
                     v["due"] = json!(due);
+                }
+                if let Some(days) = f.days {
+                    v["days"] = json!(days);
+                }
+                if f.undated {
+                    v["undated"] = json!(true);
                 }
                 if f.direct {
                     v["direct"] = json!(true);

@@ -1050,18 +1050,20 @@ class NtPluginCard extends HTMLElement {
     sheet.replaceSync(c.css ?? "");
     own.adoptedStyleSheets = [sheet];
     own.innerHTML = c.html;
-    // Its buttons that open a page of its plugin's: what one doing something would do is its plugin's alone to be told of.
-    for (const on of own.querySelectorAll("[data-open]")) {
+    // Its buttons that open a page or a shortcut of its plugin's: what one doing something would do is its plugin's alone to be told of.
+    for (const on of own.querySelectorAll("[data-open], [data-shortcut]")) {
       on.setAttribute("role", "button");
       on.setAttribute("tabindex", "0");
     }
     const open = (e: Event) => {
-      const on = e.target instanceof Element ? e.target.closest("[data-open]") : null;
+      const on = e.target instanceof Element ? e.target.closest("[data-open], [data-shortcut]") : null;
       if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
       e.stopPropagation();
-      const item = on.getAttribute("data-item");
-      nt.ui.go("page", { plugin: c.plugin, id: on.getAttribute("data-open")!, ...(item !== null && { item }) }).catch(() => nt.ui.go("plugin", { id: c.plugin }));
+      const [page, item] = [on.getAttribute("data-open"), on.getAttribute("data-item")];
+      const opened =
+        page === null ? nt.ui.go("shortcut", { plugin: c.plugin, id: on.getAttribute("data-shortcut")! }) : nt.ui.go("page", { plugin: c.plugin, id: page, ...(item !== null && { item }) });
+      opened.catch(() => nt.ui.go("plugin", { id: c.plugin }));
     };
     own.addEventListener("click", open);
     own.addEventListener("keydown", open);

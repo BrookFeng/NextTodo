@@ -41,7 +41,7 @@ function mark(v: unknown): Mark | null {
 }
 
 /** `v`, a card as `nt.cards.set` takes it, its text and HTML left for the store to check as the server does, but for the pages of the
- * plugin's its buttons open. */
+ * plugin's and its shortcuts its buttons open. */
 function card({ m }: Asking, v: unknown): Card | null {
   if (v === null) return null;
   const { title, text, value, progress, html } = (v ?? {}) as Partial<Record<keyof Card, unknown>>;
@@ -53,10 +53,12 @@ function card({ m }: Asking, v: unknown): Card | null {
     (html !== undefined && typeof html !== "string")
   )
     throw new Refused("invalid", tr("卡片应为 {title, text, value?, progress?, html?} 或 null，progress 为 0 到 1 的数，其余为文字"));
-  if (html?.includes("data-open")) {
-    for (const e of new DOMParser().parseFromString(html, "text/html").querySelectorAll<HTMLElement>("[data-open]")) {
-      const page = e.dataset.open!;
-      if (!m.pages?.some((p) => p.id === page)) throw new Refused("not_found", tr("plugin.json 中没有卡片要打开的页面“{{page}}”", { page }));
+  if (html && /data-(open|shortcut)/.test(html)) {
+    for (const { dataset } of new DOMParser().parseFromString(html, "text/html").querySelectorAll<HTMLElement>("[data-open], [data-shortcut]")) {
+      const { open: page, shortcut } = dataset;
+      if (page !== undefined && !m.pages?.some((p) => p.id === page)) throw new Refused("not_found", tr("plugin.json 中没有卡片要打开的页面“{{page}}”", { page }));
+      if (shortcut !== undefined && !m.shortcuts?.some((s) => s.id === shortcut))
+        throw new Refused("not_found", tr("plugin.json 中没有卡片要打开的快捷入口“{{shortcut}}”", { shortcut }));
     }
   }
   return { title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };

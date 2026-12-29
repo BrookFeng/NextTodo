@@ -63,7 +63,7 @@ export function ServerPage() {
         <ServerSwitch
           setting="private_network"
           label={tr("允许连接内网地址")}
-          sub={tr("AI 整理和 Webhook 可连接服务器所在内网的地址，也可使用 http://。开启后，所有用户均可经由服务器访问该内网。")}
+          sub={tr("AI 整理、Webhook 和插件可连接服务器所在内网的地址，也可使用 http://。开启后，所有用户均可经由服务器访问该内网。")}
         />
       </div>
       <h2 className="group-title">{tr("附件")}</h2>

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use crate::board::{Board, FolderPicks, Status, making};
-use crate::model::{BadgeText, Date, Due, FilterDue, FilterState, Picks, PluginBadge, PluginId, Task, TaskId};
+use crate::model::{BadgeText, ByDue, Date, Due, FilterDue, FilterState, Picks, PluginBadge, PluginId, Task, TaskId};
 
 /// Whether the folders `filter` goes by are gone, all of them: deleted, archived, no longer shared or out of the folder tree.
 pub fn folders_gone(b: &Board, filter: &Picks) -> bool {
@@ -57,21 +57,20 @@ pub fn held<'a>(b: &Board<'a>, state: Option<FilterState>) -> Vec<&'a Task> {
 }
 
 /// Whether “接下来” leaves repeating task `t` out today, but where it is picked by the days to come: done today, it is next
-/// to be done, by `due_by`, on a later one, and comes back tomorrow (docs/design.md#接下来).
+/// to be done, by `due_by`, on a later one, and comes back tomorrow, as the user has set (docs/design.md#接下来).
 pub fn rests(b: &Board, due_by: &HashMap<TaskId, (&Task, &Due)>, t: &Task) -> bool {
-    making(due_by, t).is_some_and(|(date, _)| date > b.now().today.as_str()) && b.done_today(t)
+    b.prefs().rest_repeats == Some(true) && making(due_by, t).is_some_and(|(date, _)| date > b.now().today.as_str()) && b.done_today(t)
 }
 
-/// Whether each task is to be done by `due` as of `today`, by `due_by`, the deadlines of others they are to make.
-pub fn made_by<'a>(due: FilterDue, due_by: &'a HashMap<TaskId, (&'a Task, &'a Due)>, today: &Date) -> impl Fn(&'a Task) -> bool + 'a {
-    let [today, tomorrow, week] = [0, 1, 7].map(|n| today.plus(n));
-    move |t| {
-        let date = making(due_by, t).map(|(date, _)| date);
-        match due {
-            FilterDue::Today => date.is_some_and(|d| d <= today.as_str()),
-            FilterDue::Tomorrow => date == Some(tomorrow.as_str()),
-            FilterDue::Week => date.is_some_and(|d| d <= week.as_str()),
-            FilterDue::Never => date.is_none(),
-        }
+/// Whether each task is to be done as `by` has it as of `today`, by `due_by`, the deadlines of others they are to make.
+pub fn made_by<'a>(by: ByDue, due_by: &'a HashMap<TaskId, (&'a Task, &'a Due)>, today: &Date) -> impl Fn(&'a Task) -> bool + 'a {
+    let [today, tomorrow] = [0, 1].map(|n| today.plus(n));
+    let last = today.plus(by.days.map_or(7, |n| u16::from(n).into()));
+    move |t| match (by.due, making(due_by, t)) {
+        (due, None) => due == FilterDue::Never || by.undated,
+        (FilterDue::Today, Some((date, _))) => date <= today.as_str(),
+        (FilterDue::Tomorrow, Some((date, _))) => date == tomorrow.as_str(),
+        (FilterDue::Week, Some((date, _))) => date <= last.as_str(),
+        (FilterDue::Never, Some(_)) => false,
     }
 }

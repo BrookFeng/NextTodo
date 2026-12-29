@@ -74,14 +74,49 @@ function event(identifier: string, at: number, title: string, description: strin
 
 /** Writes the reminders, daily digests and plugins' notifications in the reminders' calendar, which shows
  * them as they come (docs/harmonyos.md#提醒): those to come; those no longer listed go. A task's comes `again`
- * should the setting be on. The first time there are some, asks for the calendar. */
+ * should the setting be on; several of one moment are one event, for the calendar to remind once. The first time there are
+ * some, asks for the calendar. */
 export async function setReminders(list: Reminder[], digests: Digests, notices: Notice[], again?: number): Promise<void> {
-  const say = words();
-  const wanted = new Map<string, calendarManager.Event>();
-  for (const r of list) {
-    const id = `${of(r.task, r.occurrence)}${r.at}`;
-    wanted.set(id, event(id, r.until ?? r.at, r.title, r.note === undefined ? r.body : `${r.body}\n${r.note}`, again));
+  const count = list.length + digests.list.length + notices.length;
+  if (count > 0 && !allowed()) {
+    await ask();
   }
+  log(`reminders for the calendar: ${count}, allowed ${allowed()}`);
+  if (!allowed()) {
+    return;
+  }
+  const own = await ownCalendars(ACCOUNT);
+  if (own.length === 0 && count === 0) {
+    return;
+  }
+  const say = words();
+  const calendars = own.length > 0 ? own : [await makeCalendar(ACCOUNT, say.getStringSync($r('app.string.reminders_calendar').id), GREEN, true)];
+  const now = Date.now();
+  const written: Set<string>[] = [];
+  for (const c of calendars) {
+    written.push(await identifiers(c));
+  }
+  const wanted = new Map<string, calendarManager.Event>();
+  const moments = new Map<number, Reminder[]>();
+  for (const r of list) {
+    const at = r.until ?? r.at;
+    moments.set(at, [...(moments.get(at) ?? []), r]);
+  }
+  moments.forEach((those: Reminder[], at: number) => {
+    const together = `together ${at}`;
+    // Shown already, they stay the event or events they were, however many are left: one written now would come too late.
+    if (at > now ? those.length > 1 : written.some((ids) => ids.has(together))) {
+      // All alike with their content hidden.
+      const lines = new Set(those.map((r) => r.body === '' ? r.title : `${r.title} · ${r.body}`));
+      const title = say.getPluralStringValueSync($r('app.plural.reminders_together').id, those.length);
+      wanted.set(together, event(together, at, title, Array.from(lines).join('\n'), again));
+      return;
+    }
+    for (const r of those) {
+      const id = `${of(r.task, r.occurrence)}${r.at}`;
+      wanted.set(id, event(id, at, r.title, r.note === undefined ? r.body : `${r.body}\n${r.note}`, again));
+    }
+  });
   for (const d of digests.list) {
     const id = `digest ${d.at}`;
     // Not getIntPluralStringValueSync, which HarmonyOS 5 has not.
@@ -92,23 +127,6 @@ export async function setReminders(list: Reminder[], digests: Digests, notices: 
   for (const n of notices) {
     const id = `notice ${n.at} ${n.key}`;
     wanted.set(id, event(id, n.at, n.title, n.from === undefined ? n.body : `${n.from}\n${n.body}`.trim()));
-  }
-  if (wanted.size > 0 && !allowed()) {
-    await ask();
-  }
-  log(`reminders for the calendar: ${wanted.size}, allowed ${allowed()}`);
-  if (!allowed()) {
-    return;
-  }
-  const own = await ownCalendars(ACCOUNT);
-  if (own.length === 0 && wanted.size === 0) {
-    return;
-  }
-  const calendars = own.length > 0 ? own : [await makeCalendar(ACCOUNT, say.getStringSync($r('app.string.reminders_calendar').id), GREEN, true)];
-  const now = Date.now();
-  const written: Set<string>[] = [];
-  for (const c of calendars) {
-    written.push(await identifiers(c));
   }
   // A reminder past its time is too late to write, but one written stays where it is, rewritten should it change
   // (its content hidden since, say), and so does what the calendar's notification made of it (put off till
@@ -131,7 +149,8 @@ export async function setReminders(list: Reminder[], digests: Digests, notices: 
 const of = (task: string, at?: Occurrence): string => at === undefined ? `${task} ` : `${task} ${at.due} ${at.completions} `;
 
 /** Takes away the reminders of `task` done from a card (docs/android.md#原生发出的改动), of its time `at`
- * should it repeat: not those of its next time, which the app may have written meanwhile. */
+ * should it repeat: not those of its next time, which the app may have written meanwhile. One written with others of
+ * its moment goes as the app next hands them over. */
 export async function forgetReminders(task: string, at?: Occurrence): Promise<void> {
   if (!allowed()) {
     return;

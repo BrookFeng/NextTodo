@@ -22,6 +22,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 设备名是“NextTodo App · iOS”。
 - 没有返回键。对话框、弹窗和详情照常点“×”或“返回”关掉。
 - 键盘弹出时 WebView 随之变矮（`@capacitor/keyboard` 的 `resize: "native"`），和 Android 一样，顶栏不动，底部的快速添加栏留在键盘上面；不然 iOS 会把整个页面往上推，顶栏推出屏幕。插件还隐藏了键盘上方的表单辅助栏（↑ ↓ ✓），点输入框以外的地方收起键盘。这个插件只用在 iOS（`android.includePlugins` 里没有它），Android 的 WebView 自己会变矮。
+- 页面不会被放大：输入框的字小于 16px 时（插件的页面里常见），iOS 在它得到焦点时把整个页面放大到看得清，之后一直停在那里；双击有时也会放大。页面一启动就给 viewport 加上 `maximum-scale=1`（`main.tsx`），这些和两指放大都不再有，插件的 frame 一起管住。关系图、图片查看自己处理捏合，照样能缩放。用浏览器打开的网页版同样加上，Safari 里两指放大不受它限制。
 - 状态栏的文字颜色随 App 里选的主题变（Capacitor 的 `SystemBars`，`theme.ts`），否则 App 选了深色、系统是浅色时，状态栏会是深色底上的深色字。
 - [启动画面](ui.md#启动画面)是 `LaunchScreen.storyboard`：默认主题的底色（`LaunchBackground`，浅色、深色各一）和中间 120pt 的图形（`Splash`，浅色、深色各一）。系统在 App 第一次画出时就撤掉它，那时页面还没画好，所以 `MainViewController` 先在 WebView 上盖一层同一个 storyboard 的画面，页面经 `nextTodoLaunch` 消息（只认主 frame 的）说它的接上了，再在 0.15 秒里淡出。图标和启动画面的图形由 `apps/web/scripts/icons.js` 生成，见[界面](ui.md#产品图标)。
 
@@ -41,6 +42,10 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 换的时候系统弹出“你已更改“NextTodo”的图标。”，App 去不掉，提示关掉前页面不响应。
 - 只有 App 活跃时能换：在后台或前面有系统弹窗（比如通知权限的询问）时换会失败。所以跟随主题色时，App 不活跃就先不换，等它回到活跃（Capacitor 的 `appStateChange`）再按当时的主题色换。
 
+## 插件的快捷入口
+
+[插件的快捷入口](design/plugins/runtime.md#快捷入口)在长按 App 图标的菜单里：页面算好有哪些交给原生（`setShortcuts`），设成 `UIApplication.shared.shortcutItems`，系统只列前 4 个。标题是它的 `title`，副标题是插件的名字；图标都是系统的拼图（`puzzlepiece.extension`），iOS 只收系统的图标和打包进 App 的图片。点了打开 App（`SceneDelegate`），按链接 `nexttodo://shortcut/<插件 ID>/<id>` 弹出插件的窗口，盖在正看着的页面上；链接从别的 App（快捷指令）打开也一样。
+
 ## 提醒
 
 网页算出提醒，交给原生排定，和 [Android](android/reminders.md) 相同：同样的时机、同样的列表（`setReminders`）。不同在于到点由系统弹出，App 不用运行，原生不用闹钟，也就不能[弹出前先看最新的](design/dates.md#提醒)：
@@ -59,6 +64,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 - 标题、内容同 Android。点通知进入 App 并打开这个事项（经 Capacitor 的 `appUrlOpen`，地址同 Android 的 `nexttodo://task/<id>`）。
 - 长按或下拉通知出现操作：“完成”（不打开 App，改动见[原生发出的改动](#原生发出的改动)），“15 分钟后提醒”“1 小时后提醒”“3 小时后提醒”“明天 09:00 提醒”。等待中的事项没有“完成”。
+- 同一时刻的几条（事项的提醒，连同那时再次提醒的和插件的通知）只响一次：排定时让第一条照常响、弹横幅，副标题写“另有 4 项同时提醒”（事项的在前；都是插件的通知时不写，副标题是插件的名字），其余不响、不弹横幅、不亮屏（`interruptionLevel` 为 `passive`），用同一个 `threadIdentifier` 收进一叠；每条照旧能展开操作。插件排在现在的几条，App 交来时一起弹出，也这样。每日汇总照旧单独响。App 在前台时同样。
 - 没有提醒卡片和自定义推迟：iOS 的通知操作只能是固定的按钮，App 也不能在别的应用上层弹出界面。这四档取自 Android 稍后提醒的预设。
 - 推迟的规则同 Android 的[稍后提醒](android/reminders.md#稍后提醒)：只推迟这一次，记在原生的 `UserDefaults` 里，也作为[原生发出的改动](#原生发出的改动)发给服务端，别的设备跟着推迟（[处理跟着账号](design/dates.md#提醒)）；交来的列表里别处推迟了的带着推迟到的时刻，同样排定，已经弹出的收回；提醒时刻没变的，推迟照旧，变了作废。一个事项同时只有一条推迟，后推迟的换掉先推迟的。推迟到的时刻之前同一事项还有下一个提醒的，推迟作废，下一个照常弹出：App 不运行时也一样，排定时就不排这条推迟。推迟的通知按列表里现在的内容重新生成，推迟期间打开了隐藏通知内容的，再弹出时也是隐藏的。
 - 通知的代理（`UNUserNotificationCenterDelegate`）在 App 启动时就设好（`ios.handleApplicationNotifications: false`，不用 Capacitor 的），所以 App 没在运行、由通知操作在后台启动时也收得到。

@@ -150,8 +150,8 @@ export function useWheelTurn(el: RefObject<HTMLElement | null>, turn: (by: numbe
      * down, so faster again it is the next swipe. */
     let [fast, slow] = [0, 0];
     const wheel = (w: WheelEvent) => {
-      // Pinched, it zooms.
-      if (w.ctrlKey) return;
+      // Pinched, or with ⌘ held, it zooms.
+      if (w.ctrlKey || w.metaKey) return;
       const dx = w.shiftKey && !w.deltaX ? w.deltaY : w.deltaX;
       if (!dx || (!w.shiftKey && Math.abs(dx) <= Math.abs(w.deltaY))) return;
       // Nor does the browser go back or forward by it.

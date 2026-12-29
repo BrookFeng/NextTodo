@@ -742,10 +742,10 @@ async fn an_import_that_wont_do_adds_nothing() {
 }
 
 #[tokio::test]
-async fn an_imported_report_stays_written_and_a_recap_asked_for_keeps_to_its_folders() {
+async fn an_imported_report_stays_written_and_other_jobs_keep_to_the_folders_and_tasks_they_are_of() {
     let t = TestApp::new();
     let alice = t.admin().await;
-    let (work, gone, written, asked, of_gone) = (id(), id(), id(), id(), id());
+    let (work, gone, written, asked, of_gone, task) = (id(), id(), id(), id(), id(), id());
     let recap = |job: &str, from: &str, folder: &str| {
         json!({ "op": "ai_job.create", "id": job, "kind": "recap", "text": "", "local_time": "2026-11-04 16:30 星期三",
                 "recap": { "from": from, "to": "2026-11-08", "filter": { "folders": [folder] } } })
@@ -756,6 +756,9 @@ async fn an_imported_report_stays_written_and_a_recap_asked_for_keeps_to_its_fol
             json!([
                 { "op": "folder.create", "id": work, "name": "工作" }, recap(&written, "2026-11-02", &work),
                 recap(&asked, "2026-11-01", &work), recap(&of_gone, "2026-11-03", &gone),
+                { "op": "task.create", "id": task, "title": "写报告" },
+                { "op": "ai_job.create", "id": id(), "kind": "tidy", "text": "改到周五", "local_time": "2026-11-04 16:30 星期三", "tasks": [task] },
+                { "op": "task.delete", "id": task },
             ]),
         )
         .await;
@@ -778,4 +781,6 @@ async fn an_imported_report_stays_written_and_a_recap_asked_for_keeps_to_its_fol
     let copy = find(&snap, "folders", "name", "工作");
     assert_eq!((&of("2026-11-01")["state"], &of("2026-11-01")["recap"]["filter"]), (&json!("failed"), &json!({ "folders": [copy["id"]] })));
     assert_eq!(of("2026-11-03")["recap"]["filter"], json!({ "folders": [gone] }), "not of everything instead");
+    let of_task = find(&snap, "ai_jobs", "text", "改到周五");
+    assert_eq!((of_task["tasks"].as_array().unwrap().len(), &of_task["state"]), (1, &json!("failed")), "nor of all the tasks");
 }

@@ -4,7 +4,8 @@ use std::io::ErrorKind;
 use std::time::Duration;
 
 use nexttodo_core::tr;
-use quick_xml::events::BytesRef;
+use quick_xml::Reader;
+use quick_xml::events::{BytesRef, Event};
 use ureq::Timeout;
 use ureq::http::Response;
 use ureq::unversioned::resolver::DefaultResolver;
@@ -79,23 +80,67 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
     }
 }
 
-/// A request the drive answered with `status`, which is not what it should have: refused, so not
-/// done, or failed on the drive's side, and maybe done.
-pub(crate) fn refused(status: u16) -> Failed {
+/// What a drive answered in place of what it should have: the status, and the code its body gives for it, if any.
+pub(crate) struct Refusal {
+    pub(crate) status: u16,
+    pub(crate) code: Option<String>,
+}
+
+impl Refusal {
+    pub(crate) fn of(res: Response<ureq::Body>) -> Refusal {
+        let status = res.status().as_u16();
+        // The status says enough where the body can't be read.
+        let code = res.into_body().with_config().limit(64 * 1024).read_to_vec().ok().and_then(|xml| code(&xml));
+        // The code alone: the rest of the body may name the user's folders.
+        tracing::warn!(status, code, "the drive turned a request down");
+        Refusal { status, code }
+    }
+}
+
+/// The code of an error told in XML: `TrafficRateExhausted` of Jianguoyun's `<s:exception>`, `SlowDown` of S3's `<Code>`.
+/// Of ASCII letters alone, as they all are, it is safe to log.
+fn code(xml: &[u8]) -> Option<String> {
+    let mut reader = Reader::from_reader(xml);
+    let mut buf = Vec::new();
+    let mut inside = false;
+    loop {
+        match reader.read_event_into(&mut buf).ok()? {
+            Event::Start(e) => inside = matches!(e.local_name().into_inner(), "exception" | "Code"),
+            Event::Text(t) if inside => {
+                let code = t.xml10_content();
+                let code = code.trim();
+                return (code.len() <= 64 && code.bytes().all(|b| b.is_ascii_alphabetic())).then(|| code.to_owned());
+            }
+            Event::Eof => return None,
+            _ => {}
+        }
+        buf.clear();
+    }
+}
+
+/// A request the drive turned down with `r`: refused, so not done, or failed on the drive's side, and maybe done.
+pub(crate) fn refused(r: Refusal) -> Failed {
+    let Refusal { status, code } = r;
+    match code.as_deref() {
+        // Jianguoyun's, with a 403 and a 503.
+        Some("TrafficRateExhausted") => {
+            return Failed::Unsent(tr!("坚果云本周期的流量已用完，下个周期恢复；如需立即恢复，请升级坚果云套餐或改用其他网盘"));
+        }
+        Some("BlockedTemporarily") => return Failed::Limited(tr!("请求过于频繁，坚果云暂时限制了访问，稍后将自动重试")),
+        _ => {}
+    }
     match status {
         // Jianguoyun's answer to a user name or password with Chinese in it; to any other wrong one, 401.
         400 => Failed::Unsent(tr!(
             "网盘拒绝了请求（HTTP 400），请检查地址、用户名和密码；坚果云的用户名为登录账号，而非昵称，密码须填写应用密码"
         )),
         401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查用户名和密码；坚果云须填写应用密码，而非登录密码")),
-        // S3 says so of a wrong key too, Jianguoyun once the month's upload allowance is used up, and Qiniu
-        // of most files from an account not yet verified.
+        // S3 says so of a wrong key too, and Qiniu of most files from an account not yet verified.
         403 => Failed::Unsent(tr!(
             "网盘拒绝访问（HTTP 403），请检查密钥和账号对该文件夹的权限；也可能是网盘的流量或请求次数超出限额，或账号尚未实名认证"
         )),
         429 => Failed::Limited(tr!("网盘暂时限制了请求")),
-        // Jianguoyun says so of requests coming too often, and a proxy or tunnel of what is behind it
-        // being down.
+        // Of requests coming too often, and from a proxy or tunnel whose other end is down.
         503 => Failed::Limited(tr!("网盘暂时不可用（HTTP 503）：可能是请求过于频繁，也可能是网盘或中间的代理、内网穿透出现问题")),
         // A gateway's: what is behind it may have done the request.
         502 | 504 => Failed::Unknown(tr!("网盘或中间的代理、内网穿透暂时出错（HTTP {{status}}）", status = status)),
@@ -137,6 +182,26 @@ pub(crate) fn encode(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_saying_why_it_turns_a_request_down_is_heard() {
+        let told = |status: u16, body: &str| {
+            let res = Response::builder().status(status).body(ureq::Body::builder().data(body.to_owned())).unwrap();
+            refused(Refusal::of(res))
+        };
+        let jianguoyun = |exception: &str| {
+            format!(
+                r#"<?xml version="1.0" encoding="utf-8" standalone="no"?><d:error xmlns:d="DAV:" xmlns:s="http://ns.jianguoyun.com"><s:exception>{exception}</s:exception><s:message>/dav/同步 …</s:message></d:error>"#
+            )
+        };
+        let spent = told(403, &jianguoyun("TrafficRateExhausted"));
+        assert!(matches!(&spent, Failed::Unsent(m) if m.contains("流量已用完")), "{spent:?}");
+        // Asked less from then on.
+        assert!(matches!(told(503, &jianguoyun("BlockedTemporarily")), Failed::Limited(_)));
+        for body in [jianguoyun("SomethingElse"), "<html>403</html>".into(), String::new()] {
+            assert!(matches!(told(403, &body), Failed::Unsent(m) if m.contains("HTTP 403")));
+        }
+    }
 
     #[test]
     fn a_drive_never_reached_is_known_to_have_done_nothing() {

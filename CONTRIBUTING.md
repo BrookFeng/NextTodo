@@ -10,7 +10,7 @@ NextTodo 的服务端、命令行和本机模式用 Rust 写，界面用 React �
 |---|---|
 | 跑全部检查（Rust、浏览器里的服务端、生成的类型、网页端、桌面 App 的外壳、Android 原生部分的 Lint、文档链接），先清掉很久没重新编译过的缓存 | `pnpm install --frozen-lockfile && ./check.sh` |
 | 装一次检查用的浏览器（网页端有在 Chromium 和 WebKit 里跑的测试） | `cd apps/web && pnpm exec playwright install chromium-headless-shell webkit` |
-| 启用提交检查（提交信息、更新日志有没有写、Android 原生部分的改动） | `git config core.hooksPath .githooks` |
+| 启用提交检查（提交信息、更新日志有没有写、Android 原生部分的改动、有没有带上密钥） | `git config core.hooksPath .githooks` |
 | 启动开发版服务端（`127.0.0.1:8080`） | `cargo run -p nexttodo-server -- --data .dev-data serve` |
 | 创建管理员 | `cargo run -p nexttodo-server -- --data .dev-data create-admin <用户名>` |
 | 网页端开发（`127.0.0.1:5173`，转发到开发版服务端） | `cd apps/web && pnpm install && pnpm dev` |
@@ -38,5 +38,7 @@ Android、iOS 和桌面 App 的构建见 [Android](docs/android.md#构建和签�
 | [网页端](docs/web.md) | 前端结构、本地数据和同步 |
 | [Android](docs/android.md) | Android App 和小组件 |
 | [iOS](docs/ios.md) | iOS App、提醒和安装 |
+| [鸿蒙](docs/harmonyos.md) | 鸿蒙 App、卡片和安装 |
 | [桌面 App](docs/desktop.md) | macOS、Windows 和 Linux App |
 | [部署](docs/deploy.md) | 自己部署、升级、备份、构建发布和官网 |
+| [随机测试](docs/random-tests.md) | 随机生成的用例、同步和界面，以及让 AI 试用 |

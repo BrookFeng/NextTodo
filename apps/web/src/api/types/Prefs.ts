@@ -66,6 +66,11 @@ keep_done?: KeepDone,
  */
 keep_chains?: boolean, 
 /**
+ * Whether a repeating task done today is out of “接下来” until tomorrow, where its next time is a later day's; listed
+ * again at once by default (docs/design.md#接下来).
+ */
+rest_repeats?: boolean, 
+/**
  * The folder the quick add bars put a task in until another is picked, fixed in the settings.
  */
 add_to?: AddTo, 

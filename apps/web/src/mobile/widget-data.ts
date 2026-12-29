@@ -15,12 +15,12 @@ import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
 import { moveTo, nextStart, plus } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
 import type { PlacedWidget } from "../mobile";
-import { type NextFilter, type PagedFilter, type WidgetFilter, letsThrough, pageFilter, pageShown, pagedFilters, passes, restsIn, takesNew, waitingIn, widgetFilter } from "../next-filter";
+import { type NextFilter, type PagedFilter, WEEK_DAYS, type WidgetFilter, byDue, letsThrough, pageFilter, pageShown, pagedFilters, passes, restsIn, takesNew, waitingIn, widgetFilter } from "../next-filter";
 import { marksOf } from "../plugins/on-device";
 import { prefsOf, taskColorsOn, weekStartOf } from "../prefs";
 
 /** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. Today's and those of the
- * next 7 days as `within`, which a server still on 1.2 knows. */
+ * next days as `within`, which a server still on 1.2 knows. */
 export const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...((filter.direct || filter.folders.some((f) => f !== null)) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
   ...(filter.except_folders.length > 0 && { except_folders: filter.except_folders.map((f) => board.folderPath(f)) }),
@@ -28,7 +28,8 @@ export const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(filter.starred && { starred: true }),
   ...(filter.tags.length > 0 && { tags: filter.tags }),
   ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
-  ...(filter.due === "today" ? { within: 0 } : filter.due === "week" ? { within: 7 } : filter.due && { due: filter.due }),
+  ...(filter.due === "today" ? { within: 0 } : filter.due === "week" ? { within: filter.days ?? WEEK_DAYS } : filter.due && { due: filter.due }),
+  ...(byDue(filter).undated && { undated: true }),
 });
 
 /** What a widget keeping `chosen` fetches by: the page of a filter it shows, by its name, none once that is gone, with whether

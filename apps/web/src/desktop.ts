@@ -16,7 +16,7 @@ import type { Notices } from "./mobile/watch";
 import type { DeviceNotice } from "./plugins/here";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
-import { isLocked, lockNow, onLock, privacyLock } from "./lock";
+import { isLocked, lockClosed, lockNow, onLock, privacyLock } from "./lock";
 import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
@@ -27,6 +27,7 @@ import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
 import type { Scheme } from "./theme";
 import { movedFromCard } from "./domain/reschedule";
+import { type ShortcutOf, shortcutUrl } from "./plugins/shortcuts";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
  * them does not hold back a reminder. */
@@ -277,6 +278,9 @@ export const reminderCard = {
 /** Shows `path` in the main window: the panel's task or page, which it closes for. */
 export const openMain = (path: string) => invoke<void>("open_main", { path });
 
+/** Shows the window of a plugin's shortcut in the panel, open or not (`src-tauri/src/plugin_shortcuts.rs`). */
+export const openShortcut = (of: ShortcutOf) => invoke<void>("open_plugin_shortcut", { ...of });
+
 /** Closes the panel, giving the focus back to the app it was opened from (`src-tauri/src/panel.rs`). */
 export const hidePanel = () => invoke<void>("hide_panel");
 
@@ -397,13 +401,16 @@ export function whenRemoved(f: () => Promise<boolean>) {
 
 /** Listens, each window only to what is sent to it: the panel for being opened, to quick add; the main
  * window for what to show, from the panel, a click on a reminder or a plugin's notification come, for a
- * plugin's sign-in on another site coming back, and for the menu's 锁定, which with no lock set opens its
- * settings; a widget for being removed. */
+ * plugin's sign-in on another site coming back, for the menu's 锁定, which with no lock set opens its
+ * settings, and for having been closed; a widget for being removed. */
 export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
   // Not under what covers it, the details or a list, which it shows again as they were.
-  if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
+  if (inPanel) {
+    await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true }));
+    return void (await here.listen<ShortcutOf>("shortcut", ({ payload }) => navigate(shortcutUrl(location.pathname, payload), { replace: true })));
+  }
   // Each time anew, for the page to show it over a search (views/Desktop.tsx).
   const open = (path: string) => navigate(path, anew());
   await here.listen<string>("open", (e) => open(e.payload));
@@ -411,6 +418,7 @@ export async function listen() {
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
   await here.listen<string>("bring", (e) => busy() || open(e.payload));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
+  await here.listen("closed", lockClosed);
 }
 
 /** Where the command line the app carries stands: on macOS its place may hold another one, `by` says
@@ -558,15 +566,18 @@ export async function followDock() {
   if (!way && last) follow(last);
 }
 
-/** The panel's global shortcut, as `control+alt+KeyK`, and whether another app had it when the app
- * registered it (`apps/desktop/src-tauri/src/shortcut.rs`). */
+/** A global shortcut, as `control+alt+KeyK`, and whether another app had it when the app registered it
+ * (`apps/desktop/src-tauri/src/shortcut.rs`). */
 export type Shortcut = { keys: string; taken: boolean };
 
-/** The panel's global shortcut, if any; stopped while the settings take a new one. */
-export const shortcut = {
-  get: () => invoke<Shortcut | null>("shortcut"),
-  set: (keys: string | null) => invoke<void>("set_shortcut", { keys }),
-  pause: (paused: boolean) => invoke<void>("pause_shortcut", { paused }),
+/** What a global shortcut opens: the panel or the main window. */
+export type Opens = "panel" | "main";
+
+/** The global shortcuts, if any; stopped while the settings take a new one. */
+export const shortcuts = {
+  get: (opens: Opens) => invoke<Shortcut | null>("shortcut", { opens }),
+  set: (opens: Opens, keys: string | null) => invoke<void>("set_shortcut", { opens, keys }),
+  pause: (paused: boolean) => invoke<void>("pause_shortcuts", { paused }),
 };
 
 /** The app icon on this computer, not on Linux (`apps/desktop/src-tauri/src/app_icon.rs`). */

@@ -25,11 +25,13 @@ import {
   MAX_FILTERS,
   NO_FILTER,
   type NextFilter,
+  WEEK_DAYS,
   type PagedFilter,
   type Shown,
   type Ticks,
   badgeFilters,
   dueName,
+  type ByDue,
   editedFilter,
   filterName,
   filterParts,
@@ -40,6 +42,7 @@ import {
   savedFilter,
   savedOne,
   setFilter,
+  stillPicked,
   setShown,
   tickList,
   useFilter,
@@ -51,7 +54,7 @@ import {
 import { usePaused } from "../plugins/safety";
 import { prefsOf } from "../prefs";
 import { usePrefs, useSession, useSetPrefs, useView } from "../session";
-import { CheckRow, Seg, Select, Switch } from "../ui/controls";
+import { CheckRow, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
@@ -95,9 +98,12 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   // The calendar's, what it leaves out besides; not a desktop widget's, which has no such choice.
   const later = useShown(board.me, "later") || page !== "calendar";
   const ended = useShown(board.me, "ended") || page !== "calendar";
+  const todo = useShown(board.me, "todo");
   const descriptions = useShown(board.me, "descriptions");
   const besides: [Shown, string, boolean][] =
-    page === "recap" ? [["descriptions", tr("描述"), descriptions]] : [["later", tr("重复事项之后的几次"), later], ["ended", tr("已完成的事项"), ended]];
+    page === "recap"
+      ? [["todo", tr("待办的事项"), todo], ["descriptions", tr("描述"), descriptions]]
+      : [["later", tr("重复事项之后的几次"), later], ["ended", tr("已完成的事项"), ended]];
   const left = [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
   const on = narrows(filter) || left.length > 0;
@@ -148,6 +154,34 @@ const DUES: FilterDue[] = ["today", "tomorrow", "week", "none"];
 function preset(board: Board, f: Filter, byBadges: boolean): NextFilter {
   const { badges: _, except_badges: __, ...picked } = savedFilter(board, f);
   return byBadges ? { ...picked, ...(f.badges && { badges: f.badges }), ...(f.except_badges && { except_badges: f.except_badges }) } : picked;
+}
+
+/** By when the tasks are to be done: one of some days, which can be with those of no deadline too, or none; under it what goes
+ * with those picked, the days ahead among them (docs/ui/next.md#接下来的筛选). */
+function Dues({ filter: { due, days, undated }, set }: { filter: NextFilter; set(to: Partial<NextFilter>): void }) {
+  return (
+    <>
+      <div className="field">
+        <span>{tr("截止")}</span>
+        <Seg label={tr("截止")} items={[["all", tr("全部")], ...DUES.map((d): [FilterDue, string] => [d, dueName(d, days)])]} value={due ?? "all"} onChange={(v) => set({ due: v === "all" ? undefined : v })} />
+      </div>
+      {due && due !== "none" && (
+        <div className="group filter-due">
+          {due === "week" && (
+            <div className="row">
+              <div className="row-inner controls">
+                {tr("天数")}
+                <span className="row-value">
+                  <Stepper label={tr("几天内")} value={days ?? WEEK_DAYS} min={1} max={365} onChange={(n) => set({ days: n })} />
+                </span>
+              </div>
+            </div>
+          )}
+          <Switch label={tr("无截止的也列出")} on={!!undated} onChange={(on) => set({ undated: on || undefined })} />
+        </div>
+      )}
+    </>
+  );
 }
 
 /** The panel picking `filter`'s folders and tags, by when its tasks are `due` where that goes, `byBadges` the
@@ -297,12 +331,7 @@ export function FilterPanel({
           )}
         </div>
       )}
-      {dues && (
-        <div className="field">
-          <span>{tr("截止")}</span>
-          <Seg label={tr("截止")} items={[["all", tr("全部")], ...DUES.map((d): [FilterDue, string] => [d, dueName(d)])]} value={filter.due ?? "all"} onChange={(v) => set({ due: v === "all" ? undefined : v })} />
-        </div>
-      )}
+      {dues && <Dues filter={filter} set={set} />}
       <div className="group filter-starred">
         <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
@@ -605,6 +634,8 @@ export function EditFilter({ name: opened, onBack, onClose }: { name: string; on
   const place = usePlacePage();
   const [name, setName] = useState(opened);
   const f = saved.find((f) => f.name === name);
+  // How far ahead, and whether with those of no deadline, picked while it is open: saved only with a choice of when they go with.
+  const [by, setBy] = useState<ByDue>({ due: f?.due, days: f?.days, undated: f?.undated });
   const done = onBack ?? onClose;
   const finish = (
     <button type="button" className="filled-btn" onClick={done}>
@@ -623,6 +654,7 @@ export function EditFilter({ name: opened, onBack, onClose }: { name: string; on
     return kept.some((x) => x.name === f.name) && setPrefs({ filters: kept.map((x) => (x.name === f.name ? to : x)) });
   };
   const filter = preset(board, f, true);
+  const when = stillPicked(by, { due: f.due, days: f.days, undated: f.undated });
   const head = (
     <>
       <NameField name={f.name} check={(s) => checkNew(s, saved.filter((x) => x !== f))} onName={(to) => change({ ...f, name: to }) && setName(to)} />
@@ -640,8 +672,12 @@ export function EditFilter({ name: opened, onBack, onClose }: { name: string; on
   return (
     <FilterPanel
       title={tr("编辑筛选")}
-      filter={filter}
-      set={(to) => void change({ name: f.name, ...(f.page && { page: f.page }), ...editedFilter(f, to) })}
+      filter={{ ...filter, ...when }}
+      set={(to) => {
+        const { due, days, undated } = { ...when, ...to };
+        setBy({ due, days, undated });
+        change({ name: f.name, ...(f.page && { page: f.page }), ...editedFilter(f, { ...to, due, days, undated }) });
+      }}
       due
       byBadges
       more

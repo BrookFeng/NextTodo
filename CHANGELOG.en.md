@@ -2,6 +2,91 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.8.1491 · 2026-12-29
+
+### New features
+
+#### Calendar
+
+- The timeline zooms: pinch on phones, turn the wheel with Ctrl held (⌘ on a Mac) or pinch the trackpad on computers; zoomed out, a whole day fits the screen.
+
+#### Plugins
+
+- Plugins can add shortcuts: long-press the app's icon (on a computer, right-click the tray icon) and a small window of the plugin's comes up, to log an expense or check in, without opening NextTodo (on iPhone, NextTodo opens first); on Android one can be dragged onto the home screen as an icon of its own. Once the plugin has been updated.
+
+#### AI and agents
+
+- "Edit with AI", in place of "Re-add with AI": write "move to Friday 3 pm" or "split into steps" from a task's menu or "More" in its details, and AI changes that task directly, with undo; leave it empty to have the task redone from what it says. In batch mode it works on several at once.
+
+#### Apps
+
+- On macOS and Windows, a global shortcut can open the main window too, set in "Settings → System" beside the one for the mini window.
+
+### Improvements
+
+#### Tasks
+
+- Dropping a repeating task first asks whether to skip only this time or to stop it for good.
+- The button at the bottom of a task's details is now "Save" rather than "Done": it closes them, so a task isn't checked off by mistake; to check it off, tap the circle left of its title, or "Done" under "More".
+- Recap can list what is still to be done too: turn on "Tasks to do" in its filter for a weekly report with what comes next, or go a week ahead for next week's plan, to copy as text or have AI write up.
+
+#### Next
+
+- Once a repeating task is done, Next lists its next time at once rather than the next day; turn this off in "Settings → Lists and adding" to have it as before.
+- The filter's "Due" can go any number of days ahead and list tasks with no due date too, on filter pages and Next widgets as well.
+
+#### Calendar
+
+- On phones too, a stretch of the timeline can be picked: the "+" box a tap makes has a dot at its top and bottom to drag it longer by, and the task you add takes up that span; on computers, drag the box's edges.
+
+#### Folders and tags
+
+- When starred tasks have no page of their own yet, Next offers to add one with a tap; "Settings → Pages" leads to the pages plugins add.
+- On computers, tasks can be dropped on filter pages in the sidebar, like "Today" and "Tomorrow": they become due that day, or get the star, the tag or the folder the page is for.
+
+#### Reminders
+
+- Reminders of several tasks at one moment ring once and are kept together rather than popping up one after another; email, QQ, group bots and webhooks send them as one message.
+
+#### Plugins
+
+- Plugins can reach more sites: those that web pages aren't allowed to read, such as calendar servers, NextTodo asks for them, still only the ones named as you install the plugin.
+
+#### AI and agents
+
+- AI add and AI organize get more right: which day "Friday" or "next Wednesday" is gets looked up rather than worked out by the AI; when a date, a time, a reminder or a link in the text is left out, it is checked once more; and the AI is only told what the text calls for, which takes fewer tokens.
+
+#### Accounts and sync
+
+- When a cloud drive turns a request down, the message says why where the drive does: Nutstore's data allowance used up, too many requests, or the device's clock being off.
+
+#### Apps
+
+- The privacy lock's "Lock when the app starts" is now "Lock when opened": on computers, a window closed and opened again has to be unlocked too.
+- On macOS, NextTodo leaves the Dock once its main window is closed, staying in the menu bar, and is back when the window is opened.
+
+### Fixes
+
+#### Tasks
+
+- Fixed everything written being lost when the details were closed with a description over 20,000 characters: text too long for it is kept as an attachment.
+
+#### Widgets and quick windows
+
+- Fixed Android's quick add window now and then covering the whole screen with a plain colour instead of showing the app behind it.
+
+#### AI and agents
+
+- Fixed AI add taking text about an existing task for a change to it, and adding nothing: it always adds tasks now; "Edit with AI" is for changing those there are.
+- Fixed an error when opening "Calls" in the AI settings after using AI summary.
+
+#### Apps
+
+- Fixed the window on Windows freezing again and again, for seconds to a minute or two, at times the whole computer with it, and in local mode saying "Can't reach the app's built-in server"; scrolling a list or resizing the window showed it most, with twenty or thirty tasks too.
+- Fixed "Reading the sync state failed" coming up every few seconds while the app's built-in server doesn't answer; it comes up once now.
+- Fixed updates on Windows stopping, with the app left closed, when another program such as antivirus software was reading NextTodo's main program just then.
+- Fixed the page in the iOS app zooming in at times after an action, or while typing in a plugin's field, and only returning to its size on a double tap.
+
 ## 1.7.1448 · 2026-12-28
 
 ### New features

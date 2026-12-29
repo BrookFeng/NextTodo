@@ -4,20 +4,19 @@ import { CalendarArrowRight, FolderInput, type LucideIcon } from "lucide-react";
 import { useContext } from "react";
 import { createPortal } from "react-dom";
 import type { Task } from "../api/types/Task";
-import { useView } from "../session";
 import { Ellipsis, Icon } from "../ui/icons";
 import { type MenuItem, MenuButton } from "../ui/menu";
 import { SheetFoot } from "../ui/Sheet";
 import { tr } from "../i18n";
 import { type RowActions, useTaskMenu } from "./rows";
 
-/** 以后再做, 移动 (`onMove`) and 更多, then what its check does, `onToggle`, named `toggle`; those that can be, for one only viewed
- * nothing but 更多, with 稍后提醒, 复制标题 and its plugins' items. `away` while the keyboard is up. */
-export function DetailBar({ task: t, now, actions, away, toggle, onToggle, onMove }: { task: Task; now: Date; actions: RowActions; away: boolean; toggle: string; onToggle?: () => void; onMove?: () => void }) {
-  const { board } = useView();
+/** 以后再做, 移动 (`onMove`) and 更多, then 保存, which closes the details (`onSave`), as whatever is written is saved then; those
+ * that can be, for one only viewed nothing but 更多, with 稍后提醒, 复制标题 and its plugins' items. `away` while the keyboard is
+ * up. */
+export function DetailBar({ task: t, now, actions, away, onSave, onMove }: { task: Task; now: Date; actions: RowActions; away: boolean; onSave?: () => void; onMove?: () => void }) {
   const { menu, later, picker } = useTaskMenu(t, now, actions, { details: true });
   const foot = useContext(SheetFoot);
-  if (!onToggle && !onMove && !later && !menu.length) return null;
+  if (!onSave && !onMove && !later && !menu.length) return null;
   const body = (icon: LucideIcon, label: string) => (
     <>
       <Icon of={icon} size={22} />
@@ -38,9 +37,9 @@ export function DetailBar({ task: t, now, actions, away, toggle, onToggle, onMov
         </button>
       )}
       {menu.length > 0 && open(menu, Ellipsis, tr("更多"))}
-      {onToggle && (
-        <button type="button" className={board.status(t) === "ready" ? "filled-btn" : "tonal-btn"} onClick={onToggle}>
-          {toggle}
+      {onSave && (
+        <button type="button" className="filled-btn" onClick={onSave}>
+          {tr("保存")}
         </button>
       )}
     </div>

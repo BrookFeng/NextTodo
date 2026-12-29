@@ -18,6 +18,7 @@ mod local;
 mod log;
 mod main_window;
 mod panel;
+mod plugin_shortcuts;
 #[cfg(windows)]
 mod processes;
 mod proxy;
@@ -61,7 +62,7 @@ pub(crate) const TRAY: &str = "tray";
 static DOUBLE: AtomicBool = AtomicBool::new(false);
 
 fn show(app: &AppHandle) {
-    // Started at login in the menu bar only, the app takes its place in the Dock with the window.
+    // In the menu bar only while the window is closed, or not opened since login, the app takes its place in the Dock with it.
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(ActivationPolicy::Regular);
     let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
@@ -270,8 +271,8 @@ fn linked(urls: &[tauri::Url]) -> Option<String> {
     urls.first().map(reminders::page_of)
 }
 
-/// The tray's menu, in the language spoken; first, while `waiting` reminders on the card are not handled,
-/// the way back to it (docs/desktop.md#弹窗提醒).
+/// The tray's menu, in the language spoken, with the plugins' shortcuts; first, while `waiting` reminders on the card are
+/// not handled, the way back to it (docs/desktop.md#弹窗提醒).
 fn menu(app: &AppHandle, waiting: usize) -> tauri::Result<Menu<tauri::Wry>> {
     let add = MenuItem::with_id(app, "add", tr!("快速添加"), true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", tr!("打开 NextTodo"), true, None::<&str>)?;
@@ -279,6 +280,9 @@ fn menu(app: &AppHandle, waiting: usize) -> tauri::Result<Menu<tauri::Wry>> {
     let quit = MenuItem::with_id(app, "quit", tr!("退出"), true, None::<&str>)?;
     let separator = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&add, &open, &lock, &separator, &quit])?;
+    for (i, shortcut) in plugin_shortcuts::items(app)?.iter().enumerate() {
+        menu.insert(shortcut, 1 + i)?;
+    }
     if waiting > 0 {
         let cards = MenuItem::with_id(app, "cards", tr!("查看提醒（{{count}}）", count = waiting), true, None::<&str>)?;
         menu.prepend_items(&[&cards, &PredefinedMenuItem::separator(app)?])?;
@@ -324,7 +328,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit_to("main", "lock", ());
             }
             "quit" => app.exit(0),
-            _ => {}
+            id => plugin_shortcuts::picked(app, id),
         })
         .on_tray_icon_event(|tray, event| {
             let app = tray.app_handle();
@@ -390,10 +394,12 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                // The panel's, the only one.
-                .with_handler(|app, _, event| {
+                .with_handler(|app, pressed, event| {
                     if event.state == ShortcutState::Pressed {
-                        panel::toggle(app);
+                        match shortcut::opens(app, pressed) {
+                            shortcut::Opens::Panel => panel::toggle(app),
+                            shortcut::Opens::Main => show(app),
+                        }
                     }
                 })
                 .build(),
@@ -403,6 +409,7 @@ pub fn run() {
         .manage(local::Server::default())
         .manage(sync::Connections::default())
         .manage(panel::Hidden::default())
+        .manage(plugin_shortcuts::Listed::default())
         .manage(attachments::Watching::default())
         .invoke_handler(tauri::generate_handler![
             open_main,
@@ -475,7 +482,9 @@ pub fn run() {
             cli::install_cli,
             shortcut::shortcut,
             shortcut::set_shortcut,
-            shortcut::pause_shortcut,
+            shortcut::pause_shortcuts,
+            plugin_shortcuts::set_plugin_shortcuts,
+            plugin_shortcuts::open_plugin_shortcut,
             #[cfg(not(target_os = "linux"))]
             app_icon::app_icon,
             #[cfg(not(target_os = "linux"))]
@@ -531,7 +540,7 @@ pub fn run() {
             widget::start(app.handle());
             log::started(app.handle());
             tray(app.handle())?;
-            // A click on a reminder, or on its button, opens its task; on a daily digest, 接下来.
+            // A click on a reminder, or on its button, opens its task; on several come at once, or a daily digest, 接下来.
             #[cfg(not(windows))]
             {
                 actions(app.handle())?;
@@ -545,9 +554,10 @@ pub fn run() {
                         open_main(handle.clone(), page.to_owned());
                         return;
                     }
-                    let task = action.notification().and_then(|n| n.extra().get("task")).and_then(|t| t.as_str());
-                    reminders::opened(&handle, task);
-                    open_main(handle.clone(), reminders::page(task));
+                    let tasks = action.notification().and_then(|n| n.extra().get("tasks")).and_then(|t| t.as_array());
+                    let tasks: Vec<String> = tasks.into_iter().flatten().filter_map(|t| t.as_str()).map(str::to_owned).collect();
+                    reminders::opened(&handle, &tasks);
+                    open_main(handle.clone(), reminders::page(&tasks));
                 })?;
             }
             // A plugin's sign-in on another site coming back to the main window, where plugins sign in
@@ -564,7 +574,7 @@ pub fn run() {
                     }
                     #[cfg(windows)]
                     _ => {
-                        reminders::opened(&handle, urls.first().and_then(reminders::task_of));
+                        reminders::opened(&handle, &urls.first().map(reminders::tasks_of).unwrap_or_default());
                         if let Some(page) = linked(&urls) {
                             open_main(handle.clone(), page);
                         }
@@ -573,8 +583,7 @@ pub fn run() {
                     _ => {}
                 }
             });
-            // One that can't be read does nothing, and the settings tell.
-            let _ = shortcut::register(app.handle());
+            shortcut::register(app.handle());
             reminders::start(app.handle().clone());
             if std::env::args().any(|a| a == HIDDEN) {
                 #[cfg(target_os = "macos")]
@@ -604,6 +613,13 @@ pub fn run() {
                         && let Some(window) = webview(window)
                     {
                         let _ = seen::hide(&window);
+                    }
+                    if window.label() == "main" {
+                        // The page locks, unless set not to: opening the window again is opening the app (docs/design.md#隐私锁).
+                        let _ = window.emit_to("main", "closed", ());
+                        // Out of the Dock with the window, till `show` has both back.
+                        #[cfg(target_os = "macos")]
+                        let _ = window.app_handle().set_activation_policy(ActivationPolicy::Accessory);
                     }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),

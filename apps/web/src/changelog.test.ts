@@ -57,6 +57,11 @@ test("the changelogs in both languages tell of the same releases on the same day
   expect([...zh, ...en].flatMap((r) => r.changes).filter(({ kind, area }) => kind < 0 || area === -1)).toEqual([]);
 });
 
+test("the changelog in English is written in English signs, straight quotes among them", async () => {
+  const text = (await import("../../../CHANGELOG.en.md?raw")).default;
+  expect(text.split("\n").filter((line) => /[“”‘’\u3000-\u303f\uff00-\uffef]/.test(line))).toEqual([]);
+});
+
 test("the changes of several releases are listed by kind, then by area in its order, those of no area last, the latest release first in each", async () => {
   const { byKind } = await open({});
   const release = (version: string, changes: [string, string, string][]): Release => ({

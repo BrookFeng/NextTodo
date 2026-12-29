@@ -7,6 +7,7 @@ import type { AiJobId } from "./api/types/AiJobId";
 import type { Op } from "./api/types/Op";
 import type { ServerSettings } from "./api/types/ServerSettings";
 import type { TaskId } from "./api/types/TaskId";
+import { firstWords } from "./domain/reminders";
 import type { Staged } from "./sync/drafts";
 import { UserError, tr } from "./i18n";
 
@@ -198,6 +199,9 @@ export function pathLink(path: string) {
   const to = path.replace(/[%\p{Cc}]/gu, encodeURIComponent).replace(/\\(?=[!-/:-@[-`{-~]|$)|[<>&]/g, "\\$&");
   return `[${words(name)}](<${to}>)`;
 }
+
+/** `text`, too long for a description, as a file, which its first line names: a plain text one, for any device to open. */
+export const textFile = (text: string) => new File([text], `${[...(firstWords(text) ?? tr("文字"))].slice(0, 30).join("")}.txt`, { type: "text/plain" });
 
 /** The files in what was pasted or dropped. */
 export const filesIn = (data: DataTransfer | null): File[] => [...(data?.files ?? [])];

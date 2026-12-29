@@ -77,7 +77,7 @@ Tasks go in the folder of the add box. When the text says which folder ("put it 
 
 When it fails, the row says why. Tap it to try again, change the text and try again, or "Add as written" as one task.
 
-AI add only creates tasks. Sentences in the text that change, complete or delete existing tasks (like "delete buy milk" or "move the weekly meeting to Thursday") don't become new tasks: they stay on that row alone, saying "Only new tasks can be added here; to change existing ones, use AI organize". Tap "Have AI organize tasks" to hand them to this folder's [AI organize](#tidy), where you can change them before sending.
+AI add only creates tasks and never touches those there are: text with the name of an existing task, or about one (like "the paper is due January 17"), becomes a new task all the same. To change existing ones, use [AI edit](#edit) in a task's menu, or a folder's [AI organize](#tidy).
 
 What's sent to the provider:
 
@@ -120,6 +120,18 @@ For organizing you do often without checking each change, turn on "Apply when do
 When you don't say what you want, AI only rewrites titles and descriptions and adds missing dependencies; changes like deleting, completing or moving are suggested only when you ask for them.
 
 What's sent to the provider: the titles, descriptions, start and due times, reminders, repeats and dependencies of the open tasks in this folder and its subfolders (up to 200), the titles of the 20 most recently done, the subfolders' paths, and these folders' colors and icons. When you mention a plugin, also what [Have a plugin do it](#plugins) lists.
+
+### Change just one task, or a few {#edit}
+
+To change only the task at hand, use "Edit with AI", without saying which one:
+
+1. Right-click the task, or open its details and tap "More" at the bottom, and choose "Edit with AI".
+2. Write a sentence, like "move to Friday 3 pm", "split into steps" or "rewrite the description properly". Tap "Edit" with nothing written, and AI redoes it from its title and description: a quick note like "meeting with Wang tomorrow 3pm bring the report" becomes a short title with the time set.
+3. The changes take effect at once; the bar says what changed, and "Undo" puts it back. With the details open, a row above the description shows how it's going.
+
+The task keeps its number, dependencies, attachments and completion history; if it has pictures and the model can read them, what they say is used too. To change several together, select them with [batch actions](./basics#batch-actions) and choose "Edit with AI…" under "More"; then you can pick between reviewing each change and applying them all.
+
+Only the tasks picked (titles, descriptions, times, reminders, repeats, tags and pictures), the titles and due times of the other open tasks in the same folder, the folders' paths and descriptions, and your notes for AI are sent to the provider; what goes along when you mention a plugin is in the [next section](#plugins).
 
 ## 5. Have a plugin do it {#plugins}
 

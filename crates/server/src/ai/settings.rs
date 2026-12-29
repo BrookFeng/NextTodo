@@ -524,7 +524,7 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<
     // Many APIs answer a picture they cannot take with an error: the model does not see pictures.
     let vision = seen.as_ref().map(|(seen, _)| seen.as_ref().is_ok_and(|r| organize::sees_red(&r.text)));
     let result = match &answer {
-        Ok(r) if serde_json::from_str::<serde_json::Value>(organize::unwrap(&r.text)).is_ok() => {
+        Ok(r) if organize::json(&r.text).is_some() => {
             TestResult {
                 ok: true, message: tr!("连接成功，用时 {{seconds}} 秒", seconds = format!("{:.1}", took.as_secs_f32())), vision
             }

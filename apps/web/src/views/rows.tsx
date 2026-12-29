@@ -16,13 +16,14 @@ import { type Board, type Dated, makes } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { lateness } from "../domain/calendar";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
-import { readdable } from "../domain/jobs";
+import { aiEdits } from "../domain/jobs";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
 import { movesAmong } from "../domain/folds";
 import { asShown, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
-import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
+import { type PagedFilter, pagedFilters, takesIn } from "../next-filter";
+import { useBuiltIn, useCommit, useCountdown, usePrefs, useSession, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { haptic } from "../ui/haptics";
 import { useWideWindow } from "../ui/hooks";
@@ -32,8 +33,9 @@ import { AttachmentChip } from "../ui/attachment-chip";
 import { type MenuItem, OpenMenu, type Rect, useRightClick } from "../ui/menu";
 import type { SwipeAction } from "../plugins/api";
 import { useBadgeSorts } from "./badge-sort";
+import { useAiEdit } from "./ai-edit";
 import { useChoice } from "./batch";
-import { inPlace, nearest, useRowDrag } from "./drag";
+import { type Drag, inPlace, nearest, useRowDrag } from "./drag";
 import { FolderContextMenu } from "./FolderMenu";
 import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
@@ -71,6 +73,8 @@ export interface RowActions {
   /** Puts the star on it, or takes it off (docs/design/tags.md#星标). */
   star(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
+  /** Has the page of a filter list it, dropped there (docs/ui/drag.md). */
+  putOn(t: Task, page: PagedFilter): void;
   /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#改期). */
   reschedule(t: Task, date: string, time?: string | null): void;
   /** Changes its dates as their dialog has them, saying from when it can be done. */
@@ -86,8 +90,6 @@ export interface RowActions {
   copy(t: Task): void;
   /** Puts its title on the clipboard. */
   copyTitle(t: Task): void;
-  /** Hands it back to AI add, as a job (docs/ai.md#重新添加). */
-  readd(t: Task): void;
   remove(t: Task): void;
 }
 
@@ -487,6 +489,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const plugins = usePluginMenu({ task: t.id });
   const remind = useLater(board, t, now, (until) => actions.remindLater(t, until));
   const later = useNotNow(t, now, actions, remind.items);
+  const edit = useAiEdit();
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
@@ -498,6 +501,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     <>
       {remind.dialog}
       {plugins.dialog}
+      {edit.panel}
     </>
   );
   const title: MenuItem = { icon: Copy, label: tr("复制标题"), onSelect: () => actions.copyTitle(t) };
@@ -505,12 +509,12 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   if (!board.editable(t.folder_id)) return { menu: [...seeing, ...remind.items, title, ...plugins.items], later: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
+  // What its circle does.
+  const toggle: MenuItem = t.paused
+    ? { icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
+    : { icon: open ? CheckIcon : RotateCcw, label: open ? tr("完成") : tr("重新打开"), onSelect: () => actions.toggle(t) };
   const heads: MenuItem[] = [
-    t.paused
-      ? { row: true, icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
-      : open
-        ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
-        : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
+    { ...toggle, row: true },
     ...(later.items ? [{ row: true, icon: CalendarArrowRight, label: tr("以后再做"), items: later.items }] : []),
     ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
@@ -520,13 +524,13 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const rest: MenuItem[] = [
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
-    ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
+    ...(ai && aiEdits(board, t) ? [{ icon: Sparkles, label: tr("AI 修改"), onSelect: () => edit.start([t]) }] : []),
     title,
     // It goes beside it: not in an archived folder, which takes nothing more.
     ...(board.archived(t.folder_id) ? [] : [{ icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) }]),
     ...plugins.items,
   ];
-  const menu = details ? [...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
+  const menu = details ? [toggle, ...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
@@ -765,6 +769,22 @@ export interface ChainButton {
   toggle?(): void;
 }
 
+/** What dragging `tasks`, the rows of a list, out of it does (docs/ui/drag.md): into a folder, or onto the page of a filter in the
+ * sidebar. */
+export function useTasksInto(tasks: Task[], actions: RowActions): Pick<Drag, "canInto" | "into" | "onPage"> {
+  const { board } = useView();
+  const { filters } = usePrefs();
+  const page = (id: string) => pagedFilters(filters).find((f) => f.page === id)!;
+  return {
+    canInto: (from, folder) => board.canPut(tasks[from], folder),
+    into: (from, folder) => actions.move(tasks[from], folder),
+    onPage: {
+      can: (from, id) => takesIn(board, page(id), tasks[from]),
+      put: (from, id) => actions.putOn(tasks[from], page(id)),
+    },
+  };
+}
+
 export function RailList({
   open: listed,
   shown: tasks,
@@ -800,6 +820,7 @@ export function RailList({
   const commit = useCommit();
   const { snack } = useFeedback();
   const undo = useUndo();
+  const into = useTasksInto(tasks, actions);
   const list = useRef<HTMLDivElement>(null);
   const choice = useChoice();
   // Sorted otherwise than by hand, they are moved as they show, which the move saves as the manual order
@@ -831,8 +852,7 @@ export function RailList({
         if (r) snack({ text: tr("已改为自定义顺序"), action: tr("撤销"), onAction: () => undo(r.id) });
       }
     },
-    canInto: (from, folder) => folder !== tasks[from].folder_id && board.takes(folder),
-    into: (from, folder) => actions.move(tasks[from], folder),
+    ...into,
   });
   return (
     <>

@@ -2,7 +2,7 @@
 // on what is done, then completed, reopened, moved to another day, chained, copied, moved, reminded of, assigned or deleted
 // together, as one change that one undo takes back.
 
-import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward, Sparkles } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { inPanel } from "../desktop";
@@ -15,15 +15,17 @@ import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS } from "../domain/apply";
 import { copyTasks } from "../domain/copy";
 import { isoDate } from "../domain/dates";
+import { aiEdits } from "../domain/jobs";
 import { type Together, remindTogether } from "../domain/reminders";
 import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
-import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
+import { useBuiltIn, useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
 import { type Snack, Tip, useFeedback } from "../ui/feedback";
 import { Bell, Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
+import { useAiEdit } from "./ai-edit";
 import { useMarking } from "./marks";
 import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
@@ -176,6 +178,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
   const [tagging, setTagging] = useState<Task[] | null>(null);
   const [tagged, setTagged] = useState(false);
+  const ai = useBuiltIn("ai");
+  const edit = useAiEdit(end);
   const board = () => store.getView().board;
   const fits = (n: number) => n <= MAX_OPS || (snack(tr("每次最多处理 {{MAX_OPS}} 项", { MAX_OPS })), false);
   /** `tasks` as they are now that the dialog is answered, those still on the page, in the folder they
@@ -252,6 +256,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   };
 
   const open = chosen.filter((t) => t.done_at === null);
+  const edits = open.filter((t) => aiEdits(board(), t));
   const pausable = (t: Task) => t.done_at === null && !t.paused;
   /** Pauses the tasks chosen, or takes them up again (docs/design.md#暂停). */
   const setPaused = async (on: boolean) => {
@@ -427,6 +432,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
           { icon: Bell, label: tr("提醒…"), disabled: !open.some((t) => t.due || t.due_after || t.start), onSelect: () => setReminding(true) },
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
+          ...(ai ? [{ icon: Sparkles, label: tr("AI 修改…"), disabled: !edits.length, onSelect: () => edit.start(edits) }] : []),
           ...(shared ? [{ icon: Users, label: tr("负责人…"), onSelect: () => setAssigning(true) }] : []),
         ],
       },
@@ -435,6 +441,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     panel: (
       <>
         {days.dialog}
+        {edit.panel}
         {moving && <FolderPicker mode="move" current={current} onPick={move} onClose={() => setMoving(false)} />}
         {tagging && <TagPicker tasks={still(tagging)} onTag={tag} onClose={() => (setTagging(null), tagged && end())} />}
         {reminding && <RemindTogether tasks={open} onDone={remind} onClose={() => setReminding(false)} />}

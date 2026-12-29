@@ -35,6 +35,7 @@ import { keepTap, noticeTap } from "../plugins/here";
 import { useDev } from "../plugins/dev";
 import { useKept } from "../kept";
 import { supports } from "../plugins/on-device";
+import { shortcutAsked } from "../plugins/shortcuts";
 import { KeptPluginTheme } from "../plugins/theme";
 import { SwipedMenus } from "../plugins/shown";
 import { told, untold } from "../plugins/waiting";
@@ -52,6 +53,7 @@ import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { PluginMenu, menuPicked } from "./plugin-menus";
+import { PluginShortcut, ShortcutMenu } from "./plugin-shortcuts";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
 import { ADD_PLUGIN_LINK, addPluginUrl, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
@@ -71,12 +73,12 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const wide = useWide();
   // Opened from outside the app: quick add from the widget or the panel opening (`?add`); a task from
   // the widget or a reminder, on the page of what to do next, or from the panel, on the page it shows
-  // (`?open=<task>`); a plugin's menu item picked there (`?menu=`); the calendar on a day from a widget or the panel
+  // (`?open=<task>`); a plugin's menu item picked there (`?menu=`), or its shortcut (`?shortcut=`); the calendar on a day from a widget or the panel
   // (`?view=`). Dialogs make way.
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const open = params.get("open");
-  const outside = !!open || params.has("add") || params.has("menu") || (location === "/calendar" && params.has("view"));
+  const outside = !!open || params.has("add") || params.has("menu") || params.has("shortcut") || (location === "/calendar" && params.has("view"));
   useEffect(() => followPrefs(session), [session]);
   // A plugin's notification tapped: kept for its background, the page it opened left as it is.
   const search = params.toString();
@@ -90,13 +92,13 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
     await session.signOut();
     await afterSignOut(onSignedOut);
   };
-  const className = inPanel ? "app phone panel" : inCard ? "app phone card" : wide ? "app desk" : "app phone";
+  const className = inPanel ? "app phone panel" : inCard ? `app phone card${params.has("shortcut") ? " bare" : ""}` : wide ? "app desk" : "app phone";
   // A link to install a plugin opens the page plugins are added on (docs/ui/settings.md#插件).
   if (location === ADD_PLUGIN_LINK) return <Redirect to={`${addPluginUrl}?${params}`} replace />;
   // A plugin's card tapped on a widget opens the plugin, as one tapped on a page does (`?plugin=<id>`), or a button of it a page
   // of the plugin's (`&page=<id>&item=<item>`).
   const plugin = params.get("plugin");
-  if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin, { page: params.get("page"), item: params.get("item") })} replace />;
+  if (plugin && !params.has("shortcut")) return <Redirect to={pluginStart(session.store.getView().board, plugin, { page: params.get("page"), item: params.get("item") })} replace />;
   return (
     <SessionContext value={session}>
       <SwipedMenus value={swipedMenu}>
@@ -115,6 +117,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
             {!inPanel && !beside && (
               <>
                 <OpenHome />
+                <ShortcutMenu />
                 <LocalRunner />
                 <Tidied />
                 <Updates />
@@ -189,11 +192,15 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const picked = going ? null : menuPicked(location, params);
   const [menu, setMenu] = useState(picked);
   if (picked && !same(picked, menu)) setMenu(picked);
+  // A plugin's shortcut, over the page: Android's card is one itself.
+  const asked = going || inCard ? null : shortcutAsked(params);
+  const [shortcut, setShortcut] = useState(asked);
+  if (asked && !same(asked, shortcut)) setShortcut(asked);
   useEffect(() => {
-    if (!(open || picks) || going) return;
+    if (!(open || picks || asked) || going) return;
     navigate(location, { replace: true });
     if (open) navigate(`${location}?t=${open}`, { state: { sheet: true } });
-  }, [open, picks, going, location, navigate]);
+  }, [open, picks, asked, going, location, navigate]);
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
@@ -201,7 +208,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // This device's entry on the list, kept up by the app itself, and a reminder handled here, which the other
         // devices don't follow on an older server: the user did nothing to be told about. One asked for is.
         if (m.ops.every((op) => op.op === "device.set" || (op.op === "reminder.handle" && !op.asked))) return;
-        if (unshared) return snack(tr("“{{folder}}”已不再共享给你，这些改动没保存", { folder: unshared }));
+        if (unshared) return snack(tr("“{{folder}}”已不再共享，这些改动未保存", { folder: unshared }));
         if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
         if (session.user.local) snack(tr("电脑上的 NextTodo 版本较旧，无法保存，请更新电脑上的 NextTodo"));
         else if (session.user.is_admin) snack({ text: tr("服务器版本较旧，无法保存，请先升级服务器"), action: tr("查看"), onAction: () => navigate(settingsUrl("server")) });
@@ -276,7 +283,12 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [session]);
-  return menu && <PluginMenu key={JSON.stringify(menu)} {...menu} onClose={() => setMenu(null)} />;
+  return (
+    <>
+      {menu && <PluginMenu key={JSON.stringify(menu)} {...menu} onClose={() => setMenu(null)} />}
+      {shortcut && <PluginShortcut key={JSON.stringify(shortcut)} of={shortcut} onClose={() => setShortcut(null)} />}
+    </>
+  );
 }
 
 /** Has AI organize, with what is set up on this device (ai.ts). */

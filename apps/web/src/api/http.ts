@@ -309,6 +309,12 @@ export async function fetchScreenshot(plugin: string, stop: AbortSignal): Promis
   return (await bulk("GET", `/api/v1/plugins/screenshot?${new URLSearchParams({ plugin })}`, stop, TIMEOUT_MS)).answer;
 }
 
+/** Has the server make a plugin's request to another site, `sent` what it is and its body (plugins/calls/fetch.ts): what the site
+ * answers, the same way. */
+export async function fetchForPlugin(sent: Blob, stop: AbortSignal): Promise<Blob> {
+  return (await bulk("POST", "/api/v1/plugins/fetch", stop, FILE_TIMEOUT_MS, { blob: sent, type: "application/octet-stream" })).answer;
+}
+
 /** The user's own data as a backup (docs/local/backup.md#导出), as of `today` here: the file, and the name
  * the server gives it. */
 export const fetchExport = (today: string) => fetchNamed(`/api/v1/export?today=${today}`, EXPORT_TIMEOUT_MS);
@@ -328,7 +334,7 @@ async function fetchNamed(path: string, timeoutMs: number): Promise<{ name: stri
  * phone apps' goes by the WebView's own fetch, which the server allows across origins: CapacitorHttp
  * would pass the whole file over the bridge. Throws `ApiError`: the server's refusal, or `OFFLINE` when
  * it cannot be reached, the transfer breaks off or takes too long, or `stop` aborts it. */
-async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, timeoutMs: number, body?: { blob: Blob; type: string }): Promise<{ answer: Blob; headers: Headers }> {
+async function bulk(method: "GET" | "PUT" | "POST", path: string, stop: AbortSignal, timeoutMs: number, body?: { blob: Blob; type: string }): Promise<{ answer: Blob; headers: Headers }> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body && { "Content-Type": body.type }) };
   const send = app === "desktop" ? tauriFetch : phoneApp ? webFetch : webLocal ? workerFetch : fetch;
   const abort = new AbortController();

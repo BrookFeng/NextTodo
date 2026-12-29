@@ -71,7 +71,10 @@ use crate::ai::settings::Synced;
 /// 38: a folder may be archived, `archived`.
 /// 39: a plugin's package may have `sounds`, and `keywords` in its `agent`; an AI job may have something for plugins to do,
 /// `plugins`, and a plugin how AI uses it, `ai`.
-pub(crate) const FORMAT: i64 = 39;
+/// 40: the account's settings have `rest_repeats`; a kept filter may go other days ahead than 7, `days`, and pick those of no
+/// deadline too, `undated`; a recap's report may be of what is yet to be done too, `todo`; an AI
+/// job may tidy some tasks alone, `tasks`, and none is left for tidying any more, `to_tidy`.
+pub(crate) const FORMAT: i64 = 40;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;

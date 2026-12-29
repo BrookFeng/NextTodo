@@ -20,6 +20,7 @@ mod mail;
 mod plugins;
 #[cfg(feature = "mail")]
 mod qq;
+mod relay;
 mod reminders;
 mod share;
 mod snapshot;

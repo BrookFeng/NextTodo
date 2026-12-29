@@ -829,7 +829,7 @@ async fn a_config_synced_before_there_could_be_more_is_read_in_as_the_one_in_use
 }
 
 fn job_create(job: &str) -> serde_json::Value {
-    json!([{ "op": "ai_job.create", "id": job, "text": "整理一下", "local_time": "2026-11-17 10:00 星期二" }])
+    json!([{ "op": "ai_job.create", "id": job, "text": "整理一下设备", "local_time": "2026-11-17 10:00 星期二" }])
 }
 
 #[tokio::test(flavor = "multi_thread")]

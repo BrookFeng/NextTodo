@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use nexttodo_core::board::{Board, Snapshot};
 use nexttodo_core::filter;
 use nexttodo_core::i18n::{self, weekday_of};
-use nexttodo_core::model::{AiJob, BadgeText, Completion, Date, FolderId, Language, Picks, PluginId, Show, Tag, Task, TaskId, Time};
+use nexttodo_core::model::{AiJob, BadgeText, Completion, Date, Due, FolderId, Language, Picks, PluginId, Show, Tag, Task, TaskId, Time};
 use nexttodo_core::recap::{self, past_due};
 use nexttodo_core::tr;
 use serde_json::{Map, Value, json};
@@ -41,6 +41,14 @@ pub const SYSTEM: &str = r#"你是待办应用里的回顾助手：按用户的�
 - 提到事项用它的标题，提到文件夹用路径，日期按报告的语言的习惯写（中文写“12月18日”），不写 JSON 的字段名。
 - 用 Markdown：小节用“##”标题，内容用短段落和列表，关键数字和事项加粗；在手机上看，所以不管要求怎么写，都不写总标题，不用表格、分隔线（---）、代码块、链接和图片。全文 400 到 800 字，数据少时更短。
 - 用 `language` 的语言写，要求里另说了的照要求。直接输出报告，不要开场白和结束语。"#;
+
+/// What `SYSTEM` goes on with where what is yet to be done of the days is in it too.
+const TODO: &str = r#"
+
+这次除了做完的，还要写接下来要做的：
+- `todo` 是这段时间里还要做的：还没完成、也没逾期，`summary` 里的 `todo` 是项数。`due` 是截止，`span` 是排的时段；重复的 `times` 是这段时间里还有几次，`due` 是其中最早的一次，已经做了的几次在 `done` 里。
+- 要求空着时，在“时间和节奏”后面加一节“接下来”：这段时间还要做什么，先做哪几件、为什么（截止近、别的事在等它、推迟过几次），哪几天最集中。
+- `period` 的 `from` 在今天以后时，写的是计划，不是回顾：不写做成了什么、拖延和节奏，也不说“还没有完成的”。概览写一共几项、最要紧的一两件、哪几天最集中；要求空着时，接着分成“先后安排”（按日子写，哪天做什么、先做哪件）、“要留意的”（在等别的事的、推迟过的、以前逾期还没做的，没有就不写这一节）、“建议”。不到 5 项时写一小段就好。"#;
 
 /// The most of each list the model is shown; what is counted counts them all.
 const DONE_SHOWN: usize = 200;
@@ -173,15 +181,8 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
                         } else {
                             summary.once_on_time += 1;
                         }
-                        if let Some(from) = &due.from {
-                            let at = |d: &Date, t: Option<&nexttodo_core::model::DueAt>| match t {
-                                Some(t) => format!("{} {}", d.as_str(), t.time.as_str()),
-                                None => d.as_str().to_owned(),
-                            };
-                            v.insert(
-                                "span".into(),
-                                format!("{} - {}", at(&from.date, from.at.as_ref()), at(&due.date, due.at.as_ref())).into(),
-                            );
+                        if let Some(span) = span(due) {
+                            v.insert("span".into(), span.into());
                         }
                     }
                     None => summary.once_no_due += 1,
@@ -207,6 +208,25 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
         overdue.push(Value::Object(v));
     }
     summary.overdue = got.overdue.len();
+
+    let ahead = if of.todo { recap::planned(&b, &of.from, &of.to, kept) } else { Vec::new() };
+    let mut todo = Vec::new();
+    for p in &ahead {
+        let t = p.task;
+        listed.insert(t.id);
+        let mut v = item(t);
+        let mut due = t.due.clone().expect("to be done by its due date");
+        due.moved_on(p.first.clone());
+        v.insert("due".into(), due.time().map_or_else(|| date(&p.first), |time| format!("{} {}", date(&p.first), time.as_str())).into());
+        if let Some(span) = span(&due) {
+            v.insert("span".into(), span.into());
+        }
+        if t.repeats() {
+            v.insert("times".into(), p.count.into());
+        }
+        todo.push(Value::Object(v));
+    }
+    summary.todo = of.todo.then_some(ahead.len());
 
     let tasks: Vec<&Task> = b.tasks().filter(|t| kept(t)).collect();
     let mut postponed_list = Vec::new();
@@ -294,6 +314,7 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
     for (key, list, most) in [
         ("done", done, DONE_SHOWN),
         ("overdue", overdue, LIST_SHOWN),
+        ("todo", todo, DONE_SHOWN),
         ("postponed", postponed_list, LIST_SHOWN),
         ("dropped", dropped, LIST_SHOWN),
         ("overdue_before", overdue_before, LIST_SHOWN),
@@ -310,7 +331,7 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
         input["left_out"] = left_out.into();
     }
     Prompt {
-        system: SYSTEM.into(),
+        system: if of.todo { format!("{SYSTEM}{TODO}") } else { SYSTEM.into() },
         earlier: Vec::new(),
         user: serde_json::to_string(&input).expect("JSON values serialize"),
         pictures: Vec::new(),
@@ -344,6 +365,8 @@ struct Summary {
     created: usize,
     created_done: usize,
     overdue: usize,
+    /// Where what is yet to be done is in it.
+    todo: Option<usize>,
     postponed: usize,
     postponed_times: usize,
     open_now: usize,
@@ -383,11 +406,21 @@ impl Summary {
             "by_weekday": named(&self.by_weekday, &WEEKDAYS),
             "by_hour": named(&self.by_hour, &HOURS),
         });
+        if let Some(todo) = self.todo {
+            v["todo"] = todo.into();
+        }
         if self.once_late > 0 {
             v["once_late_days"] = ((self.late_days as f64 / self.once_late as f64 * 10.0).round() / 10.0).into();
         }
         v
     }
+}
+
+/// The time put aside for one due as `due` is, if any: from when to when.
+fn span(due: &Due) -> Option<String> {
+    let at = |d: &Date, time: Option<&Time>| time.map_or_else(|| d.as_str().to_owned(), |t| format!("{} {}", d.as_str(), t.as_str()));
+    let from = due.from.as_ref()?;
+    Some(format!("{} - {}", at(&from.date, from.time()), at(&due.date, due.time())))
 }
 
 fn due_on(t: &Task) -> Option<&Date> {

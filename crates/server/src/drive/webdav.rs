@@ -10,8 +10,12 @@ use quick_xml::events::Event;
 use ureq::http::{Request, Response};
 use uuid::Uuid;
 
-use super::http::{self, encode, refused, transport};
+use super::http::{self, Refusal, encode, transport};
 use super::remote::{Created, Failed, Remote};
+
+fn refused(res: Response<ureq::Body>) -> Failed {
+    http::refused(Refusal::of(res))
+}
 
 pub(crate) struct WebDav {
     agent: ureq::Agent,
@@ -58,7 +62,7 @@ impl Remote for WebDav {
         match res.status().as_u16() {
             200 => http::body(res).map(Some),
             404 => Ok(None),
-            status => Err(refused(status)),
+            _ => Err(refused(res)),
         }
     }
 
@@ -68,7 +72,7 @@ impl Remote for WebDav {
         let put = self.send("PUT", &tmp, &[], body).map_err(Failed::not_done)?;
         match put.status().as_u16() {
             200 | 201 | 204 => {}
-            status => return Err(refused(status).not_done()),
+            _ => return Err(refused(put).not_done()),
         }
         let res = self.send("MOVE", &tmp, &[("Destination", &self.url(path)), ("Overwrite", "F")], &[])?;
         match res.status().as_u16() {
@@ -86,7 +90,7 @@ impl Remote for WebDav {
                 let _ = self.delete(&tmp);
                 Err(Failed::Unsent(tr!("网盘中的文件被锁定，暂时无法写入")))
             }
-            status => Err(refused(status)),
+            _ => Err(refused(res)),
         }
     }
 
@@ -94,7 +98,7 @@ impl Remote for WebDav {
         let res = self.send("DELETE", path, &[], &[])?;
         match res.status().as_u16() {
             200 | 204 | 404 => Ok(()),
-            status => Err(refused(status)),
+            _ => Err(refused(res)),
         }
     }
 
@@ -104,7 +108,7 @@ impl Remote for WebDav {
         match res.status().as_u16() {
             207 => listed(&http::body(res)?),
             404 => Ok(Vec::new()),
-            status => Err(refused(status)),
+            _ => Err(refused(res)),
         }
     }
 
@@ -113,7 +117,7 @@ impl Remote for WebDav {
         match res.status().as_u16() {
             // 405: it is there already.
             200 | 201 | 405 => Ok(()),
-            status => Err(refused(status)),
+            _ => Err(refused(res)),
         }
     }
 }

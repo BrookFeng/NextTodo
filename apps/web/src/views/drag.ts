@@ -21,13 +21,13 @@ const OUT_WIDTH = 220;
  * group of tags, `tag:` and its name. */
 const intoOf = (row: HTMLElement): string | null => row.dataset.into || null;
 
-/** The row standing for a folder under the pointer, other than the one `lifted`. */
+/** The row standing for a folder or a filter's page (`data-page`, its id) under the pointer, other than the one `lifted`. */
 function intoUnder(x: number, y: number, lifted: HTMLElement): HTMLElement | null {
   return (
     document
       .elementsFromPoint(x, y)
       .find((e) => !lifted.contains(e))
-      ?.closest<HTMLElement>("[data-into]") ?? null
+      ?.closest<HTMLElement>("[data-into], [data-page]") ?? null
   );
 }
 
@@ -116,9 +116,11 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     g.end(drop);
   };
   const down = (e: PointerEvent) => {
+    // Another finger: a pinch, not a hold.
+    if (!e.isPrimary) return cancelPress();
     const row = (e.target as Element).closest<HTMLElement>(rows);
     // With Control held, a Mac takes the click for a right click: it opens the row's menu.
-    if (!e.isPrimary || e.button !== 0 || e.ctrlKey || !row || !el.contains(row) || lifted !== null || !g.can(row, e.pointerType !== "mouse")) return;
+    if (e.button !== 0 || e.ctrlKey || !row || !el.contains(row) || lifted !== null || !g.can(row, e.pointerType !== "mouse")) return;
     spent = null;
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, row, touched: e.target!, timer: e.pointerType === "mouse" ? undefined : setTimeout(lift, HOLD_MS) };
   };
@@ -188,6 +190,9 @@ export interface Drag {
   canInto(from: number, into: string | null): boolean;
   /** The row at `from` was let go into `into`. */
   into(from: number, into: string | null): void;
+  /** Rows that go onto the page of a filter too, in the sidebar: whether the one at `from` may onto that of id `page`, and
+   * that it was let go on it. */
+  onPage?: { can(from: number, page: string): boolean; put(from: number, page: string): void };
   /** Rows stay put, as while tasks are being chosen. */
   off?: boolean;
   /** The list is one of several stacked in its column: past its first or last row, the row is over another, not at
@@ -297,7 +302,9 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       const here = s.nests && i !== s.from && part > 0.25 && part < 0.75 && s.x >= box.left && s.x <= box.right ? s.rows[i] : undefined;
       // A folder, whether or not the row may go into it: let go on one it may not, it goes back.
       const over = elsewhere ?? (here && "into" in here.dataset ? here : null);
-      const taken = over && latest.current.canInto(s.from, intoOf(over)) ? over : null;
+      const { canInto, onPage } = latest.current;
+      const page = over?.dataset.page;
+      const taken = over && (page === undefined ? canInto(s.from, intoOf(over)) : onPage?.can(s.from, page)) ? over : null;
       spring.over(elsewhere);
       light(s.into, taken);
       s.into = taken;
@@ -415,7 +422,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         el.classList.remove("reordering");
         for (const r of rows) r.style.transform = "";
         if (!drop || grew || (appended && target === rows.length)) return;
-        if (into) latest.current.into(from, intoOf(into));
+        if (into?.dataset.page !== undefined) latest.current.onPage!.put(from, into.dataset.page);
+        else if (into) latest.current.into(from, intoOf(into));
         else if (target !== from) latest.current.drop(from, target);
       },
     });
@@ -456,7 +464,7 @@ export const inPlace = (list: RefObject<HTMLDivElement | null>, rows: string, fr
 
 /** Drags the children of `list` that match `rows` into a place elsewhere only, a folder in the sidebar
  * say: they keep the order the app gives them, as those of Next do (docs/ui/drag.md). */
-export function useIntoDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Pick<Drag, "canInto" | "into" | "off">) {
+export function useIntoDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Pick<Drag, "canInto" | "into" | "onPage" | "off">) {
   useRowDrag(list, rows, { ...drag, places: (from) => inPlace(list, rows, from), drop() {} });
 }
 

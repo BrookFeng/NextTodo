@@ -1,6 +1,6 @@
-//! The reminders sent by the ways the users turned on, at the start of each minute: each as it comes,
-//! those the quiet hours held together as they end, and the daily digest (docs/design/push.md#什么时候发);
-//! and a message to try a way with.
+//! The reminders sent by the ways the users turned on, at the start of each minute: as they come, those of one moment
+//! together, those the quiet hours held together as they end, and the daily digest (docs/design/push.md#什么时候发); and a
+//! message to try a way with.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -222,15 +222,18 @@ fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &
     }
     let passes = filter::passes(&board, &picks, &[], false);
     let mut due = i18n::answering_blocking(store::language(c, user)?, || {
-        let all: Vec<Reminder> = reminders::reminders(&board, zone, now)
+        let mut all: Vec<Reminder> = reminders::reminders(&board, zone, now)
             .into_iter()
             .map(|r| Reminder { at: r.until.unwrap_or(r.at), ..r })
             .filter(|r| !r.seen && r.at <= now && r.at > now - DAY && !sent.contains(&(r.task.id, r.at)) && passes(r.task))
             .collect();
+        // Those of one moment in the order they were made.
+        all.sort_by_key(|r| (r.at, r.task.id));
         let mut messages = Vec::new();
         if ch.remind {
             let held = |at: i64| ch.quiet.as_ref().is_some_and(|q| zone.holds(q, at));
-            messages.extend(all.iter().filter(|r| r.at > now - LATE && !held(r.at)).map(|r| together(&[r], ch.hide)));
+            let come: Vec<&Reminder> = all.iter().filter(|r| r.at > now - LATE && !held(r.at)).collect();
+            messages.extend(come.chunk_by(|a, b| a.at == b.at).map(|rs| together(rs, ch.hide)));
             if let Some((from, to)) = ch.quiet.as_ref().and_then(|q| zone.ended(q, now)) {
                 let held: Vec<&Reminder> = all.iter().filter(|r| r.at >= from && r.at < to).collect();
                 if !held.is_empty() {

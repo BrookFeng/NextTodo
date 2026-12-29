@@ -1,19 +1,22 @@
-// Android's quick add card over another app (docs/android.md#快速添加小窗): the quick add bar of what
-// is next on a sheet at the bottom, with what another app shared in it; out of sight once what was added
-// is saved on the device, its page going on behind until the server has it, and AI has organized it.
+// Android's card over another app (docs/android.md#快速添加小窗): the quick add bar of what is next on a sheet
+// at the bottom, with what another app shared in it, or the window of a plugin's shortcut; out of sight once
+// what was added is saved on the device, its page going on behind until the server has it, and AI has organized it.
 
-import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "wouter";
 import { localAiConfig, useLocalRunner } from "../ai";
 import { settle } from "../mobile/watch";
+import { same } from "../domain/data";
 import { NextTodo } from "../native";
 import { pagedFilters } from "../next-filter";
 import { useBuiltIn, useConnection, usePrefs, useSession, useView } from "../session";
 import type { Session } from "../signed-in";
 import { useBack } from "../ui/back";
 import { forUser, goneFromSight, useFeedback } from "../ui/feedback";
+import { type ShortcutOf, shortcutAsked } from "../plugins/shortcuts";
 import { choosingFiles, useKeepFiles } from "./attachments";
 import { takeSharedInto } from "./add-draft";
+import { PluginShortcut } from "./plugin-shortcuts";
 import { QuickAdd, type Sent } from "./quick-add";
 import { quickAddPlace } from "../sync/drafts";
 import { tr } from "../i18n";
@@ -33,8 +36,10 @@ const keepBar = (el: HTMLDivElement | null) => {
   if (el) localStorage.setItem(BAR, String(el.offsetHeight));
 };
 
-/** The card while the app opens the session: its sheet, nothing on it yet. */
+/** The card while the app opens the session: its sheet, nothing on it yet; none for a plugin's shortcut, as high as what is in it. */
 export function CardWaiting() {
+  const [params] = useSearchParams();
+  if (shortcutAsked(params)) return null;
   return (
     <div className="app phone card">
       <div className="card-page">
@@ -46,6 +51,9 @@ export function CardWaiting() {
   );
 }
 
+/** Nothing shared to wait for. */
+const NONE = Promise.resolve();
+
 /** Whether, once what another app shared is in the bar (`shared`), what was made here is safe: written on this
  * device, or confirmed by the server. */
 async function safe(session: Session, shared: Promise<void>) {
@@ -55,14 +63,73 @@ async function safe(session: Session, shared: Promise<void>) {
 
 /** Closes the card once what was made here is safe and the widgets and reminders have it: the page goes with
  * it. What the server has not confirmed yet goes on from the app's window, if open. */
-async function close(session: Session, shared: Promise<void>) {
+async function finish(session: Session, shared: Promise<void>) {
   if (!(await safe(session, shared))) return;
   await settle();
   session.handOver();
   await NextTodo.closeCard();
 }
 
+/** Hides or closes the card, as asked, unless that is under way; once it has stopped short, again as asked. */
+function useStep() {
+  const busy = useRef(false);
+  return useCallback((go: () => Promise<unknown>) => {
+    if (busy.current) return;
+    busy.current = true;
+    void go().finally(() => (busy.current = false));
+  }, []);
+}
+
+/** What the card was opened for: a plugin's shortcut, or adding tasks. Elsewhere, such as the settings a link leads to or a task
+ * a plugin opens, is the app's. */
 export function Card() {
+  const session = useSession();
+  const [location] = useLocation();
+  const [params] = useSearchParams();
+  const asked = shortcutAsked(params);
+  const [shortcut, setShortcut] = useState(asked);
+  if (asked && !same(asked, shortcut)) setShortcut(asked);
+  const { pending } = useView();
+  const step = useStep();
+  // Again as changes settle, should saving on this device have failed: the card goes with what only it has.
+  useEffect(() => {
+    if (location === "/quick-add") return;
+    step(async () => {
+      if (!(await safe(session, NONE))) return;
+      session.handOver();
+      await NextTodo.openApp({ url: `nexttodo://page${location}${window.location.search}` });
+    });
+  }, [location, pending, session, step]);
+  return shortcut ? <ShortcutCard key={JSON.stringify(shortcut)} of={shortcut} /> : <AddCard />;
+}
+
+/** The window of a plugin's shortcut (docs/ui/plugins.md#快捷入口), out of sight once closed and what the plugin changed is saved on the
+ * device. Left for another app, to copy something there say, it stays as it is. */
+function ShortcutCard({ of }: { of: ShortcutOf }) {
+  const session = useSession();
+  const { pending } = useView();
+  const offline = useConnection() === "offline";
+  /** How often it was asked to close. */
+  const [closes, close] = useReducer((n: number) => n + 1, 0);
+  /** Out of sight, the page going on with what the plugin changed. */
+  const [hidden, setHidden] = useState(false);
+  const step = useStep();
+  // Again as changes settle, should saving on this device have failed.
+  useEffect(() => {
+    if (!closes) return;
+    if (!hidden)
+      step(async () => {
+        if (!(await safe(session, NONE))) return;
+        goneFromSight();
+        await NextTodo.hideCard({});
+        setHidden(true);
+      });
+    else if (offline || pending === 0) step(() => finish(session, NONE));
+  }, [closes, hidden, offline, pending, session, step]);
+  return hidden ? null : <PluginShortcut of={of} onClose={close} />;
+}
+
+function AddCard() {
   const session = useSession();
   const { store } = session;
   const { board, pending } = useView();
@@ -70,7 +137,6 @@ export function Card() {
   const connection = useConnection();
   const { snack } = useFeedback();
   const keepFiles = useKeepFiles();
-  const [location] = useLocation();
   const [taken, setTaken] = useState(false);
   /** Resolves once `taken`. */
   const [taking] = useState(() => {
@@ -97,15 +163,9 @@ export function Card() {
   const [hidden, setHidden] = useState(false);
   /** Out of sight `ORGANIZING_MS`, waiting no longer for AI organizing to end. */
   const [waited, setWaited] = useState(false);
-  const busy = useRef(false);
   /** What the toast says as the card goes, as it stands then. */
   const told = useRef("");
-  /** Hides or closes the card unless that is under way; once it has stopped short, again as asked. */
-  const step = useCallback((go: () => Promise<unknown>) => {
-    if (busy.current) return;
-    busy.current = true;
-    void go().finally(() => (busy.current = false));
-  }, []);
+  const step = useStep();
 
   // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has.
   useEffect(() => {
@@ -117,11 +177,6 @@ export function Card() {
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- takes once when opened
   }, []);
-
-  // Elsewhere, such as the settings a link leads to, is the app's.
-  useEffect(() => {
-    if (location !== "/quick-add") void NextTodo.openApp({ url: `nexttodo://page${location}` });
-  }, [location]);
 
   // The card may be the device online with the AI settings when a job is added.
   useLocalRunner(store, session.user.id, (job, e) => {
@@ -162,7 +217,7 @@ export function Card() {
   }, [toast]);
   // Again as changes settle, should saving on this device have failed.
   useEffect(() => {
-    if ((leaving && !saving) || (hidden && settled)) step(() => close(session, taking.promise));
+    if ((leaving && !saving) || (hidden && settled)) step(() => finish(session, taking.promise));
     else if (saving && !hidden)
       step(async () => {
         if (!(await safe(session, taking.promise))) return;

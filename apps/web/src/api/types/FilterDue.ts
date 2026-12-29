@@ -2,7 +2,7 @@
 
 /**
  * By when what a filter picks is to be done, by the deadline each task is to make
- * (docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,
- * today or overdue; or by none (docs/ui/next.md#接下来的筛选).
+ * (docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days, or as many as
+ * `FilterDays` says, today or overdue; or by none (docs/ui/next.md#接下来的筛选).
  */
 export type FilterDue = "today" | "tomorrow" | "week" | "none";

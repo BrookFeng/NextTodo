@@ -7,6 +7,7 @@ import type { JobKind } from "./JobKind.js";
 import type { JobText } from "./JobText.js";
 import type { LocalTime } from "./LocalTime.js";
 import type { RecapOf } from "./RecapOf.js";
+import type { TaskId } from "./TaskId.js";
 import type { Time } from "./Time.js";
 
 export type AiJobCreate = { id: AiJobId, 
@@ -26,6 +27,10 @@ from_time?: Time,
  * A tidying's suggestions to be taken as they come.
  */
 apply?: boolean, 
+/**
+ * Only a tidying's: of these tasks alone, up to `MAX_JOB_TASKS`.
+ */
+tasks?: Array<TaskId>, 
 /**
  * What a recap's report goes over; only a recap's, which has it.
  */

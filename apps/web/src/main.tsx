@@ -75,6 +75,9 @@ if (app === "harmony" && harmonyComputer) drawHarmonyTitleBar();
 if (app === "desktop" && desktopOs === "Windows" && !desktop.inPanel && !desktop.inReminderCard) drawWindowsTitleBar();
 // Before any plugin's frame, which keeps the touch-action it finds as it is made (styles/base.css).
 if (app === "android") document.documentElement.classList.add("android");
+// iOS zooms into a field with small text as it gets the focus, a plugin's say, and the page stays so; into what is tapped twice, too, at
+// times. Safari, whose page may be zoomed with two fingers, takes no notice of it for those.
+if (CSS.supports("-webkit-touch-callout", "none")) document.querySelector<HTMLMetaElement>('meta[name="viewport"]')!.content += ", maximum-scale=1";
 // The reminder card is drawn at its own size, which the app sizes its window by.
 if (app === "desktop" && !desktop.inReminderCard) void followZoom();
 if (desktop.inPanel) {

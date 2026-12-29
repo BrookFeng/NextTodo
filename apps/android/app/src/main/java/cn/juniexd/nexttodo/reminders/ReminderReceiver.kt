@@ -21,7 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /** The reminders' alarm, the phone starting or the app updated, which may have missed some; the phone
- * unlocked, for the card to show what came due while it was locked; and “完成” on a reminder. */
+ * unlocked, for the card to show what came due while it was locked; “完成” on a reminder; and one of several swiped away. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
@@ -42,6 +42,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
             }
             Intent.ACTION_USER_PRESENT -> Card.show(context, Reminders.unlocked(context))
+            SWIPED -> Reminders.swiped(context)
             DONE -> {
                 val task = intent.data!!.lastPathSegment!!
                 // Gone at once; should the server turn it down, a toast says why.
@@ -84,6 +85,9 @@ class ReminderReceiver : BroadcastReceiver() {
     companion object {
         const val ALARM = "cn.juniexd.nexttodo.REMINDER"
         const val DONE = "cn.juniexd.nexttodo.DONE"
+
+        /** One of several notifications under one swiped away. */
+        const val SWIPED = "cn.juniexd.nexttodo.SWIPED"
         const val TITLE = "title"
 
         /** The time the reminder is of, should the task repeat; none from an earlier version. */

@@ -7,6 +7,7 @@ import { badgeCalls } from "./calls/badges";
 import { dataCalls } from "./calls/data";
 import { dateCalls } from "./calls/dates";
 import { deviceCalls } from "./calls/device";
+import { fetchCalls } from "./calls/fetch";
 import { fileCalls } from "./calls/files";
 import { filterCalls } from "./calls/filter";
 import { notifyCalls } from "./calls/notify";
@@ -22,6 +23,7 @@ export const CALLS: Required<CallsOf> = {
   ...dataCalls,
   ...dateCalls,
   ...deviceCalls,
+  ...fetchCalls,
   ...fileCalls,
   ...filterCalls,
   ...notifyCalls,

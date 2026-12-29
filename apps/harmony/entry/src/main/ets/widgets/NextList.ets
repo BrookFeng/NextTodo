@@ -171,14 +171,20 @@ function nothing(filter: Chosen | undefined): Resource {
   if (filter?.page !== undefined) {
     return filter.page.name === undefined ? $r('app.string.page_gone') : $r('app.string.nothing_picked');
   }
+  if (filter?.undated) {
+    return $r('app.string.nothing_picked');
+  }
   if (filter?.due === 'tomorrow') {
     return $r('app.string.nothing_due_tomorrow');
   }
   if (filter?.due === 'none') {
     return $r('app.string.nothing_undated');
   }
-  return filter?.within === undefined ? $r('app.string.nothing_ready') :
-    filter.within === 0 ? $r('app.string.nothing_due_today') : $r('app.string.nothing_due_in_week');
+  if (filter?.within === undefined) {
+    return $r('app.string.nothing_ready');
+  }
+  return filter.within === 0 ? $r('app.string.nothing_due_today') :
+    filter.within === 7 ? $r('app.string.nothing_due_in_week') : $r('app.string.nothing_picked');
 }
 
 /** When what the card `id` says next comes to be otherwise: as a task it lists falls due, at the next

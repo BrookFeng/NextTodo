@@ -4,6 +4,6 @@ import type { PackagePath } from "./PackagePath.js";
 import type { PlaceId } from "./PlaceId.js";
 
 /**
- * A page of its own, or a view of a folder: listed with its title and icon.
+ * A page of its own, a view of a folder, or a small window opened from outside NextTodo: listed with its title and icon.
  */
 export type Page = { id: PlaceId, title: Localized, icon: PackagePath, file: PackagePath, };

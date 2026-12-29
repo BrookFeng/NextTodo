@@ -242,6 +242,9 @@ pub struct NextArgs {
         help = tr!("按同样的截止仅列出：today 已逾期和今天的，tomorrow 仅明天的，week 已逾期、今天和 7 天内的，none 没有截止的")
     )]
     pub due: Option<String>,
+    #[arg(long, help = tr!("与 --within 或 --due 一起用：没有截止的也列出"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub undated: bool,
     #[arg(long, help = tr!("另外列出符合条件、还不能做的（等前置完成或未到可做时间）"))]
     #[serde(skip_serializing_if = "unset")]
     pub waiting: bool,
@@ -273,8 +276,11 @@ pub struct AgendaArgs {
 pub struct RecapArgs {
     #[arg(long, value_name = tr!("日期"), help = tr!("起始日期，如 2026-11-01，默认本周的第一天"))]
     pub from: Option<String>,
-    #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天"))]
+    #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天，加 --todo 时默认那一周的最后一天"))]
     pub to: Option<String>,
+    #[arg(long, help = tr!("另外列出这段时间里还没完成、也没逾期的；日期可以在今天以后，如下周的计划"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub todo: bool,
     #[arg(long, help = tr!("同时列出每项的描述"))]
     #[serde(skip_serializing_if = "unset")]
     pub descriptions: bool,
@@ -372,6 +378,8 @@ pub struct PrefsArgs {
     pub keep_done: Option<u8>,
     #[arg(long, value_parser = ["none", "folders", "all"], help = tr!("有先后关系的一串事项全部结束前，已完成的在哪里保留在原处：不保留 none、文件夹中 folders（默认）、文件夹和“接下来”中 all"))]
     pub keep_chains: Option<String>,
+    #[arg(long, value_name = "true|false", help = tr!("重复事项当天做过后，下一次等到第二天再列入“接下来”；默认做完立即列出"))]
+    pub rest_repeats: Option<bool>,
     #[arg(long, value_name = tr!("路径"), conflicts_with = "no_add_to", help = tr!("快速添加固定放入的文件夹，/ 表示根目录"))]
     pub add_to: Option<String>,
     #[arg(long, help = tr!("快速添加改回用上次选的文件夹"))]

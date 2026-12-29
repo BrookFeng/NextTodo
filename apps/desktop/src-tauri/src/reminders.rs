@@ -327,6 +327,18 @@ impl Queue {
         true
     }
 
+    /// Takes the next to show as a notification of those waiting to: the tasks' reminders, which come at once, as one, the
+    /// others each alone.
+    fn next_told(&mut self) -> Vec<OnCard> {
+        let of_task = |c: &OnCard| c.reminder().is_some_and(|r| r.task.is_some());
+        if !self.told.first().is_some_and(of_task) {
+            return self.told.drain(..self.told.len().min(1)).collect();
+        }
+        let (tasks, rest) = std::mem::take(&mut self.told).into_iter().partition(of_task);
+        self.told = rest;
+        tasks
+    }
+
     /// Takes `task`'s reminder at `at` off the card, handled: it no longer comes again.
     fn handled(&mut self, task: Option<&str>, at: i64) -> Option<Reminder> {
         let i = self.cards.shown.iter().position(|c| c.reminder().is_some_and(|c| c.is(task, at)))?;
@@ -397,17 +409,26 @@ pub const KIND: &str = "reminder";
 #[cfg(not(windows))]
 pub const OPEN: &str = "open";
 
-/// The page of the web app a click on a reminder opens: its task, or 接下来 for a daily digest.
-pub fn page(task: Option<&str>) -> String {
-    task.map_or_else(|| "/".into(), |task| format!("/?open={task}"))
+/// The page of the web app a click on a reminder of `tasks` opens: its task; 接下来 for several, and for a daily digest,
+/// of none.
+pub fn page<T: AsRef<str>>(tasks: &[T]) -> String {
+    match tasks {
+        [task] => format!("/?open={}", task.as_ref()),
+        _ => "/".into(),
+    }
 }
 
 /// The link a reminder opens on Windows, as on the phones (docs/android.md): `nexttodo://task/<id>`, or
-/// `nexttodo://home` for a daily digest. Windows hands it to the app, started anew when it has quit,
-/// also from the notification center, where a click no longer reaches the app that showed the toast.
+/// `nexttodo://home` for a daily digest, and for several `tasks` at once, which are in it. Windows hands it to the app,
+/// started anew when it has quit, also from the notification center, where a click no longer reaches the app that showed
+/// the toast.
 #[cfg(windows)]
-fn link(task: Option<&str>) -> String {
-    task.map_or_else(|| "nexttodo://home".into(), |task| format!("nexttodo://task/{task}"))
+fn link(tasks: &[&str]) -> String {
+    match tasks {
+        [] => "nexttodo://home".into(),
+        [task] => format!("nexttodo://task/{task}"),
+        _ => format!("nexttodo://home?tasks={}", tasks.join(",")),
+    }
 }
 
 /// The page of the web app a `nexttodo://` link opens: a task's; a plugin's or its settings, as a plugin's
@@ -421,31 +442,52 @@ pub fn page_of(url: &tauri::Url) -> String {
     let plugin = linked && (path.starts_with("/plugins/") || path.starts_with("/settings/plugins/"));
     let ai = linked && (path == "/" || path.starts_with("/added/")) && url.query_pairs().any(|(k, _)| k == "ai");
     match url.query() {
-        _ if !plugin && !ai => page(task_of(url)),
+        _ if !plugin && !ai => page(&tasks_of(url)),
         Some(query) => format!("{path}?{query}"),
         None => path.to_owned(),
     }
 }
 
-/// The task a `nexttodo://` link opens; none for any other, as a daily digest's. Anyone can start the
-/// app with a link: only an ID is taken from it.
+/// The tasks whose reminders a `nexttodo://` link is of; none for any other, as a daily digest's. Anyone can start the
+/// app with a link: only IDs are taken from it.
 #[cfg(windows)]
-pub fn task_of(url: &tauri::Url) -> Option<&str> {
-    let id = url.path().trim_start_matches('/');
-    let is_id = id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
-    (url.host_str() == Some("task") && is_id).then_some(id)
+pub fn tasks_of(url: &tauri::Url) -> Vec<String> {
+    let is_id = |id: &&str| id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    let ids = |list: &str| list.split(',').filter(is_id).map(str::to_owned).collect();
+    match url.host_str() {
+        Some("task") => ids(url.path().trim_start_matches('/')),
+        Some("home") => url.query_pairs().find(|(k, _)| k == "tasks").map_or_else(Vec::new, |(_, v)| ids(&v)),
+        _ => Vec::new(),
+    }
 }
 
-/// Shows `r` as a notification whose 打开 button, and on Windows the notification itself, opens its
-/// task: on macOS the notification plugin hears the click (`lib.rs`).
+/// Shows reminders `rs`, come at once, as one notification: one as it is, several under how many, by their titles. Its 打开
+/// button, and on Windows the notification itself, opens the task, or 接下来 for several and for a daily digest.
+fn notify_reminders(app: &AppHandle, rs: &[&Reminder]) -> Shown {
+    let tasks: Vec<&str> = rs.iter().filter_map(|r| r.task.as_deref()).collect();
+    if let [r] = rs {
+        return notify(app, &r.title, &r.text(), &tasks);
+    }
+    let mut titles: Vec<&str> = rs.iter().map(|r| r.title.as_str()).collect();
+    // All alike with their content hidden.
+    titles.dedup();
+    notify(app, &nexttodo_core::tr!("{{count}} 项提醒", count = rs.len()), &titles.join(&nexttodo_core::tr!("、")), &tasks)
+}
+
 #[cfg(not(windows))]
-fn notify(app: &AppHandle, r: &Reminder) -> tauri_plugin_notification::Result<()> {
-    app.notification().builder().title(&r.title).body(r.text()).action_type_id(KIND).extra("task", &r.task).show()
+type Shown = tauri_plugin_notification::Result<()>;
+#[cfg(windows)]
+type Shown = windows::core::Result<()>;
+
+/// Shows a notification of the reminders of `tasks`: on macOS the notification plugin hears the click (`lib.rs`).
+#[cfg(not(windows))]
+fn notify(app: &AppHandle, title: &str, text: &str, tasks: &[&str]) -> Shown {
+    app.notification().builder().title(title).body(text).action_type_id(KIND).extra("tasks", tasks).show()
 }
 
 /// Shows `n` as a notification whose 打开 button opens its page, as a reminder's opens its task.
 #[cfg(not(windows))]
-fn notify_notice(app: &AppHandle, n: &Notice) -> tauri_plugin_notification::Result<()> {
+fn notify_notice(app: &AppHandle, n: &Notice) -> Shown {
     app.notification()
         .builder()
         .title(&n.title)
@@ -459,18 +501,18 @@ fn notify_notice(app: &AppHandle, n: &Notice) -> tauri_plugin_notification::Resu
 const PAGE_LINK: &str = "nexttodo://page";
 
 #[cfg(windows)]
-fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
-    toast(app, &link(r.task.as_deref()), &r.title, &r.text())
+fn notify(app: &AppHandle, title: &str, text: &str, tasks: &[&str]) -> Shown {
+    toast(app, &link(tasks), title, text)
 }
 
 /// Shows `n` as a notification that, and whose 打开 button, opens its page by its link (`page_of`).
 #[cfg(windows)]
-fn notify_notice(app: &AppHandle, n: &Notice) -> windows::core::Result<()> {
+fn notify_notice(app: &AppHandle, n: &Notice) -> Shown {
     toast(app, &n.open, &n.title, &n.text())
 }
 
 #[cfg(windows)]
-fn toast(app: &AppHandle, link: &str, title: &str, text: &str) -> windows::core::Result<()> {
+fn toast(app: &AppHandle, link: &str, title: &str, text: &str) -> Shown {
     use windows::Data::Xml::Dom::{XmlDocument, XmlElement};
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
     use windows::core::{HSTRING, Interface, h};
@@ -519,16 +561,8 @@ pub fn tell_started_hidden(app: &AppHandle) {
         Ok(false) => return,
         Err(e) => return tracing::warn!("not told where the app is: {e}"),
     }
-    let notice = Reminder {
-        title: nexttodo_core::tr!("NextTodo 已在后台运行"),
-        body: nexttodo_core::tr!("图标位于右下角，收在“^”中时可拖到任务栏上"),
-        note: None,
-        at: now_ms(),
-        task: None,
-        until: None,
-        card: serde_json::Map::new(),
-    };
-    if let Err(e) = notify(app, &notice) {
+    let (title, text) = (nexttodo_core::tr!("NextTodo 已在后台运行"), nexttodo_core::tr!("图标位于右下角，收在“^”中时可拖到任务栏上"));
+    if let Err(e) = notify(app, &title, &text, &[]) {
         return tracing::warn!("not told where the app is: {e}");
     }
     if let Err(e) = std::fs::create_dir_all(told.parent().expect("in the config directory")).and_then(|()| std::fs::write(&told, "")) {
@@ -594,11 +628,10 @@ pub fn clear_reminders(app: AppHandle, state: State<Reminders>, made: i64) -> Re
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("清除提醒"), &e))
 }
 
-/// `task`'s reminder, or the daily digest's, clicked: it no longer comes again.
-pub fn opened(app: &AppHandle, task: Option<&str>) {
-    let Some(task) = task else { return };
+/// The reminders of `tasks` clicked: they no longer come again.
+pub fn opened(app: &AppHandle, tasks: &[String]) {
     let state = app.state::<Reminders>();
-    state.queue.lock().expect("never poisoned").again.retain(|a| a.reminder.task.as_deref() != Some(task));
+    state.queue.lock().expect("never poisoned").again.retain(|a| a.reminder.task.as_ref().is_none_or(|task| !tasks.contains(task)));
 }
 
 /// What is on the reminder card, for its page.
@@ -722,7 +755,7 @@ pub fn snooze_card(app: AppHandle, task: String, at: i64, until: i64) {
 /// Opens the reminder's task in the main window, or 接下来 for a daily digest.
 #[tauri::command]
 pub fn open_card(app: AppHandle, task: Option<String>, at: i64) {
-    handle(&app, task.as_deref(), at, |_, _| crate::open_main(app.clone(), page(task.as_deref())));
+    handle(&app, task.as_deref(), at, |_, _| crate::open_main(app.clone(), page(task.as_slice())));
 }
 
 /// Takes the plugin's notification `key` scheduled as `made` off the card, and does `then` with it.
@@ -877,11 +910,11 @@ pub fn start(app: AppHandle) {
             // With the queue let go: showing one may keep the system a while, and the pages' calls wait for the
             // queue, the main window's on the thread every window shares.
             while !queue.told.is_empty() {
-                let next = queue.told.remove(0);
+                let next = queue.next_told();
                 drop(queue);
-                let shown = match &next {
-                    OnCard::Reminder(r) => notify(&app, r),
-                    OnCard::Notice(n) => notify_notice(&app, n),
+                let shown = match &next[..] {
+                    [OnCard::Notice(n)] => notify_notice(&app, n),
+                    reminders => notify_reminders(&app, &reminders.iter().filter_map(OnCard::reminder).collect::<Vec<_>>()),
                 };
                 if let Err(e) = shown {
                     tracing::warn!("notification not shown: {e}");
@@ -936,6 +969,26 @@ mod tests {
             reminder("to-come", 300),
         ];
         assert_eq!(tasks(kept(&list, handed, 100, 200)), ["missed", "to-come"]);
+    }
+
+    #[test]
+    fn reminders_come_at_once_are_one_notification_and_the_others_each_their_own() {
+        let mut queue = Queue {
+            told: vec![
+                OnCard::Reminder(reminder("a", 100)),
+                OnCard::Reminder(digest(100)),
+                OnCard::Notice(notice("n", 100, 1)),
+                OnCard::Reminder(reminder("b", 100)),
+            ],
+            ..Queue::default()
+        };
+        let title = |c: &OnCard| match c {
+            OnCard::Reminder(r) => r.title.clone(),
+            OnCard::Notice(n) => n.key.clone(),
+        };
+        let told: Vec<Vec<String>> =
+            std::iter::from_fn(|| (!queue.told.is_empty()).then(|| queue.next_told().iter().map(title).collect())).collect();
+        assert_eq!(told, [vec!["a".to_owned(), "b".into()], vec![title(&OnCard::Reminder(digest(100)))], vec!["n".into()]]);
     }
 
     #[test]

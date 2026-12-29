@@ -192,7 +192,7 @@ async fn a_database_with_more_users_is_not_opened() {
 
 #[tokio::test]
 async fn a_database_not_ours_or_from_a_newer_version_is_left_alone() {
-    for (version, error) in [(99, "数据来自更新版本的 NextTodo，请先更新 App"), (-1, "数据库损坏")] {
+    for (version, error) in [(100_000, "数据来自更新版本的 NextTodo，请先更新 App"), (-1, "数据库损坏")] {
         let dir = data_dir();
         std::fs::create_dir_all(dir.join("db")).unwrap();
         let c = Connection::open(db_file(&dir)).unwrap();
@@ -608,7 +608,7 @@ async fn a_backup_that_wont_do_changes_nothing() {
     let c = Connection::open(&other).unwrap();
     c.execute_batch("CREATE TABLE users (id TEXT); INSERT INTO users VALUES ('x'); PRAGMA user_version = 4").unwrap();
     std::fs::copy(db_file(&two), &newer).unwrap();
-    Connection::open(&newer).unwrap().pragma_update(None, "user_version", 99).unwrap();
+    Connection::open(&newer).unwrap().pragma_update(None, "user_version", 100_000).unwrap();
     let not_ours = "这不是 NextTodo 的备份，或文件已损坏";
     for (file, error) in [
         (source.join("text.db"), not_ours),

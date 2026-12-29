@@ -108,7 +108,7 @@ An app password can read and write your files on Nutstore: don't post screenshot
 
 ### Nutstore says "The drive denied access (HTTP 403)" {#jianguoyun-403}
 
-If the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information. Attachments and large pictures use it up fastest, and plugins that save data often use a good part too. If you'd rather not wait, upgrade your Nutstore plan or use another drive: stop syncing first, then turn it on with the new drive, see [Sync through a cloud drive](./local#drive). It can also be a folder you may not write to: try a folder of your own.
+From 1.8 on, where Nutstore gives the reason the message says it, such as "Nutstore's data allowance for this cycle is used up". Earlier versions only say HTTP 403: if the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information. Attachments and large pictures use it up fastest, and plugins that save data often use a good part too. If you'd rather not wait, upgrade your Nutstore plan or use another drive: stop syncing first, then turn it on with the new drive, see [Sync through a cloud drive](./local#drive). It can also be a folder you may not write to: try a folder of your own.
 
 ### Signing in with Nutstore's address says "Server error (501)" {#jianguoyun-501}
 
@@ -234,7 +234,7 @@ Pick only a date for Available from, no time: from midnight that day it is in Ne
 
 ### Birthdays and other repeating tasks are always in Next {#repeating}
 
-Done, a repeating task is back in Next the next day, with its next due date. To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
+Done, a repeating task is listed in Next at once with its next due date. To see it only from the next day on, turn off "List a repeating task's next time at once" in "Settings → Lists and adding". To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
 
@@ -634,7 +634,7 @@ Nor does it take recordings or minutes of meetings: turn the recording into text
 
 ### For a daily or weekly report, can I see what I got done? {#recap}
 
-Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
+Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. For what is still to be done too, as for next week's plan, tap the filter button, turn on "Tasks to do", then go a week ahead. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
 
 ### Can I print a folder's tasks, or send them to someone? {#print}
 

@@ -148,6 +148,9 @@ pub struct AppState {
     /// What the community list shows of each plugin on it.
     #[cfg(not(target_family = "wasm"))]
     pub counts: Arc<plugins::counts::Counts>,
+    /// The requests to other sites being made for plugins.
+    #[cfg(not(target_family = "wasm"))]
+    pub relays: Arc<plugins::relay::Relays>,
     /// In the app, for its one user, with its data directory (docs/local.md).
     pub local: Option<PathBuf>,
     /// The daily snapshots of the database (docs/deploy.md#备份和恢复). None in the browser: beside the
@@ -198,6 +201,8 @@ impl AppState {
             github: Arc::new(github::GitHub::default()),
             #[cfg(not(target_family = "wasm"))]
             counts: Arc::default(),
+            #[cfg(not(target_family = "wasm"))]
+            relays: Arc::default(),
             local: None,
             #[cfg(not(target_family = "wasm"))]
             snapshots: None,
@@ -340,7 +345,8 @@ pub fn app(state: AppState) -> Router {
         .route("/plugins/listed", get(plugins::listed))
         .route("/plugins/screenshot", get(plugins::screenshot).layer(page_cors()))
         .route("/plugins/repository", get(plugins::repository))
-        .route("/plugins/check-failure", get(plugins::check_failure));
+        .route("/plugins/check-failure", get(plugins::check_failure))
+        .route("/plugins/fetch", post(plugins::relay::fetch).layer((page_cors(), DefaultBodyLimit::max(plugins::relay::MAX_BODY))));
     #[cfg(feature = "mail")]
     let api = api
         .route("/me/email", post(mail::send_code))
@@ -387,8 +393,8 @@ pub(crate) async fn in_language(req: Request, next: Next) -> Response {
 }
 
 /// Lets the apps' pages, at `https://localhost` on Android and HarmonyOS and `capacitor://localhost` on
-/// iOS, call the server: in local mode everything, otherwise the files, the export and the community list's
-/// screenshots, which are files the bridge to native HTTP doesn't take as they are, the export's name read too. They send the token in
+/// iOS, call the server: in local mode everything, otherwise the files, the export, the community list's
+/// screenshots and what plugins fetch, which are files the bridge to native HTTP doesn't take as they are, the export's name read too. They send the token in
 /// `Authorization`; no cookie (docs/api.md#附件). Nested, as in local mode, the inner layer's headers take
 /// the outer's place.
 pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {

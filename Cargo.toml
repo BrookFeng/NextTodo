@@ -30,10 +30,11 @@ opt-level = 3
 opt-level = 3
 
 # Small: all of it is downloaded, the server in each of the apps too. The heaviest requests take a twentieth longer than
-# with opt-level 3, the others the same.
+# with opt-level 3, the others the same. In four units, half a minute less for each platform than in one, and packed no
+# bigger.
 [profile.release]
 lto = "fat"
-codegen-units = 1
+codegen-units = 4
 opt-level = "s"
 strip = true
 

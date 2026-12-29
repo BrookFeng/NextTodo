@@ -192,8 +192,8 @@ export const dataOf = (s: Session): string => s.epoch === undefined ? s.token : 
 
 /** What a card lists, as the page picked it: `chosen` as `chosenFilter` gives it, none for all; the paths
  * of its folders and its tags, and of those taken out, whether only those `direct`ly in the folders and only the
- * `starred`, and for a “接下来” card `within` or `due`, as the `next` tool takes them; or in place of them all the `page` it
- * shows, by `showingPage`. */
+ * `starred`, and for a “接下来” card `within` or `due`, and `undated`, as the `next` tool takes them; or in place of them all
+ * the `page` it shows, by `showingPage`. */
 export interface Chosen {
   chosen?: string;
   folders?: string[];
@@ -204,6 +204,7 @@ export interface Chosen {
   except_tags?: string[];
   within?: number;
   due?: string;
+  undated?: boolean;
   page?: FilterPage;
 }
 
@@ -248,12 +249,13 @@ export interface PluginCard {
   html?: string;
 }
 
-/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it: what it is read out
- * as, and its left, top, right and bottom, as shares of the card's sides (`PictureButton` in
- * `apps/web/src/mobile/card-picture.ts`). */
+/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it, or the window of its
+ * shortcut, none where an earlier version of the app drew it: what it is read out as, and its left, top, right and bottom, as
+ * shares of the card's sides (`PictureButton` in `apps/web/src/mobile/card-picture.ts`). */
 export interface PictureButton {
-  page: string;
+  page: string | null;
   item: string | null;
+  shortcut?: string | null;
   label: string;
   at: number[];
 }

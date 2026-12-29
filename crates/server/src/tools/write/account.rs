@@ -1,7 +1,8 @@
 //! What goes with the account: tags, settings and devices.
 
 use nexttodo_core::model::{
-    AddTo, DefaultReminders, DefaultRow, Device, DeviceId, DeviceName, Filter, FilterPageId, Filters, FolderId, Remind, Tag, TagPlace,
+    AddTo, DefaultReminders, DefaultRow, Device, DeviceId, DeviceName, Filter, FilterDue, FilterPageId, Filters, FolderId, Remind, Tag,
+    TagPlace,
 };
 use nexttodo_core::ops::{Op, PrefsSet};
 use nexttodo_core::tr;
@@ -76,6 +77,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.countdown_all.is_some(),
         a.keep_done.is_some(),
         a.keep_chains.is_some(),
+        a.rest_repeats.is_some(),
         a.add_to.is_some(),
         a.new_tasks.is_some(),
         a.hidden_from_next.is_some(),
@@ -158,12 +160,18 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         if !f.direct && except_folders.is_empty() && folders.contains(&None) {
             folders.clear();
         }
+        let ranged = f.due.is_some_and(|due| due != FilterDue::Never);
+        if f.days.is_some() && f.due != Some(FilterDue::Week) || f.undated && !ranged {
+            return Err(invalid(tr!("days 仅用于 due 为 week 的筛选，undated 仅用于 due 为 today、tomorrow 或 week 的")));
+        }
         // As long as it has its name, its page stays the one the devices have arranged.
         let page = kept.iter().find(|k| k.name == f.name).and_then(|k| k.page);
         Ok(Filter {
             name: f.name,
             page: f.page.then(|| page.unwrap_or_else(|| FilterPageId(Uuid::now_v7()))),
             due: f.due,
+            days: f.days,
+            undated: f.undated,
             starred: f.starred,
             folders,
             direct: f.direct,
@@ -199,6 +207,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),
         keep_chains: a.keep_chains.map(Into::into),
+        rest_repeats: a.rest_repeats.map(Some),
         add_to,
         new_tasks: a.new_tasks.map(Some),
         hidden_from_next,

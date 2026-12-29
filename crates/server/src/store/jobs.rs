@@ -24,7 +24,7 @@ columns!(AiJob {
     time,
     from_time,
     apply,
-    to_tidy,
+    tasks: json,
     recap: json,
     report,
     plugins: json

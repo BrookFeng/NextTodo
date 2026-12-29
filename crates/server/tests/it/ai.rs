@@ -51,6 +51,11 @@ impl Fake {
         self.asked.lock().unwrap().clone()
     }
 
+    /// What it was last shown of a job, whether or not it was asked again about its answer.
+    pub(crate) fn shown(&self) -> Value {
+        self.asked().iter().rev().find_map(|(_, said)| serde_json::from_str(said).ok()).unwrap()
+    }
+
     fn pictures(&self) -> Vec<Vec<(String, String)>> {
         self.pictures.lock().unwrap().clone()
     }
@@ -62,6 +67,8 @@ impl Fake {
 
 impl Api for Fake {
     fn chat(&self, c: Config, prompt: Prompt, _: bool, _: Duration) -> Calling<'_, Reply> {
+        // Asked once more about what it said, it says the same again, unless there is another answer.
+        let same = prompt.earlier.last().map(|said| Ok(said.content.clone()));
         self.asked.lock().unwrap().push((c.api_key, prompt.user));
         self.systems.lock().unwrap().push(prompt.system);
         self.pictures.lock().unwrap().push(prompt.pictures.into_iter().map(|p| (p.caption, p.url)).collect());
@@ -70,7 +77,7 @@ impl Api for Fake {
             if let Some(rx) = held {
                 rx.await.unwrap();
             }
-            let answer = self.answers.lock().unwrap().pop_front().expect("an answer queued");
+            let answer = self.answers.lock().unwrap().pop_front().or(same).expect("an answer queued");
             answer.map(|text| Reply { text, spent: Spent { usage: Some(USAGE), first: None } }).map_err(|message| Failure {
                 status: Some(401),
                 message,
@@ -157,7 +164,10 @@ async fn a_job_becomes_tasks_and_undoing_that_gives_it_back() {
            {"title": "改稿", "after": ["a"], "due": "2026-11-05 15:00", "remind": 30}]}
 ```"#));
     let job = id();
-    assert_eq!(t.mutate(&s, json!([create(&job, "先写初稿，写完明天下午三点前改好", Some(&folder))])).await.status, StatusCode::OK);
+    assert_eq!(
+        t.mutate(&s, json!([create(&job, "先写初稿，写完明天下午三点前改好，提前半小时提醒我", Some(&folder))])).await.status,
+        StatusCode::OK
+    );
     let snap = until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
     assert_eq!(titles(&snap), ["买材料", "写初稿", "改稿"]);
     let task = |title: &str| snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == title).unwrap().clone();
@@ -172,13 +182,12 @@ async fn a_job_becomes_tasks_and_undoing_that_gives_it_back() {
     assert!(deps.contains(&(draft["id"].clone(), revise["id"].clone())));
 
     // What the model was shown: the time, the folder and its open tasks, and the text.
-    let (key, shown) = fake.asked().pop().unwrap();
-    assert_eq!(key, "sk-test-1234");
-    let shown: Value = serde_json::from_str(&shown).unwrap();
+    let shown = fake.shown();
+    assert_eq!(fake.asked()[0].0, "sk-test-1234");
     assert_eq!(shown["local_time"], "2026-11-04 16:30 星期三 农历九月廿六", "with the day in the lunar calendar");
     assert_eq!(shown["folder"], "/手工");
     assert_eq!(shown["open_tasks"], json!([{ "number": 1, "title": "买材料", "due": "2026-11-06" }]));
-    assert_eq!(shown["text"], "先写初稿，写完明天下午三点前改好");
+    assert_eq!(shown["text"], "先写初稿，写完明天下午三点前改好，提前半小时提醒我");
     assert!(shown.get("day").is_none());
 
     // The job's course is in the log as the AI's: started, then done in one change.
@@ -202,7 +211,7 @@ async fn a_job_becomes_tasks_and_undoing_that_gives_it_back() {
     assert_eq!(titles(&snap), ["买材料", "交周报"]);
     let report = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "交周报").unwrap();
     assert_eq!(report["due"], json!({ "date": "2026-11-06", "repeat": { "every": 1, "unit": "week", "from": "due" } }));
-    assert!(fake.asked().pop().unwrap().1.contains("\"text\": \"每周五交周报\""));
+    assert_eq!(fake.shown()["text"], "每周五交周报");
 }
 
 #[tokio::test]
@@ -234,7 +243,7 @@ async fn the_model_reads_the_descriptions_of_its_folder_whole_and_the_beginning_
         let job = id();
         assert_eq!(t.mutate(&s, json!([create(&job, "买灯泡", at.as_deref())])).await.status, StatusCode::OK);
         until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
-        let asked: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+        let asked: Value = fake.shown();
         assert_eq!(asked["descriptions"], shown, "{at:?}");
         assert!(fake.systems().pop().unwrap().contains(DESCRIPTIONS));
     }
@@ -332,7 +341,7 @@ async fn a_jobs_attachments_go_to_its_task_and_back_with_undo() {
     let first = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "交报销").unwrap()["id"].clone();
     assert_eq!(attachments(&snap), [(first, Value::Null)]);
     // Settings from before there was the switch: the model is told of the picture, not shown it.
-    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    let shown: Value = fake.shown();
     assert_eq!(shown["attachments"], json!([{ "ref": "1", "name": "图片 1.png", "type": "image/png", "image": false }]));
     assert_eq!(fake.pictures(), [vec![]]);
 
@@ -357,7 +366,7 @@ async fn a_task_goes_back_to_ai_add_with_its_attachments_and_undo_brings_it_back
     let both = json!({ "op": "attachment.update", "id": a, "task_id": task, "job_id": job });
     assert_eq!(t.mutate(&s, json!([create(&job, "报销 周五前交", None), both])).await.status, StatusCode::BAD_REQUEST);
 
-    // As “AI 重新添加” hands it over (docs/ai.md#重新添加): one change.
+    // As older apps hand it back to AI add: one change.
     fake.answer(Ok(r#"{"tasks": [{"title": "交报销", "attachments": "1"}]}"#));
     let moved = json!({ "op": "attachment.update", "id": a, "job_id": job });
     let readd = json!([create(&job, "报销 周五前交", None), moved, { "op": "task.delete", "id": task }]);
@@ -365,7 +374,7 @@ async fn a_task_goes_back_to_ai_add_with_its_attachments_and_undo_brings_it_back
     let snap = until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
     let organized = &snap["tasks"][0];
     assert_eq!((&organized["title"], &snap["attachments"][0]["task_id"]), (&json!("交报销"), &organized["id"]));
-    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    let shown: Value = fake.shown();
     assert_eq!(shown["attachments"][0]["name"], "发票.png");
 
     // The organizing undone, then the handing over: the task and its picture as they were.
@@ -405,7 +414,7 @@ async fn a_model_that_sees_pictures_is_shown_the_jobs_and_puts_its_attachments_u
     assert_eq!(t.mutate(&s, json!(ops)).await.status, StatusCode::OK);
 
     let snap = until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
-    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    let shown: Value = fake.shown();
     assert_eq!(
         shown["attachments"],
         json!([
@@ -524,7 +533,7 @@ async fn each_call_is_kept_with_what_it_took_for_90_days() {
     fake.answer(Ok(r#"{"tasks": [{"title": "甲"}]}"#));
     t.mutate(&s, json!([create(&id(), "甲", None)])).await;
     until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
-    // Answered, but the plan makes a cycle; and turned down: failures, the one answered with what it took,
+    // Answered, but the plan makes a cycle, asked once more too; and turned down: failures, those answered with what it took,
     // the job's reason not kept, as it names the tasks.
     fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "甲", "after": ["b"]}, {"ref": "b", "title": "乙", "after": ["a"]}]}"#));
     let job = id();
@@ -537,36 +546,29 @@ async fn each_call_is_kept_with_what_it_took_for_90_days() {
     // Read with a read-only token, as an agent would: there are no keys in it.
     let token = t.call("POST", "/tokens", Some(&s), Some(json!({ "name": "看板", "scope": "read" }))).await.body["secret"].clone();
     let token = token.as_str().unwrap();
-    // A job's call is kept once the job has ended.
-    let mut usage = Value::Null;
-    for _ in 0..300 {
-        usage = t.call("GET", "/ai/usage", Some(token), None).await.body;
-        if usage["total"]["calls"] == 3 {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    assert_eq!(usage["total"], json!({ "calls": 3, "failed": 2, "input_tokens": 2400, "output_tokens": 600 }));
+    let usage = t.call("GET", "/ai/usage", Some(token), None).await.body;
+    assert_eq!(usage["total"], json!({ "calls": 4, "failed": 3, "input_tokens": 3600, "output_tokens": 900 }));
     assert_eq!(usage["models"], json!(["model-a"]));
     let calls = usage["calls"].as_array().unwrap();
     let seen: Vec<_> =
         calls.iter().map(|c| (c["kind"].as_str().unwrap(), c["error"].as_str().is_some(), c["input_tokens"].clone())).collect();
-    assert_eq!(seen, [("test", true, Value::Null), ("organize", true, json!(1200)), ("organize", false, json!(1200))], "latest first");
+    let answered = |failed| ("organize", failed, json!(1200));
+    assert_eq!(seen, [("test", true, Value::Null), answered(true), answered(true), answered(false)], "latest first");
     assert_eq!((calls[0]["error"].as_str(), calls[1]["error"].as_str()), (Some("invalid key"), Some("模型的回复不符合要求")));
     assert_eq!(
-        (calls[2]["cached_tokens"].clone(), calls[2]["reasoning_tokens"].clone(), calls[2]["tps"].clone()),
+        (calls[3]["cached_tokens"].clone(), calls[3]["reasoning_tokens"].clone(), calls[3]["tps"].clone()),
         (json!(1000), json!(100), Value::Null)
     );
     let tidy = t.call("GET", "/ai/usage?kind=tidy", Some(token), None).await.body;
     assert_eq!((tidy["total"]["calls"].clone(), tidy["models"].clone()), (json!(0), json!(["model-a"])));
     let tool = t.ok(&s, "ai_usage", json!({ "kind": "organize" })).await;
     assert!(
-        tool["text"].as_str().unwrap().starts_with("近 30 天（AI 添加）调用 2 次（失败 1），输入 2400，输出 600 token。"),
+        tool["text"].as_str().unwrap().starts_with("近 30 天（AI 添加）调用 3 次（失败 2），输入 3600，输出 900 token。"),
         "{}",
         tool["text"]
     );
     let page = t.call("GET", &format!("/ai/usage?before={}", calls[0]["id"]), Some(token), None).await.body;
-    assert_eq!((page["calls"].as_array().unwrap().len(), page["more"].clone()), (2, json!(false)));
+    assert_eq!((page["calls"].as_array().unwrap().len(), page["more"].clone()), (3, json!(false)));
     assert_eq!(t.call("GET", "/ai/usage?days=91", Some(token), None).await.status, StatusCode::BAD_REQUEST);
 
     // Each user's own; and a call 90 days later forgets those from before then.
@@ -613,7 +615,7 @@ async fn a_tidying_suggests_and_what_is_taken_goes_with_it_in_one_change() {
         j["suggestions"][0]["was"],
         json!({ "title": "官网", "description": "就是说要做一个官网", "due": null, "folder_id": folder })
     );
-    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    let shown: Value = fake.shown();
     assert_eq!(shown["request"], "整理一下");
     assert_eq!(shown["open_tasks"][1]["description"], "就是说要做一个官网", "in the list's order, the newest first");
 
@@ -697,89 +699,127 @@ async fn a_failed_job_says_why_and_can_be_retried() {
 }
 
 #[tokio::test]
-async fn what_a_job_asks_of_tasks_there_are_is_left_with_it_for_tidying() {
+async fn an_answer_none_can_use_or_that_may_have_missed_something_is_asked_for_once_more() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.ok(&s, "add", json!({ "title": "买牛奶" })).await;
     t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
-    let left = |job: &str| {
-        let job = job.to_owned();
-        move |s: &Value| job_state(s, &job) == Some(("failed".into(), json!("此处只能新建事项，修改已有事项请用 AI 整理事项")))
+    let calls = async || {
+        let usage = t.call("GET", "/ai/usage", Some(&s), None).await.body;
+        let calls = usage["calls"].as_array().unwrap().iter().rev().map(|c| c["error"].as_str().map(str::to_owned));
+        calls.collect::<Vec<_>>()
     };
-    let job_of = |snap: &Value, job: &str| snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["id"] == job).unwrap().clone();
+    const UNUSABLE: &str = "模型的回复不符合要求";
 
-    // Nothing to add: the job stays, with what to change as its text.
-    fake.answer(Ok(r#"{"tasks": [], "edits": ["把买牛奶删掉", ""]}"#));
-    let only = id();
-    t.mutate(&s, json!([create(&only, "把买牛奶删掉", None)])).await;
-    let snap = until(&t, &s, left(&only)).await;
-    assert_eq!(titles(&snap), ["买牛奶"]);
-    assert_eq!((job_of(&snap, &only)["text"].clone(), job_of(&snap, &only)["to_tidy"].clone()), (json!("把买牛奶删掉"), json!(true)));
+    // Two by one name: told so, it answers anew.
+    fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "交周报"}, {"ref": "a", "title": "寄发票"}]}"#));
+    fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "交周报"}, {"ref": "b", "title": "寄发票"}]}"#));
+    let job = id();
+    t.mutate(&s, json!([create(&job, "交周报；寄发票", None)])).await;
+    let snap = until(&t, &s, |s| job_state(s, &job).is_none()).await;
+    assert_eq!(titles(&snap), ["交周报", "寄发票"]);
+    assert!(fake.asked().pop().unwrap().1.contains("计划中有多个事项的 ref 均为“a”"));
+    assert_eq!(calls().await, [Some(UNUSABLE.to_owned()), None]);
 
-    // Some to add: those are added, with the job's picture, and the job stays the same, in the one change.
-    fake.answer(Ok(r#"{"tasks": [{"title": "寄发票", "due": "2026-11-06"}], "edits": ["周报已经交了"]}"#));
-    let (mixed, picture) = (id(), id());
+    // The day said is in none of them: it is asked once whether that is so, and what it says then is taken.
+    fake.answer(Ok(r#"{"tasks": [{"title": "看周五的会议纪要"}]}"#));
+    let job = id();
+    t.mutate(&s, json!([create(&job, "看一下周五的会议纪要", None)])).await;
+    let snap = until(&t, &s, |s| job_state(s, &job).is_none()).await;
+    assert_eq!(titles(&snap), ["交周报", "寄发票", "看周五的会议纪要"]);
+    assert!(fake.asked().pop().unwrap().1.contains("“周五”是 2026-11-06"));
+    assert_eq!(calls().await[2..], [None, None]);
+
+    // Asking once more came to nothing: what it said first is taken.
+    for (n, (second, error)) in [(Ok("好的"), UNUSABLE), (Err("请求过于频繁"), "请求过于频繁")].into_iter().enumerate() {
+        fake.answer(Ok(r#"{"tasks": [{"title": "看周五的会议纪要"}]}"#));
+        fake.answer(second);
+        let job = id();
+        t.mutate(&s, json!([create(&job, "看一下周五的会议纪要", None)])).await;
+        let snap = until(&t, &s, |s| job_state(s, &job).is_none()).await;
+        assert_eq!(titles(&snap).len(), 4 + n);
+        assert_eq!(calls().await[4 + 2 * n..], [None, Some(error.to_owned())]);
+    }
+
+    // None to use twice over, it is not asked a third time.
+    fake.answer(Ok("好的"));
+    let job = id();
+    t.mutate(&s, json!([create(&job, "买菜", None)])).await;
+    until(&t, &s, |s| job_state(s, &job) == Some(("failed".into(), json!("模型返回的不是合法的 JSON")))).await;
+    assert_eq!(calls().await[8..], [Some(UNUSABLE.to_owned()), Some(UNUSABLE.to_owned())]);
+
+    // Deleted as it is being asked, it isn't asked again.
+    let release = fake.hold();
+    fake.answer(Ok("好的"));
+    let job = id();
+    t.mutate(&s, json!([create(&job, "寄快递", None)])).await;
+    until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "running")).await;
+    t.mutate(&s, json!([{ "op": "ai_job.delete", "id": job }])).await;
+    release.send(()).unwrap();
+    for _ in 0..300 {
+        if calls().await.len() > 10 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(calls().await[10..], [Some(UNUSABLE.to_owned())]);
+}
+
+#[tokio::test]
+async fn a_tidying_of_tasks_alone_is_shown_them_whole_with_those_nearby_and_changes_no_others() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    let mut seeing = config();
+    seeing["vision"] = true.into();
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(seeing))).await;
+    t.ok(&s, "add", json!({ "title": "明天下午3点开会", "folder": "/工作", "description": "带报表" })).await;
+    t.ok(&s, "add", json!({ "title": "写报告", "folder": "/工作", "due": "2026-11-06" })).await;
+    t.ok(&s, "add", json!({ "title": "买菜", "folder": "/生活" })).await;
+    let snap = t.snapshot(&s).await;
+    let of = |list: &str, key: &str, name: &str| snap[list].as_array().unwrap().iter().find(|x| x[key] == name).unwrap()["id"].clone();
+    let (meeting, work) = (of("tasks", "title", "明天下午3点开会"), of("folders", "name", "工作"));
+    let picture = id();
     t.upload(&s, &picture, "image/png", b"png").await;
-    let add = json!({ "op": "attachment.add", "id": picture, "name": "发票.png", "type": "image/png", "size": 3, "job_id": mixed });
-    t.mutate(&s, json!([create(&mixed, "周报已经交了，另外周五前把发票寄给财务", None), add])).await;
-    let snap = until(&t, &s, left(&mixed)).await;
-    assert_eq!(titles(&snap), ["买牛奶", "寄发票"]);
-    assert_eq!(job_of(&snap, &mixed)["text"], "周报已经交了");
-    let last =
-        || async { t.call("GET", "/changes?since=0", Some(&s), None).await.body["changes"].as_array().unwrap().last().unwrap().clone() };
-    let done = last().await;
-    let effects = done["effects"].as_array().unwrap();
-    assert!(effects.iter().any(|e| e["kind"] == "task" && e["before"].is_null()));
-    assert!(effects.iter().any(|e| e["kind"] == "ai_job" && e["after"]["to_tidy"] == true));
-    let undo = |change: &Value| json!([{ "op": "undo", "mutation": change["id"] }]);
-    let asked = |snap: &Value| {
-        let j = job_of(snap, &mixed);
-        assert_eq!(
-            (&j["state"], &j["error"], &j["text"]),
-            (&json!("failed"), &json!("已撤销"), &json!("周报已经交了，另外周五前把发票寄给财务"))
-        );
-        assert!(j.get("to_tidy").is_none());
-        assert_eq!((titles(snap), &snap["attachments"][0]["job_id"]), (vec!["买牛奶"], &json!(mixed)));
+    let add = json!({ "op": "attachment.add", "id": picture, "name": "通知.png", "type": "image/png", "size": 3, "task_id": meeting });
+    assert_eq!(t.mutate(&s, json!([add])).await.status, StatusCode::OK);
+    let ask = |job: &str, tasks: Value| {
+        let mut op = create(job, "", work.as_str());
+        op["kind"] = "tidy".into();
+        op["tasks"] = tasks;
+        json!([op])
     };
 
-    // Undone, the tasks go and the job is back as asked, failed, with its picture.
-    assert_eq!(t.mutate(&s, undo(&done)).await.status, StatusCode::OK);
-    asked(&t.snapshot(&s).await);
-    // That undone, it is as it was left.
-    assert_eq!(t.mutate(&s, undo(&last().await)).await.status, StatusCode::OK);
-    let redone = last().await;
-    let snap = t.snapshot(&s).await;
-    assert_eq!((titles(&snap), &job_of(&snap, &mixed)["to_tidy"]), (vec!["买牛奶", "寄发票"], &json!(true)));
-    let delete = json!([{ "op": "ai_job.delete", "id": mixed }]);
-    // Deleted and brought back meanwhile, it is still as it was left: undone, back as asked.
-    assert_eq!(t.mutate(&s, delete.clone()).await.status, StatusCode::OK);
-    assert_eq!(t.mutate(&s, undo(&last().await)).await.status, StatusCode::OK);
-    assert_eq!(t.mutate(&s, undo(&redone)).await.status, StatusCode::OK);
-    asked(&t.snapshot(&s).await);
-    // Deleted, as handing it to tidying does, it comes back all the same.
-    assert_eq!(t.mutate(&s, undo(&last().await)).await.status, StatusCode::OK);
-    let redone = last().await;
-    assert_eq!(t.mutate(&s, delete).await.status, StatusCode::OK);
-    assert_eq!(t.mutate(&s, undo(&redone)).await.status, StatusCode::OK);
-    asked(&t.snapshot(&s).await);
+    // Nothing said of it, it is to be made anew; what the model says of another is left out.
+    fake.answer(Ok(r#"{"suggestions": [
+        {"number": 1, "title": "开会", "due": "2026-11-05 15:00", "requires": [2], "folder": "/生活", "reason": "写成标题和截止"},
+        {"number": 2, "title": "撰写报告", "reason": "顺手改"},
+        {"ref": "a", "title": "取报表", "required_by": [1, 2], "reason": "开会要带"},
+        {"order": [2, 1], "reason": "顺手排"}
+    ]}"#));
+    let job = id();
+    assert_eq!(t.mutate(&s, ask(&job, json!([meeting]))).await.status, StatusCode::OK);
+    let snap = until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "ready")).await;
+    let suggestions = snap["ai_jobs"][0]["suggestions"].as_array().unwrap();
+    assert_eq!((suggestions.len(), &suggestions[0]["task"], &suggestions[0]["title"]), (2, &meeting, &json!("开会")));
+    assert_eq!((&suggestions[1]["title"], &suggestions[1]["before"]), (&json!("取报表"), &json!([meeting])));
+    assert_eq!(
+        (&suggestions[0]["after"], &suggestions[0]["folder"]),
+        (&json!([of("tasks", "title", "写报告")]), &of("folders", "name", "生活"))
+    );
+    let shown: Value = fake.shown();
+    assert_eq!(shown["open_tasks"], json!([{ "number": 1, "title": "明天下午3点开会", "description": "带报表" }]));
+    assert_eq!(shown["nearby"], json!([{ "number": 2, "title": "写报告", "due": "2026-11-06" }]));
+    assert_eq!((&shown["subfolders"], shown.get("done_tasks")), (&json!(["/", "/生活"]), None));
+    assert!(shown["request"].as_str().unwrap().starts_with("把选中的每一项重新整理一遍"));
+    assert_eq!(fake.pictures().pop().unwrap(), [("图片 1：通知.png".to_owned(), "data:image/png;base64,cG5n".to_owned())]);
 
-    // Retried, it is organized afresh, no longer left for tidying.
-    fake.answer(Ok(r#"{"tasks": [{"title": "删牛奶"}]}"#));
-    assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.retry", "id": only }])).await.status, StatusCode::OK);
-    let snap = until(&t, &s, |s| job_state(s, &only).is_none()).await;
-    assert_eq!(titles(&snap), ["买牛奶", "删牛奶"]);
-    // The retry is the job's own course: undone, nothing comes back.
-    let log = t.call("GET", "/changes?since=0", Some(&s), None).await.body;
-    let retry = log["changes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["effects"][0]["after"]["state"] == "waiting" && c["effects"][0]["after"]["id"] == only.as_str())
-        .unwrap()
-        .clone();
-    assert_eq!(t.mutate(&s, undo(&retry)).await.status, StatusCode::OK);
-    let snap = t.snapshot(&s).await;
-    assert_eq!((titles(&snap), job_state(&snap, &only)), (vec!["买牛奶", "删牛奶"], None));
+    // Done by the time it comes up, there is nothing to ask.
+    t.ok(&s, "done", json!({ "tasks": [1] })).await;
+    assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.retry", "id": job }])).await.status, StatusCode::OK);
+    until(&t, &s, |s| job_state(s, &job) == Some(("failed".into(), json!("所选事项已不在或已结束")))).await;
+    // Only a tidying is of some tasks.
+    let mut wrong = ask(&id(), json!([meeting]));
+    wrong[0]["kind"] = "organize".into();
+    assert_eq!(t.mutate(&s, wrong).await.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]
@@ -1089,7 +1129,9 @@ async fn jobs_are_organized_with_the_config_in_use() {
     let put = json!({ "configs": [mine, other(None)], "active": CONFIG });
     assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(put)).await.status, StatusCode::OK);
     organize("乙").await;
-    assert_eq!(fake.asked().iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["sk-other", "sk-test-1234"]);
+    let mut keys: Vec<_> = fake.asked().into_iter().map(|(key, _)| key).collect();
+    keys.dedup();
+    assert_eq!(keys, ["sk-other", "sk-test-1234"]);
 }
 
 #[tokio::test]
@@ -1237,7 +1279,7 @@ async fn a_job_is_given_the_users_own_notes_from_the_root_down_to_its_folder() {
     fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "Write the home page"}]}"#));
     t.mutate(&s, json!([create(&id(), "写首页", folder("官网").as_str())])).await;
     until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
-    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    let shown: Value = fake.shown();
     let along = json!([
         { "folder": "/", "text": "标题简短" },
         { "folder": "/工作", "text": "用英文写" },
@@ -1523,11 +1565,33 @@ async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_on
     assert_eq!(retry.status, StatusCode::BAD_REQUEST, "{}", retry.body);
     assert_eq!(calls().await, 3);
 
+    // What is still to be done goes in where asked for.
+    assert_eq!((summary.get("todo"), shown.get("todo")), (None, None));
+    t.ok(&s, "add", json!({ "title": "值夜班", "folder": "/工作", "due": "2025-10-31 22:00 - 2025-11-01 06:00", "repeat": "2d" })).await;
+    let mut ahead = ask(&id());
+    ahead[0]["recap"]["to"] = json!("2025-11-03");
+    ahead[0]["recap"]["todo"] = json!(true);
+    fake.answer(Ok("计划"));
+    assert_eq!(t.mutate(&s, ahead).await.status, StatusCode::OK);
+    until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().iter().any(|j| j["report"] == "计划")).await;
+    let shown: Value = fake.shown();
+    assert_eq!(shown["summary"]["todo"], 3);
+    let todo: Vec<_> = shown["todo"].as_array().unwrap().iter().map(|t| ["title", "due", "span", "times"].map(|f| t[f].clone())).collect();
+    // The night shift by when it comes next, both ends.
+    assert_eq!(
+        json!(todo),
+        json!([
+            ["站会", "2025-11-02 周日", null, 2],
+            ["值夜班", "2025-11-03 周一 06:00", "2025-11-02 22:00 - 2025-11-03 06:00", 1],
+            ["写周报", "2025-11-03 周一", null, null]
+        ])
+    );
+
     // With the folders picked gone, the model isn't shown the others instead.
     assert_eq!(t.mutate(&s, json!([{ "op": "folder.update", "id": work, "archived": true }])).await.status, StatusCode::OK);
     let gone = id();
     assert_eq!(t.mutate(&s, ask(&gone)).await.status, StatusCode::OK);
     let snap = until(&t, &s, |s| job_state(s, &gone).is_some_and(|(state, _)| state == "failed")).await;
     assert_eq!(job_state(&snap, &gone).unwrap().1, "所选文件夹已不在或已归档");
-    assert_eq!(calls().await, 3);
+    assert_eq!(calls().await, 4);
 }

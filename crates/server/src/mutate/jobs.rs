@@ -2,8 +2,8 @@
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    Access, AiJob, AiJobId, CallState, Change, Date, DefaultReminders, Effect, FolderId, JobKind, JobState, JobText, MutationId, TaskId,
-    Time,
+    Access, AiJob, AiJobId, CallState, Change, Date, DefaultReminders, Effect, FolderId, JobKind, JobState, JobText, MAX_JOB_TASKS,
+    MutationId, TaskId, Time,
 };
 use nexttodo_core::ops::{AiJobCreate, Op};
 use nexttodo_core::recap::RECAP_DAYS;
@@ -18,7 +18,7 @@ use super::{Actor, Cx, JobStep, Recorded, record, run_with};
 
 impl Cx<'_> {
     pub(super) fn ai_job_create(&mut self, op: &AiJobCreate) -> Result<(), ApiError> {
-        let AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, from_time, apply, recap } = op;
+        let AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, from_time, apply, tasks, recap } = op;
         if store::job_id_taken(self.c, *id)? {
             return Err(ApiError::conflict(tr!("请求 ID 已存在")));
         }
@@ -35,7 +35,13 @@ impl Cx<'_> {
         if *apply && kind != JobKind::Tidy {
             return Err(ApiError::invalid(tr!("仅整理文件夹的请求可直接应用"), Some("apply".into())));
         }
-        asks(kind, text)?;
+        if tasks.is_empty() {
+            asks(kind, text)?;
+        } else if kind != JobKind::Tidy {
+            return Err(ApiError::invalid(tr!("仅整理文件夹的请求可指定事项"), Some("tasks".into())));
+        } else if tasks.len() > MAX_JOB_TASKS {
+            return Err(ApiError::invalid(tr!("一次最多整理 {{MAX_JOB_TASKS}} 项", MAX_JOB_TASKS = MAX_JOB_TASKS), Some("tasks".into())));
+        }
         if recap.is_some() != (kind == JobKind::Recap) {
             return Err(ApiError::invalid(tr!("回顾总结的请求须带上时间段，别的请求不能带"), Some("recap".into())));
         }
@@ -62,7 +68,7 @@ impl Cx<'_> {
             time: time.clone(),
             from_time: from_time.clone(),
             apply: *apply,
-            to_tidy: false,
+            tasks: tasks.clone(),
             reminders: reminders.clone(),
             state: JobState::Waiting,
             error: None,
@@ -101,12 +107,13 @@ impl Cx<'_> {
             error: None,
             suggestions: None,
             plugins: None,
-            to_tidy: false,
             reminders: reminders.cloned(),
             ..before.clone()
         };
         if let Some(text) = text {
-            asks(j.kind, text)?;
+            if j.tasks.is_empty() {
+                asks(j.kind, text)?;
+            }
             j.text = text.clone();
         }
         if let Some(folder_id) = folder_id {
@@ -130,7 +137,6 @@ impl Cx<'_> {
 
     pub(super) fn job_step(&mut self, step: JobStep) -> Result<(), ApiError> {
         match step {
-            JobStep::Created(j) => self.create_job(*j),
             JobStep::Changed { before, after } => self.update_job(*before, *after, self.user),
             JobStep::Deleted(id) => self.delete_job(self.job(id)?, self.user),
         }

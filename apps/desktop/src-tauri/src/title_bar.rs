@@ -8,16 +8,16 @@ use std::sync::{Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, WebviewWindow, Window};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::ScreenToClient;
+use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, EnableMenuItem, GetClientRect, GetCursorPos, GetSystemMenu, HTCLOSE, HTMAXBUTTON, HTMINBUTTON,
-    HWND_TOP, IDC_ARROW, IsZoomed, LoadCursorW, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, PostMessageW, RegisterClassW, SC_CLOSE, SC_MAXIMIZE,
-    SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, SM_CYFRAME, SWP_NOACTIVATE, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-    WINDOW_EX_STYLE, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONUP,
-    WM_SYSCOMMAND, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
+    CreateWindowExW, DefWindowProcW, EnableMenuItem, GetClientRect, GetSystemMenu, HTCLOSE, HTMAXBUTTON, HTMINBUTTON, HWND_TOP, IDC_ARROW,
+    IsZoomed, LoadCursorW, MF_BYCOMMAND, MF_ENABLED, MF_GRAYED, PostMessageW, RegisterClassW, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE,
+    SC_RESTORE, SC_SIZE, SM_CYFRAME, SWP_NOACTIVATE, SetWindowPos, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu, WINDOW_EX_STYLE,
+    WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WM_NCRBUTTONUP, WM_SYSCOMMAND,
+    WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -239,22 +239,22 @@ pub fn press_window_button(button: Button) -> Result<(), String> {
     BUTTONS.get().map_or(Ok(()), |b| b.press(button)).map_err(|e| nexttodo_server::error::for_user(&nexttodo_core::tr!("操作窗口"), &e))
 }
 
-/// The window's menu, as a right click on a title bar brings it, where the pointer is. Shown by the window over the buttons, in
-/// its turn: the menu waits for the user, which a message of WebView2's, as this comes in, can't.
+/// The window's menu, as a right click on a title bar brings it, or a finger held there, `x`, `y` into the page in the screen's
+/// pixels. Shown by the window over the buttons, in its turn: the menu waits for the user, which a message of WebView2's, as this
+/// comes in, can't.
 #[tauri::command]
-#[expect(
-    unsafe_code,
-    reason = "the windows crate marks every Win32 call unsafe; these read the pointer and message a window of the app's own"
-)]
-pub fn window_menu() -> Result<(), String> {
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; these ask and message windows of the app's own")]
+pub fn window_menu(x: f64, y: f64) -> Result<(), String> {
     let Some(buttons) = BUTTONS.get() else { return Ok(()) };
-    let mut at = POINT::default();
-    // SAFETY: one of our own to write to, and the window made in `attach`.
-    let asked = unsafe {
-        GetCursorPos(&mut at).and_then(|()| {
+    let mut at = POINT { x: x.round() as i32, y: y.round() as i32 };
+    let asked = buttons.window.hwnd().and_then(|window| {
+        // SAFETY: the main window, there till the app quits, one of our own to write to, and the window made in `attach`.
+        unsafe {
+            ClientToScreen(window, &mut at).ok().map_err(std::io::Error::from)?;
             let at = (at.x & 0xffff) as isize | ((at.y & 0xffff) as isize) << 16;
-            PostMessageW(Some(HWND(buttons.over as _)), WM_NCRBUTTONUP, WPARAM(0), LPARAM(at))
-        })
-    };
+            PostMessageW(Some(HWND(buttons.over as _)), WM_NCRBUTTONUP, WPARAM(0), LPARAM(at)).map_err(std::io::Error::from)?;
+        }
+        Ok(())
+    });
     asked.map_err(|e| nexttodo_server::error::for_user(&nexttodo_core::tr!("操作窗口"), &e))
 }

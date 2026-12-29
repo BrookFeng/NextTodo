@@ -209,11 +209,12 @@ pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), Refused> {
     Ok((u.manifest, said))
 }
 
-/// The HTML files of plugin `m`'s pages, views, panels, menu items, dialogs, settings and background.
+/// The HTML files of plugin `m`'s pages, views, shortcuts, panels, menu items, dialogs, settings and background.
 fn pages(m: &Manifest) -> impl Iterator<Item = &PackagePath> {
     m.pages
         .iter()
         .chain(&m.views)
+        .chain(m.shortcuts.iter().flatten())
         .map(|p| &p.file)
         .chain(m.panels.iter().map(|p| &p.file))
         .chain(m.menus.iter().map(|m| &m.file))
@@ -229,6 +230,7 @@ fn untranslated(m: &Manifest) -> Vec<String> {
     said.extend(m.pages.iter().map(|p| (format!("pages.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.views.iter().map(|p| (format!("views.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.menus.iter().map(|p| (format!("menus.{}.title", p.id.as_str()), &p.title)));
+    said.extend(m.shortcuts.iter().flatten().map(|p| (format!("shortcuts.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.themes.iter().map(|t| (format!("themes.{}.name", t.id.as_str()), &t.name)));
     for t in &m.themes {
         for o in t.options.iter().flatten() {
@@ -416,7 +418,10 @@ fn media(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
     let themes = m.themes.iter().flat_map(|t| t.icons.iter().flat_map(BTreeMap::values));
-    let icons: BTreeSet<_> = std::iter::once(&m.icon).chain(m.pages.iter().chain(&m.views).map(|p| &p.icon)).chain(themes).collect();
+    let icons: BTreeSet<_> = std::iter::once(&m.icon)
+        .chain(m.pages.iter().chain(&m.views).chain(m.shortcuts.iter().flatten()).map(|p| &p.icon))
+        .chain(themes)
+        .collect();
     let mut said: Vec<String> =
         icons.into_iter().filter(|p| !is_svg(bytes(p))).map(|p| tr!("图标 {{file}} 应为 SVG 文件", file = p.as_str())).collect();
     let picture = |b: &[u8]| b.starts_with(b"\x89PNG") || b.starts_with(&[0xFF, 0xD8, 0xFF]);
@@ -563,6 +568,7 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("nt.device.location", "location", !asked(Permission::Location) && uses(html, "nt.device.location(")),
         ("nt.device.record", "microphone", !asked(Permission::Microphone) && uses(html, "nt.device.record(")),
         ("nt.auth.signIn", "network", !asked(Permission::Network) && uses(html, "nt.auth.signIn(")),
+        ("nt.fetch", "network", !asked(Permission::Network) && uses(html, "nt.fetch(")),
     ]
     .into_iter()
     .filter_map(|(api, permission, missing)| missing.then_some((api, permission)))
@@ -586,8 +592,6 @@ fn unreachable(m: &Manifest, html: &str) -> BTreeSet<(String, Option<String>)> {
             }
         }
     }
-    let covers =
-        |site: &str, host: &str| site == "*" || site == host || site.strip_prefix('*').is_some_and(|domain| host.ends_with(domain));
     urls.into_iter()
         .filter_map(|url| {
             let (scheme, rest) = url.split_once("://")?;
@@ -596,7 +600,7 @@ fn unreachable(m: &Manifest, html: &str) -> BTreeSet<(String, Option<String>)> {
                 return None;
             }
             match scheme.to_ascii_lowercase().as_str() {
-                "https" | "wss" if host.is_empty() || m.network.iter().any(|s| covers(s.as_str(), &host)) => None,
+                "https" | "wss" if host.is_empty() || m.network.iter().any(|site| site.covers(&host)) => None,
                 "https" | "wss" => Some((url.to_owned(), Some(host))),
                 _ => Some((url.to_owned(), None)),
             }

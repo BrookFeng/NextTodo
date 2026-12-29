@@ -53,7 +53,7 @@ import { useWalk } from "./overdue";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
-import { type ChainButton, FolderRow, RailList, TaskRow, TimeDoneRow } from "./rows";
+import { type ChainButton, FolderRow, RailList, TaskRow, TimeDoneRow, useTasksInto } from "./rows";
 import { NextTips } from "./next-tips";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
@@ -104,9 +104,6 @@ export function NextBatchButton({ of }: { of?: PagedFilter }) {
   const filter = useListedBy(board, of);
   return (readyIn(board, filter).length > 0 || (of && waitingIn(board, filter).length > 0)) && <BatchButton />;
 }
-
-/** The days after today a filter's page for the next ones has groups for: as far as “7 天内” goes. */
-const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** The day `n` days after `now`'s, as its group is titled: `明天`, `12月25日 周五`. */
 function dayAfter(now: Date, n: number) {
@@ -183,9 +180,15 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
     return daily && away > 0 ? `in:${away}` : dueKind(due, now);
   };
   const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)), of?.page);
-  const kinds: [DueGroup | PageGroup, string, string][] = daily ? [...GROUPS.slice(0, 2), ...DAYS.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""])] : GROUPS;
   const byKind = (): RowGroup[] => {
     const at = listed.map(kind);
+    // By day, those there are, after the overdue and today's; those with no deadline last.
+    const days = [...new Set(at)].flatMap((g) => (g.startsWith("in:") ? [Number(g.slice(3))] : [])).sort((a, b) => a - b);
+    const kinds: [DueGroup | PageGroup, string, string][] = [
+      ...GROUPS.filter(([g]) => !daily || g === "overdue" || g === "today"),
+      ...days.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""]),
+      ...GROUPS.filter(([g]) => daily && g === "none"),
+    ];
     return kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((_, i) => at[i] === g)]).filter(([, , , tasks]) => tasks.length > 0);
   };
   const sorted = (of: Task[]): RowGroup[] => (byFolder ? inFolders(board, of) : byTags(of, grouped(tags, prefs.tag_styles ?? []).flatMap(([, list]) => list.map((u) => u.name))));
@@ -648,22 +651,13 @@ const Graph = later(() => import("./Graph").then((m) => m.Graph), { ahead: false
 
 export const FolderGraph = (props: { folder: FolderId | null; across: boolean; now: Date }) => <Graph key={props.folder ?? "root"} {...props} />;
 
-/** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
- * which keeps what is in it. */
-const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.takes(folder);
-
-/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
+/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar, or onto a filter's page there. */
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
-  const { board } = useView();
-  const actions = useTaskActions();
   const choice = useChoice();
   const sidebar = useWide();
+  const into = useTasksInto(tasks, useTaskActions());
   const list = useRef<HTMLDivElement>(null);
-  useIntoDrag(list, ".row.task", {
-    off: !sidebar || choice.on,
-    canInto: (from, folder) => movesInto(board, tasks[from], folder),
-    into: (from, folder) => actions.move(tasks[from], folder),
-  });
+  useIntoDrag(list, ".row.task", { off: !sidebar || choice.on, ...into });
   return (
     <div className="group tasks" ref={list}>
       {children}
@@ -672,14 +666,15 @@ function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) 
 }
 
 /** A group of “接下来”, `tasks` of `listed` as it lists them by `by` (`Board.byDue`): those due at once can be dragged
- * into the user's own order there, and on a computer any into a folder in the sidebar (docs/ui/drag.md). */
+ * into the user's own order there, and on a computer any into a folder in the sidebar or onto a filter's page
+ * (docs/ui/drag.md). */
 function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Task[]; by: (t: Task) => Task; children: ReactNode }) {
   const { board } = useView();
-  const actions = useTaskActions();
   const choice = useChoice();
   const sidebar = useWide();
   const commit = useCommit();
   const { snack } = useFeedback();
+  const into = useTasksInto(tasks, useTaskActions());
   const list = useRef<HTMLDivElement>(null);
   useRowDrag(list, ".row.task", {
     off: choice.on,
@@ -691,8 +686,8 @@ function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Tas
       const place = nearest(to, target);
       if (place.rows().some((r, i) => r !== i)) commit(place.keys().map(({ id, sort_key }): Op => ({ op: "next.order", task: id, sort_key })));
     },
-    canInto: (from, folder) => sidebar && movesInto(board, tasks[from], folder),
-    into: (from, folder) => actions.move(tasks[from], folder),
+    ...into,
+    canInto: (from, folder) => sidebar && into.canInto(from, folder),
   });
   return (
     <div className="group tasks reorderable" ref={list}>

@@ -316,7 +316,7 @@ const sameDays = (days: number[] | undefined, as: number[]) => !!days && [...new
 
 /** The name of a weekly repeat by the days off on the days that have one (docs/ui/dialogs.md): 每个法定工作日, 单休,
  * 休息日 and 大小周. */
-export function legalName(r: Repeat): string | null {
+function legalName(r: Repeat): string | null {
   if (!r.legal) return null;
   if (r.every === 1 && sameDays(r.days, WORKDAYS)) return tr("每个法定工作日");
   if (r.every === 1 && sameDays(r.days, SIX_DAYS)) return tr("单休");

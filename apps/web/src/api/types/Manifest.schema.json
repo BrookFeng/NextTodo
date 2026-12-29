@@ -155,6 +155,16 @@
         }
       ]
     },
+    "shortcuts": {
+      "description": "The small windows for one thing opened without NextTodo, from its icon's menu say\n(docs/design/plugins/runtime.md#快捷入口). Since 1.10, asked for written empty too, as `dialogs`.",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "$ref": "#/$defs/Page"
+      }
+    },
     "sounds": {
       "description": "Since 1.9, asked for written empty too, as `dialogs`.",
       "type": [
@@ -703,7 +713,7 @@
       "format": "PackagePath"
     },
     "Page": {
-      "description": "A page of its own, or a view of a folder: listed with its title and icon.",
+      "description": "A page of its own, a view of a folder, or a small window opened from outside NextTodo: listed with its title and icon.",
       "type": "object",
       "properties": {
         "file": {

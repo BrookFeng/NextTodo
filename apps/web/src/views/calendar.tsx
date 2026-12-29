@@ -150,9 +150,10 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
     drop: reschedule,
     resize,
   });
-  useStretchDrag(page, (date, at) => {
+  useStretchDrag(page, (date, at, held) => {
     setPicked(date, at);
-    if (!choice.on) write();
+    // With a finger, as with a tap: the keyboard comes up once what is picked is tapped.
+    if (!choice.on && !held) write();
   });
   useWheelTurn(grid, (by) => step(by, (by * grid.current!.offsetWidth) / 4));
   const focus = (date: string) => grid.current!.querySelector<HTMLElement>(`[data-date="${date}"]`)!.focus();

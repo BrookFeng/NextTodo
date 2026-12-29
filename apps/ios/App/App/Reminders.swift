@@ -61,8 +61,8 @@ enum Reminders {
     /// Of a plugin's notification without buttons: tapping it opens what it says. One with buttons has a category
     /// of its own, `category(_:)`.
     private static let NOTICE = "notice"
-    /// In a reminder's `userInfo`: shown again as it is now, not come due.
-    static let AGAIN = "again"
+    /// What those at one moment are stacked under, with the moment.
+    private static let TOGETHER = "together"
     /// Of what only changes the number on the icon, showing nothing.
     static let COUNT = "count"
 
@@ -297,8 +297,10 @@ enum Reminders {
         // A plugin's scheduled since the last list may be due already, scheduled for now, which the system would
         // refuse as a time: shown at once.
         let since = Int64(UserDefaults.standard.integer(forKey: NOTICED))
-        for n in told where n.at <= now && n.made > since {
-            center.add(UNNotificationRequest(identifier: id(n), content: content(n), trigger: nil))
+        let due = told.filter { $0.at <= now && $0.made > since }
+        for (i, n) in due.enumerated() {
+            let request = UNNotificationRequest(identifier: id(n), content: content(n), trigger: nil)
+            center.add(due.count < 2 ? request : stacked(request, at: now, first: i == 0, others: due.count - 1))
         }
         noticed(made)
         badge = from
@@ -319,9 +321,9 @@ enum Reminders {
             }
             if r.title != c.title || r.text != c.body || (c.categoryIdentifier == DONE && r.completable == false) {
                 let again = content(r, at: Int64(Date().timeIntervalSince1970 * 1000))
-                again.sound = nil
-                again.interruptionLevel = .passive
-                again.userInfo[AGAIN] = true
+                quiet(again)
+                again.subtitle = c.subtitle
+                again.threadIdentifier = c.threadIdentifier
                 let request = UNNotificationRequest(identifier: n.request.identifier, content: again, trigger: nil)
                 if let error = wait({ center.add(request, withCompletionHandler: $0) }) { throw error }
             }
@@ -336,9 +338,8 @@ enum Reminders {
             }
             if t.title != c.title || t.body != c.body || (t.from ?? "") != c.subtitle || t.open != c.userInfo["open"] as? String || category(t) != c.categoryIdentifier {
                 let again = content(t)
-                again.sound = nil
-                again.interruptionLevel = .passive
-                again.userInfo[AGAIN] = true
+                quiet(again)
+                again.threadIdentifier = c.threadIdentifier
                 let request = UNNotificationRequest(identifier: n.request.identifier, content: again, trigger: nil)
                 if let error = wait({ center.add(request, withCompletionHandler: $0) }) { throw error }
             }
@@ -416,12 +417,19 @@ enum Reminders {
             let again = every == 0 || done != nil ? [] : (1...MOST_AGAIN).map { (n: $0, at: at + Int64($0) * every) }.filter { $0.at < next }
             return [(at, { request(r, at: at, now: now, badge: count(at)) })] + again.map { a in (a.at, { request(r, at: a.at, now: now, again: a.n, badge: count(a.at)) }) }
         }
-        let due: [(Int64, () -> UNNotificationRequest)] = reminders + digests.list.map { d in (d.at, { request(d, hide: digests.hide, now: now, badge: count(d.at)) }) }
-            + storedNotices.map { n in (n.at, { request(n, now: now, badge: count(n.at)) }) }
+        let notices = storedNotices.map { n in (n.at, { request(n, now: now, badge: count(n.at)) }) }
+        let others: [(Int64, () -> UNNotificationRequest)] = digests.list.map { d in (d.at, { request(d, hide: digests.hide, now: now, badge: count(d.at)) }) }
             + changes.map { at in (at, { request(counting: count(at), at: at, now: now) }) }
-        let coming = due.filter { $0.0 > now }.sorted { $0.0 < $1.0 }
-        for (_, request) in coming.prefix(MOST) { center.add(request()) }
-        let next = coming.first.map { Date(timeIntervalSince1970: Double($0.0) / 1000).ISO8601Format() } ?? "none"
+        // At one moment, the tasks' before the plugins', as listed.
+        let ringing = reminders + notices
+        let coming = (ringing + others).enumerated().filter { $0.element.0 > now }.sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }
+        let shown = coming.prefix(MOST)
+        let moments = Dictionary(grouping: shown.filter { $0.offset < ringing.count }, by: { $0.element.0 })
+        for (i, (at, request)) in shown {
+            let together = i < ringing.count ? moments[at]! : []
+            center.add(together.count < 2 ? request() : stacked(request(), at: at, first: together[0].offset == i, others: together.count - 1))
+        }
+        let next = coming.first.map { Date(timeIntervalSince1970: Double($0.element.0) / 1000).ISO8601Format() } ?? "none"
         RunLog.say("notifications scheduled: \(min(coming.count, MOST)) of \(coming.count), next \(next)")
     }
 
@@ -526,6 +534,21 @@ enum Reminders {
         let content = content(r, at: at)
         content.badge = badge as NSNumber
         return UNNotificationRequest(identifier: again.map { "\(id) #\($0)" } ?? id, content: content, trigger: trigger)
+    }
+
+    /// `request` as one of those at `at`, `others` besides it: they sound once (docs/ios.md#通知), by the `first`, which says how
+    /// many more there are, a plugin's having no line for that; the others go quietly into the same stack.
+    private static func stacked(_ request: UNNotificationRequest, at: Int64, first: Bool, others: Int) -> UNNotificationRequest {
+        let content = request.content.mutableCopy() as! UNMutableNotificationContent
+        content.threadIdentifier = "\(TOGETHER) \(at)"
+        if !first { quiet(content) } else if isReminder(content) { content.subtitle = tr("others_at_once", others) }
+        return UNNotificationRequest(identifier: request.identifier, content: content, trigger: request.trigger)
+    }
+
+    /// Has `content` go into the list only, without a sound or a banner.
+    private static func quiet(_ content: UNMutableNotificationContent) {
+        content.sound = nil
+        content.interruptionLevel = .passive
     }
 
     /// Only the number on the icon, `count` from `at` on.
@@ -644,9 +667,9 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationActions()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void) {
-        // One shown again as it is now, in another language say, goes back into the list only.
+        // One shown again as it is now, in another language say, or going with another at the same moment, into the list only.
         let content = notification.request.content
-        show(content.categoryIdentifier == Reminders.COUNT ? [.badge] : content.userInfo[Reminders.AGAIN] == nil ? [.banner, .list, .sound] : [.list])
+        show(content.categoryIdentifier == Reminders.COUNT ? [.badge] : content.interruptionLevel == .passive ? [.list] : [.banner, .list, .sound])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {

@@ -41,6 +41,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 | Menu items | In tasks' and folders' menus; on a phone, under "More" at the bottom of a task's details |
 | Badges | On tasks' rows and in their details |
 | Cards | In the phone's "Plugin card" widget, and in "Plugin cards" of the computer's menu bar panel and desktop widgets, see [FAQ](./faq#plugin-cards) |
+| Shortcuts | In the menu of the app's icon when long-pressed, and on a computer of the menu bar (tray) icon when right-clicked: a small window of the plugin's comes up without opening NextTodo, to log an expense or check in. On Android one can be dragged onto the home screen as an icon of its own; on iPhone NextTodo opens first. Turn off those you don't want under Show on the plugin's page (since 1.8, where the plugin has them) |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
 The desktop app's menu bar mini window has the panels plugins put there and their cards; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges, cards and marks on the calendar. Buttons on a card work right there in the computer's and Android's widgets, without opening the app, such as checking in a habit or starting to focus; others open a page of the plugin, to add a note say, in HarmonyOS widgets too.

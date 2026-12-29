@@ -18,7 +18,7 @@ export interface PrivacyLock {
   length: number;
   /** Minutes without input before it locks; null for never. */
   idle: number | null;
-  /** Whether the desktop app starts locked. */
+  /** Whether the desktop app is locked each time it is opened: as it starts, and its window after being closed. */
   start: boolean;
   salt: string;
   pin: string;
@@ -68,7 +68,10 @@ function stored(): PrivacyLock | null {
 
 export const privacyLock = (): PrivacyLock | null => (lock !== undefined ? lock : (lock = stored()));
 
-export const isLocked = () => localStorage.getItem(LOCKED) === "1";
+/** Which time it is locked, a mark of each its own; `null` while it is not. */
+const locking = () => localStorage.getItem(LOCKED);
+
+export const isLocked = () => locking() !== null;
 
 export const wrongTries = () => Number(localStorage.getItem(TRIES) ?? 0);
 
@@ -152,7 +155,7 @@ function lockBy(by: string | null) {
   leaveEdits();
   if (by === null) localStorage.removeItem(BY);
   else localStorage.setItem(BY, by);
-  localStorage.setItem(LOCKED, "1");
+  localStorage.setItem(LOCKED, String(Math.random()));
   changed();
 }
 
@@ -161,13 +164,21 @@ export function lockNow() {
   if (privacyLock()) lockBy(null);
 }
 
+/** The desktop app's window was closed, the app itself staying in the tray: locked at once, for it to be so when the window is
+ * opened again, unless set not to. */
+export function lockClosed() {
+  if (privacyLock()?.start) lockNow();
+}
+
 /** Locks as another of the user's devices asked, `by`, which the lock screen names; with no PIN set, for
  * the account's password to unlock. */
 export const lockFrom = (by: string) => lockBy(by);
 
 /** Unlocks every tab and window: the PIN was right, the user signed in, or proved who they are some
- * other way and set a new PIN, or with none set, gave the password. */
-export function unlock() {
+ * other way and set a new PIN, or with none set, gave the password. Not once it was locked anew since `then`, as its window
+ * closed say: what took a while to be found right was for the time before. */
+export function unlock(then = locking()) {
+  if (then !== locking()) return;
   localStorage.removeItem(LOCKED);
   localStorage.removeItem(TRIES);
   localStorage.removeItem(BY);
@@ -175,13 +186,20 @@ export function unlock() {
   changed();
 }
 
+/** Unlocks what runs after it as `unlock` does, as it is locked now. */
+export const unlocker = () => {
+  const then = locking();
+  return () => unlock(then);
+};
+
 /** Unlocks if `pin` is the PIN; after `MAX_TRIES` wrong ones, none is. */
 export async function tryPin(l: PrivacyLock, pin: string): Promise<boolean> {
+  const then = locking();
   const right = (await derive(pin, l.salt)) === l.pin;
   // Unlocked meanwhile, in another tab say: no try of this time.
   if (!isLocked()) return true;
   if (!counted(l, right)) return false;
-  unlock();
+  unlock(then);
   return true;
 }
 
@@ -259,5 +277,5 @@ export function onLock(f: () => void): () => void {
 }
 
 export const usePrivacyLock = () => useSyncExternalStore(onLock, privacyLock);
-export const useLocked = () => useSyncExternalStore(onLock, isLocked);
+export const useLocking = () => useSyncExternalStore(onLock, locking);
 export const useWrongTries = () => useSyncExternalStore(onLock, wrongTries);

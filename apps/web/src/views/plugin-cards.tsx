@@ -3,7 +3,7 @@
 
 import { Fragment, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PluginCard } from "../api/types/PluginCard";
-import { openMain, widgetCardsKey, widgetLabel } from "../desktop";
+import { openMain, openShortcut, widgetCardsKey, widgetLabel } from "../desktop";
 import { useKept } from "../kept";
 import { usePluginsHere } from "../plugins/here";
 import { baseSheet, cleanContent } from "../plugins/plugin-html";
@@ -138,8 +138,8 @@ function buttonSheet(): CSSStyleSheet {
 }
 
 /** Card `card`: its HTML, if any, in a shadow root of its own with its plugin's `cards.css`, nothing till that is read;
- * read out as its title, value and text. Clicked, it opens its plugin, but on a button of its own the page that `opens`, or
- * what the plugin's background hears of. */
+ * read out as its title, value and text. Clicked, it opens its plugin, but on a button of its own the page that `opens`, the
+ * window of a shortcut, or what the plugin's background hears of. */
 function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens): void }) {
   const session = useSession();
   const { file, manifest } = usePluginsHere().find((p) => p.id === card.plugin)!.package!;
@@ -153,7 +153,7 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens
     const root = own.current!.shadowRoot ?? own.current!.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [baseSheet(), buttonSheet(), ...(sheet ? [sheet] : [])];
     root.replaceChildren(...(css && !sheet ? [] : [cleanContent(card.html)]));
-    const buttons = root.querySelectorAll(background ? "[data-open], [data-action]" : "[data-open]");
+    const buttons = root.querySelectorAll(`[data-open], [data-shortcut]${background ? ", [data-action]" : ""}`);
     // Read out as the card's button is, but for buttons of its own.
     own.current!.setAttribute("aria-hidden", String(!buttons.length));
     for (const on of buttons) {
@@ -164,7 +164,9 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens
       const on = e.target instanceof Element ? e.target.closest("[role=button]") : null;
       if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
+      const shortcut = on.getAttribute("data-shortcut");
       if (on.hasAttribute("data-open")) open({ page: on.getAttribute("data-open"), item: on.getAttribute("data-item") });
+      else if (shortcut !== null) void openShortcut({ plugin: card.plugin, shortcut });
       else void tell(session.user.id, card.plugin, { event: "card.action", value: { card: card.name, action: on.getAttribute("data-action")! } });
     };
     root.addEventListener("click", act);

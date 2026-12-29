@@ -511,10 +511,11 @@ export class Board {
    * has one. Shown with what is ready, so that what shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
+    const rest = this.snapshot.prefs?.rest_repeats === true;
     for (const t of this.snapshot.tasks) {
       if (!this.active(t)) continue;
       if ((this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
-      if (this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
+      if (rest && this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;
@@ -761,6 +762,11 @@ export class Board {
    * view (docs/design/sharing.md), nor into an archived one. */
   canMove(f: FolderId, parent: FolderId | null): boolean {
     return !this.inSubtree(parent, f) && !(this.sharedRoot(parent) && this.sharesWithin(f)) && this.editable(f) && this.takes(parent);
+  }
+
+  /** Whether task `t` may go into `folder`: not out of a plugin's folder out of the folder tree, which keeps what is in it. */
+  canPut(t: Task, folder: FolderId | null): boolean {
+    return folder !== t.folder_id && this.editable(t.folder_id) && this.shows(t.folder_id, "tree") && this.takes(folder);
   }
 
   /** `/` for the root, otherwise `/工作/网站改版`; `@alice/装修/水电` in a folder Alice shares. */

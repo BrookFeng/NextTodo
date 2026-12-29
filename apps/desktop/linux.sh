@@ -24,10 +24,10 @@ rm -rf "$out" && mkdir -p "$out"
 # Runs `tauri $2` (build or bundle) on Ubuntu $1 for the bundles $3 (comma separated), the arguments after
 # them going to Tauri, and copies the bundles and their signatures to $out. Cargo's downloads and builds stay
 # in volumes of their own, apart from the Mac's target/: one build, 22.04's. Four jobs at most, and without
-# the LTO the other apps have: Docker Desktop has 2 GB, which it takes twice of. Tauri's generated schemas get a volume too: it writes
-# and reads its access control there while building, and the Mac's builds may be doing the same meanwhile.
-# `--init` stops the build in there when this script is stopped: bash as the container's first process would
-# ignore the signal.
+# the LTO the other apps have, in smaller units: Docker Desktop has 2 GB, which they take twice of. Tauri's generated
+# schemas get a volume too: it writes and reads its access control there while building, and the Mac's builds may be
+# doing the same meanwhile. `--init` stops the build in there when this script is stopped: bash as the container's
+# first process would ignore the signal.
 tauri() {
   local ubuntu=$1 command=$2 bundles=$3
   local image=nexttodo-linux-build:$arch-$ubuntu
@@ -36,12 +36,14 @@ tauri() {
   docker run --rm --init --platform "linux/$arch" \
     -v "$PWD/../..:/src" -v "nexttodo-linux-cargo-$arch:/root/.cargo/registry" -v "nexttodo-linux-target-$arch-22.04:/target" \
     -v "nexttodo-linux-schemas-$arch:/src/apps/desktop/src-tauri/gen/schemas" \
-    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=4 -e CARGO_PROFILE_RELEASE_LTO=false -e NEXTTODO_VERSION "${key[@]}" -w /src/apps/desktop "$image" \
+    -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=4 -e CARGO_PROFILE_RELEASE_LTO=false -e CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 -e NEXTTODO_VERSION "${key[@]}" -w /src/apps/desktop "$image" \
     bash -c 'set -euo pipefail
       command=$1 bundles=$2 out=$3
       shift 3
       # The volume keeps the bundles of earlier runs.
       rm -rf /target/release/bundle
+      # The server first, alone: compiled beside the app, as cargo would, the two take more than Docker has.
+      [[ $command != build ]] || cargo build --release --locked --manifest-path src-tauri/Cargo.toml -p nexttodo-server
       tauri "$command" --bundles "$bundles" "$@"
       for bundle in ${bundles//,/ }; do
         ext=${bundle/appimage/AppImage}

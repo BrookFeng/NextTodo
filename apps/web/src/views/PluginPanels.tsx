@@ -15,6 +15,7 @@ import { tr } from "../i18n";
 import { keep, read, useKept } from "../kept";
 import { reach } from "../domain/plugins";
 import { usePanelPlugins } from "../plugins/here";
+import { shortcutKey, shortcutLabel, shortcutsHere } from "../plugins/shortcuts";
 import { useView } from "../session";
 import { PluginBlock } from "../plugins/shown";
 import { Switch } from "../ui/controls";
@@ -127,23 +128,23 @@ export const placeName = (at: PanelAt) => PLACES[at]();
 /** Plugin `plugin`'s panels that can show on this device: those in the menu bar panel on computers alone. */
 export const panelsHere = (plugin: Plugin) => (plugin.package!.manifest.panels ?? []).filter((p) => p.at !== "tray" || app === "desktop");
 
-/** “显示”: a switch for each of plugin `plugin`'s panels, on this device. */
+/** Whether anything of plugin `plugin` can be turned off on this device by itself: `PanelSwitches` has a switch. */
+export const switchable = (plugin: Plugin) => panelsHere(plugin).length > 0 || shortcutsHere(plugin).length > 0;
+
+/** “显示”: a switch for each of plugin `plugin`'s panels and shortcuts, on this device. */
 export function PanelSwitches({ plugin }: { plugin: Plugin }) {
   const [{ hidden }, keep] = useKeptPanels();
-  const panels = panelsHere(plugin);
-  if (!panels.length) return null;
+  if (!switchable(plugin)) return null;
+  const items = [
+    ...panelsHere(plugin).map((p) => ({ key: keyOf(plugin, p), label: LABELS[p.at](), sub: p.description && said(p.description) })),
+    ...shortcutsHere(plugin).map((s) => ({ key: shortcutKey(plugin, s.id), label: shortcutLabel(said(s.title)), sub: undefined })),
+  ];
   return (
     <>
       <h2 className="group-title">{tr("显示")}</h2>
       <div className="group settings">
-        {panels.map((panel) => (
-          <Switch
-            key={panel.id}
-            label={LABELS[panel.at]()}
-            sub={panel.description && said(panel.description)}
-            on={!hidden.includes(keyOf(plugin, panel))}
-            onChange={(on) => keep({ hidden: on ? hidden.filter((k) => k !== keyOf(plugin, panel)) : [...hidden, keyOf(plugin, panel)] })}
-          />
+        {items.map(({ key, ...said }) => (
+          <Switch key={key} {...said} on={!hidden.includes(key)} onChange={(on) => keep({ hidden: on ? hidden.filter((k) => k !== key) : [...hidden, key] })} />
         ))}
       </div>
       <p className="group-note">{tr("仅对这台设备生效")}</p>

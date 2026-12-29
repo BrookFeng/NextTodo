@@ -195,6 +195,7 @@ fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
         countdown_all: step.back(false, |p| p.countdown_all),
         keep_done: step.back(false, |p| p.keep_done),
         keep_chains: step.back(false, |p| p.keep_chains),
+        rest_repeats: step.back(false, |p| p.rest_repeats),
         add_to: step.back(false, |p| p.add_to.clone()),
         new_tasks: step.back(false, |p| p.new_tasks),
         root_sort_by: step.back(false, |p| p.root_sort_by),
@@ -586,13 +587,9 @@ impl Cx<'_> {
                     }
                 }
                 Effect::AiJob(Change::Updated { before, after }) if before.plugins.is_some() => self.undo_calls(*before, *after)?,
-                // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
-                // retry), or with what plugins are to do: as it was, while as it was left, if brought back since; back
-                // if gone, deleted or handed to tidying (docs/ai.md#添加).
-                Effect::AiJob(Change::Updated { before, after })
-                    if (after.plugins.is_some() || after.state == JobState::Failed && (before.to_tidy || after.to_tidy))
-                        && before.folder_id == after.folder_id =>
-                {
+                // Kept with what plugins are to do, the tasks organizing added in the same change: as it was, while as it
+                // was left; back if gone (docs/ai.md#用插件的功能).
+                Effect::AiJob(Change::Updated { before, after }) if after.plugins.is_some() && before.folder_id == after.folder_id => {
                     match store::load_job(self.c, self.user, after.id)? {
                         Some(cur) if cur.plugins.is_some() && cur.state == JobState::Running => return Err(calls_run()),
                         Some(cur) if AiJob { updated_at: after.updated_at, ..cur.clone() } == *after => {

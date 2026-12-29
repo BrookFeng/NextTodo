@@ -369,12 +369,13 @@ fn remap(Backup { user, data, notes }: Backup, me: &str, files: &HashMap<FileId,
                 AiJob {
                     id,
                     folder_id,
+                    // One gone has its place still: with none left, it would be of the whole folder.
+                    tasks: j.tasks.iter().map(|t| task_ids.get(t).copied().unwrap_or_else(|| TaskId(Uuid::now_v7()))).collect(),
                     state: JobState::Failed,
                     error: Some(tr!("导入的请求，重试后整理")),
                     suggestions: None,
                     plugins: None,
                     report: None,
-                    to_tidy: false,
                     recap,
                     ..j
                 }

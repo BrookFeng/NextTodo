@@ -921,6 +921,7 @@ function adds(m: Manifest, before?: Manifest): string[] {
     ...named(tr("文件夹视图"), m.views),
     ...(m.panels ?? []).map((p) => PANEL_PLACES[p.at]()),
     ...named(tr("菜单项"), m.menus),
+    ...named(tr("快捷入口"), m.shortcuts),
     ...(m.settings ? [tr("设置页")] : []),
     ...(m.background ? [tr("在后台运行") + added(!before || !!before.background)] : []),
     ...(m.themes ?? []).map((t) => tr("主题“{{name}}”", { name: said(t.name) })),
@@ -935,6 +936,7 @@ function limits(m: Manifest): string[] {
     ...(m.permissions?.includes("backup") ? [tr("本机模式中无法读取备份")] : []),
     ...(m.permissions?.includes("location") ? [tr("桌面 App 上无法获取位置")] : []),
     ...(m.permissions?.includes("microphone") ? [tr("鸿蒙和 Linux 上无法录音")] : []),
+    ...(m.shortcuts?.length ? [tr("网页和鸿蒙上没有快捷入口")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }

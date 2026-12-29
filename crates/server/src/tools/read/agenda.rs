@@ -232,19 +232,18 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
     let picks = asked_of_days(&snap, &b, a.asked())?;
     let passes = filter::passes(&b, &picks, &snap.plugin_badges, false);
     let today = b.now().today.clone();
-    let from = a.from.clone().unwrap_or_else(|| {
-        // 1970-01-01 was a Thursday.
-        let weekday = (today.days_after(&Date::utc(0)) + 4).rem_euclid(7);
-        today.minus(if b.prefs().week_start == Some(WeekStart::Sunday) { weekday } else { (weekday + 6) % 7 } as u32)
-    });
-    let to = a.to.clone().unwrap_or(today);
+    let sunday = b.prefs().week_start == Some(WeekStart::Sunday);
+    let first_of_week = |d: &Date| d.minus((d.weekday() + u32::from(sunday)) % 7);
+    let from = a.from.clone().unwrap_or_else(|| first_of_week(&today));
+    let to = a.to.clone().unwrap_or_else(|| if a.todo { first_of_week((&today).max(&from)).plus(6) } else { today });
     match to.days_after(&from) {
         ..0 => return Err(ApiError::invalid(tr!("to 不能早于 from"), Some("to".into()))),
         recap::RECAP_DAYS.. => return Err(ApiError::invalid(tr!("from 到 to 不能超过 366 天"), Some("to".into()))),
         _ => {}
     }
     let zone = Local::of_or_utc(&b, cx.now);
-    let got = recap::recap(&b, &from, &to, |ms| zone.day(ms), passes);
+    let got = recap::recap(&b, &from, &to, |ms| zone.day(ms), &passes);
+    let todo = if a.todo { recap::planned(&b, &from, &to, &passes) } else { Vec::new() };
     let described = |t: &Task| -> Vec<String> {
         let lines = t.description.as_str().lines().filter(|l| a.descriptions && !l.trim().is_empty());
         lines.map(|l| format!("    {l}")).collect()
@@ -257,8 +256,12 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
         v
     };
     let mut lines = vec![tr!("{{from}} 至 {{to}}", from = from.as_str(), to = to.as_str())];
-    if got.done.is_empty() && got.overdue.is_empty() {
-        lines.push(tr!("这段时间没有完成的事项，也没有逾期的。"));
+    if got.done.is_empty() && got.overdue.is_empty() && todo.is_empty() {
+        lines.push(if a.todo {
+            tr!("这段时间没有完成的事项，也没有逾期的和待办。")
+        } else {
+            tr!("这段时间没有完成的事项，也没有逾期的。")
+        });
     }
     if !got.done.is_empty() {
         lines.push(String::new());
@@ -286,6 +289,25 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
             lines.extend(described(t));
         }
     }
+    if !todo.is_empty() {
+        lines.push(String::new());
+        lines.push(tr!("待办 {{count}} 项", count = todo.len()));
+        let mut folder = None;
+        for p in &todo {
+            if folder != Some(p.task.folder_id) {
+                folder = Some(p.task.folder_id);
+                lines.push(b.path(p.task.folder_id));
+            }
+            // As the first of them is due, the time now being overdue already.
+            let mut at = p.task.clone();
+            if let Some(due) = at.due.as_mut().filter(|due| due.date != p.first) {
+                due.moved_on(p.first.clone());
+            }
+            let times = if p.count > 1 { format!(" · {}", tr!("{{count}} 次", count = p.count)) } else { String::new() };
+            lines.push(format!("  {}{times}", task_line(&b, &at, false, false, None)));
+            lines.extend(described(p.task));
+        }
+    }
     let done: Vec<Value> = got
         .done
         .iter()
@@ -297,5 +319,17 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
         })
         .collect();
     let overdue: Vec<Value> = got.overdue.iter().map(|t| view(t)).collect();
-    Ok(Output { text: lines.join("\n"), data: json!({ "from": from, "to": to, "done": done, "overdue": overdue }) })
+    let mut data = json!({ "from": from, "to": to, "done": done, "overdue": overdue });
+    if a.todo {
+        data["todo"] = todo
+            .iter()
+            .map(|p| {
+                let mut v = view(p.task);
+                v["times"] = p.count.into();
+                v["first_due"] = p.first.as_str().into();
+                v
+            })
+            .collect();
+    }
+    Ok(Output { text: lines.join("\n"), data })
 }

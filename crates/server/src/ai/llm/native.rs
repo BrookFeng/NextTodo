@@ -95,16 +95,20 @@ impl Resolver for Addresses {
     }
 }
 
-fn agent(timeout: Duration, public_only: bool) -> ureq::Agent {
+/// What requests to the addresses users and plugins give are made with: over HTTPS alone with `https_only`, to public
+/// addresses alone with `public_only`.
+pub(crate) fn agent(timeout: Duration, https_only: bool, public_only: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .tls_config(crate::tls::ureq())
-        .https_only(public_only)
+        .https_only(https_only)
         // It connects itself, so that the addresses are the ones checked: an app, which checks none, may go through
         // the system's proxy.
         .proxy(None)
         .middleware(crate::proxy::by_system)
         .max_redirects(0)
         .http_status_as_error(false)
+        // Plugins': CalDAV's PROPFIND and REPORT.
+        .allow_non_standard_methods(true)
         .timeout_global(Some(timeout))
         .build();
     ureq::Agent::with_parts(config, DefaultConnector::default(), Addresses { names: DefaultResolver::default(), public_only })
@@ -176,6 +180,11 @@ impl Http {
         Http { public_only: Arc::new(AtomicBool::new(public_only)) }
     }
 
+    fn agent(&self, timeout: Duration) -> ureq::Agent {
+        let public_only = self.public_only.load(Ordering::Relaxed);
+        agent(timeout, public_only, public_only)
+    }
+
     fn accepted(res: ureq::http::Response<ureq::Body>) -> Result<ureq::Body, Failure> {
         let status = res.status().as_u16();
         let mut body = res.into_body();
@@ -191,7 +200,7 @@ impl Http {
         let began = Instant::now();
         let (url, body) = (c.endpoint().url(c.format.path()), body(c, p, prompt, json).to_string());
         let res = once_more(timeout, |left| {
-            agent(left, self.public_only.load(Ordering::Relaxed))
+            self.agent(left)
                 .post(&url)
                 .header("Authorization", format!("Bearer {}", c.api_key))
                 .content_type("application/json")
@@ -211,10 +220,7 @@ impl Http {
 
     fn list(&self, e: Endpoint) -> Result<Vec<String>, Failure> {
         let res = once_more(LIST_TIMEOUT, |left| {
-            agent(left, self.public_only.load(Ordering::Relaxed))
-                .get(e.url("/models"))
-                .header("Authorization", format!("Bearer {}", e.api_key))
-                .call()
+            self.agent(left).get(e.url("/models")).header("Authorization", format!("Bearer {}", e.api_key)).call()
         })
         .map_err(transport)?;
         listed(&Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?)
@@ -225,7 +231,7 @@ impl Http {
     /// or why it was not read; or why the request was not made, for the user.
     #[cfg(feature = "mail")]
     pub(crate) fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str, timeout: Duration) -> Result<Answered, String> {
-        let mut req = agent(timeout, self.public_only.load(Ordering::Relaxed)).post(url).content_type("application/json");
+        let mut req = self.agent(timeout).post(url).content_type("application/json");
         for &(name, value) in headers {
             req = req.header(name, value);
         }
@@ -235,7 +241,7 @@ impl Http {
     /// As `post_json`, a GET.
     #[cfg(feature = "mail")]
     pub(crate) fn get_json(&self, url: &str, headers: &[(&str, &str)], timeout: Duration) -> Result<Answered, String> {
-        let mut req = agent(timeout, self.public_only.load(Ordering::Relaxed)).get(url);
+        let mut req = self.agent(timeout).get(url);
         for &(name, value) in headers {
             req = req.header(name, value);
         }

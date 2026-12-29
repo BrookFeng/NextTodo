@@ -126,6 +126,7 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
       except_tags: args['except_tags'] as string[] | undefined,
       within: args['within'] as number | undefined,
       due: args['due'] as string | undefined,
+      undated: args['undated'] as boolean | undefined,
       page: args['page'] as FilterPage | undefined,
     };
   });
@@ -192,6 +193,7 @@ interface PageList {
   except_tags?: string[];
   within?: number;
   due?: string;
+  undated?: boolean;
   page?: FilterPage;
   tasks?: PageTask[];
   tasks_switch?: Switch;
@@ -316,6 +318,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           except_tags: list.except_tags,
           within: list.within,
           due: list.due,
+          undated: list.undated,
           page: list.page,
         };
         const to = next ? list.tasks_switch : list.agenda_switch;

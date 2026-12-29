@@ -1,10 +1,10 @@
 // In the desktop app: starting at login, in the menu bar or tray only, what a click on its icon opens, and
-// the panel's shortcut.
+// the shortcuts that work in any app.
 
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { desktopOs } from "../api/http";
-import { type Shortcut, shortcut, trayClick } from "../desktop";
+import { type Opens, type Shortcut, shortcuts, trayClick } from "../desktop";
 import { Select, Switch } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon, X } from "../ui/icons";
@@ -16,12 +16,25 @@ const windows = desktopOs === "Windows";
  * (docs/desktop.md#linux). */
 export function DesktopSystem() {
   const linux = desktopOs === "Linux";
+  // Both start again as one has been taken: either may be another app's by then, or no longer.
+  const [started, setStarted] = useState(0);
+  const onStarted = useCallback(() => setStarted((n) => n + 1), []);
   return (
-    <div className="group settings">
-      <StartAtLogin />
-      {!linux && <TrayClick />}
-      {!linux && <PanelShortcut />}
-    </div>
+    <>
+      <div className="group settings">
+        <StartAtLogin />
+        {!linux && <TrayClick />}
+      </div>
+      {!linux && (
+        <>
+          <h2 className="group-title">{tr("全局快捷键")}</h2>
+          <div className="group settings">
+            <ShortcutRow opens="panel" started={started} onStarted={onStarted} label={tr("弹出小窗")} sub={tr("在任何应用中按下，弹出或收起小窗，可直接添加事项")} />
+            <ShortcutRow opens="main" started={started} onStarted={onStarted} label={tr("打开主窗口")} sub={tr("在任何应用中按下，打开主窗口")} />
+          </div>
+        </>
+      )}
+    </>
   );
 }
 
@@ -108,30 +121,30 @@ function written(keys: readonly string[], key?: string) {
 
 const held = (e: KeyboardEvent) => MODIFIERS.filter((m) => ({ control: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, super: e.metaKey })[m]);
 
-/** The panel's global shortcut: none until picked here, by pressing it in the box. Esc, leaving the
- * box or the window, ends taking one (docs/desktop.md#小窗快捷键). */
-function PanelShortcut() {
+/** A global shortcut: none until picked here, by pressing it in the box. Esc, leaving the box or the window, ends taking
+ * one (docs/desktop.md#全局快捷键), told of by `onStarted` once all run again, `started` counting those times. */
+function ShortcutRow({ opens, label, sub: does, started, onStarted }: { opens: Opens; label: string; sub: string; started: number; onStarted(): void }) {
   const { snack } = useFeedback();
   const [saved, setSaved] = useState<Shortcut | null>();
   // While taking a new one: the modifiers held, and whether a key came without those that count.
   const [taking, setTaking] = useState<{ held: Modifier[]; bare: boolean } | null>(null);
   const box = useRef<HTMLButtonElement>(null);
   // One that can't be read shows as none, for a new one to take its place.
-  const load = useCallback(() => shortcut.get().then(setSaved, (e) => (setSaved(null), snack(forUser(tr("读取小窗快捷键"), e)))), [snack]);
-  useEffect(() => void load(), [load]);
+  const load = useCallback(() => shortcuts.get(opens).then(setSaved, (e) => (setSaved(null), snack(forUser(tr("读取快捷键"), e)))), [opens, snack]);
+  useEffect(() => void load(), [load, started]);
   const on = taking !== null;
-  // Stopped while taking one, so that pressing the same keys does not open the panel; started again
-  // however that ends, the page going too.
+  // All stopped while taking one, so that pressing the same keys opens nothing; started again however that ends, the
+  // page going too.
   useEffect(() => {
     if (!on) return;
-    shortcut.pause(true).catch((e) => snack(forUser(tr("停用小窗快捷键"), e)));
+    shortcuts.pause(true).catch((e) => snack(forUser(tr("停用快捷键"), e)));
     const stop = () => setTaking(null);
     addEventListener("blur", stop);
     return () => {
       removeEventListener("blur", stop);
-      shortcut.pause(false).then(load, (e) => snack(forUser(tr("恢复小窗快捷键"), e)));
+      shortcuts.pause(false).then(onStarted, (e) => snack(forUser(tr("恢复快捷键"), e)));
     };
-  }, [on, load, snack]);
+  }, [on, onStarted, snack]);
   if (saved === undefined) return null;
   const start = () => {
     if (on) return;
@@ -147,13 +160,13 @@ function PanelShortcut() {
     else if (HELD.includes(e.key)) setTaking({ held: now, bare: false });
     else if (!e.ctrlKey && !e.altKey && !e.metaKey) setTaking({ held: now, bare: true });
     else
-      shortcut.set([...now, e.code].join("+")).then(
+      shortcuts.set(opens, [...now, e.code].join("+")).then(
         // Out of the box: the Space of ⌃⌥Space, let go there, would click it and take one again.
         () => box.current?.blur(),
-        (e) => snack(forUser(tr("设置小窗快捷键"), e)),
+        (e) => snack(forUser(tr("设置快捷键"), e)),
       );
   };
-  const clear = () => shortcut.set(null).then(load, (e) => snack(forUser(tr("清除小窗快捷键"), e)));
+  const clear = () => shortcuts.set(opens, null).then(load, (e) => snack(forUser(tr("清除快捷键"), e)));
   const keys = saved?.keys.split("+");
   const sub = taking
     ? taking.bare
@@ -161,12 +174,12 @@ function PanelShortcut() {
       : tr("按 Esc 取消")
     : saved?.taken
       ? tr("未生效，可能已被其他应用占用")
-      : tr("在任何应用中按下，弹出或收起小窗");
+      : does;
   return (
     <div className="row">
       <div className="row-inner">
         <span className="folder-main">
-          <span>{tr("小窗快捷键")}</span>
+          <span>{label}</span>
           <span className="folder-sub full">{sub}</span>
         </span>
         <button

@@ -1,12 +1,10 @@
 import { expect, test } from "vitest";
 import type { AiJob } from "../api/types/AiJob";
-import type { Region } from "../api/types/Region";
-import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
 import { apply } from "../domain/apply";
 import { emptySnapshot, fromSnapshot, toSnapshot } from "../domain/data";
 import { Board } from "../domain/board";
-import { originalTaskOps, readdable } from "../domain/jobs";
+import { aiEdits, editOps, originalTaskOps } from "../domain/jobs";
 
 const me = "019a4b2c-0000-7000-8000-000000000001";
 const jobId = "019a4b2c-0000-7000-8000-000000000002";
@@ -42,35 +40,28 @@ test.each([
   expect(after.ai_jobs).toEqual([]);
 });
 
-test.each([
-  { repeat: { legal: true, days: [1, 3], region: "HK" }, region: undefined, readdable: false },
-  { repeat: { legal: true, days: [1, 3], region: "HK" }, region: "HK", readdable: true },
-  { repeat: { legal: true, days: [1, 2, 3, 4, 5] }, region: "HK", readdable: false },
-  { repeat: { legal: true, days: [1, 2, 3, 4, 5] }, region: undefined, readdable: true },
-  { repeat: { days: [1, 3] }, region: "HK", readdable: true },
-] satisfies { repeat: Partial<Repeat>; region?: Region; readdable: boolean }[])(
-  "AI add makes a repeat by the user's days off now, so one by another region's can't go back to it: $repeat, $region",
-  ({ repeat, region, readdable: expected }) => {
-    const t: Task = {
-      id: taskId,
-      number: 1,
-      folder_id: null,
-      title: "交周报",
-      description: "",
-      done_at: null,
-      dropped: false,
-      start: null,
-      due: { date: "2026-12-21", repeat: { every: 1, unit: "week", from: "due", ...repeat } },
-      sort_key: "a1",
-      created_at: 0,
-      updated_at: 0,
-      assignees: [],
-      created_by: me,
-      updated_by: me,
-      created_via: null,
-      updated_via: null,
-    };
-    const snapshot = { ...emptySnapshot(), tasks: [t], prefs: { holiday_region: region } };
-    expect(readdable(new Board(snapshot, { today: "2026-12-20" }, me), t)).toBe(expected);
-  },
-);
+test("AI is asked to change tasks in one job for each place they are in, of the closest folder that has them all", () => {
+  const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
+  // 10 has 11 and 12 in it; 20, shared by someone else, has 21.
+  const folders = [[10, null], [11, 10], [12, 10], [20, null], [21, 20]].map(([n, up]) => ({ id: id(n!), parent_id: up === null ? null : id(up!), name: `f${n}`, sort_key: `a${n}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 }));
+  const task = (n: number, folder: number | null): Task => ({
+    id: id(n), number: n, folder_id: folder === null ? null : id(folder), title: `t${n}`, description: "", done_at: null, dropped: false, start: null, due: null, sort_key: `a${n}`,
+    created_at: 0, updated_at: 0, assignees: [], created_by: me, updated_by: me, created_via: null, updated_via: null,
+  });
+  const tasks = [task(1, 11), task(2, 21), task(3, 12), task(4, 20)];
+  const shares = [{ folder_id: id(20), owner: id(99), members: [me], viewers: [], created_at: 0 }];
+  const board = new Board({ ...emptySnapshot(), folders, tasks, shares }, { today: "2026-12-28" }, me);
+  let n = 100;
+  const jobs = (of: Task[]) => editOps(board, of, "", new Date(2026, 11, 28, 9), true, () => id(n++)).map((op) => (op.op === "ai_job.create" ? [op.folder_id ?? null, op.tasks, op.apply] : op));
+  expect(jobs(tasks)).toEqual([
+    [id(10), [id(1), id(3)], true],
+    [id(20), [id(2), id(4)], true],
+  ]);
+  expect(jobs([tasks[0]])).toEqual([[id(11), [id(1)], true]]);
+
+  // Not one done, nor where no more goes: archived, or shared to look at only.
+  const [archived, viewed] = [folders.map((f) => (f.id === id(10) ? { ...f, archived_at: 1 } : f)), shares.map((s) => ({ ...s, viewers: [me] }))];
+  const all = [...tasks, { ...task(5, null), done_at: 1 }, task(6, null)];
+  const now = new Board({ ...emptySnapshot(), folders: archived, tasks: all, shares: viewed }, { today: "2026-12-28" }, me);
+  expect(all.filter((t) => aiEdits(now, t)).map((t) => t.number)).toEqual([6]);
+});

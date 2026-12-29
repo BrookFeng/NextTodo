@@ -25,7 +25,7 @@ import {
   tryPin,
   turnOff,
   turnOn,
-  unlock,
+  unlocker,
   usePrivacyLock,
   useWrongTries,
 } from "../lock";
@@ -60,7 +60,7 @@ export function LockScreen({ lock, password }: { lock: PrivacyLock | null; passw
         {lock && at === "pin" && <PinEntry lock={lock} onPin={(pin) => tryPin(lock, pin)} onForgot={() => setStep("recover")} />}
         {lock && at === "recover" && <Recover lock={lock} password={password} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
         {lock && at === "new" && (
-          <NewPin onDone={(pin) => setPin(lock, pin).then(unlock)}>
+          <NewPin onDone={(pin) => setPin(lock, pin).then(unlocker())}>
             <button className="filled-btn">{tr("下一步")}</button>
           </NewPin>
         )}
@@ -78,6 +78,7 @@ function PasswordUnlock() {
     e.preventDefault();
     if (!typed) return setError(tr("请填写{{what}}", { what: tr("账号密码") }));
     setBusy(true);
+    const unlock = unlocker();
     try {
       await api("POST", "/auth/verify", { password: typed });
       unlock();
@@ -373,12 +374,12 @@ export function LockPage() {
         <>
           <div className="group">
             <IdleRow lock={lock} />
-            {app === "desktop" && <Switch label={tr("启动时锁定")} sub={tr("每次打开 App 时均锁定，不论闲置多久")} on={lock.start} onChange={(on) => setStart(lock, on)} />}
+            {app === "desktop" && <Switch label={tr("打开时锁定")} sub={tr("启动 App、关掉窗口后再打开时均锁定，不论闲置多久")} on={lock.start} onChange={(on) => setStart(lock, on)} />}
             <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
             <Entry onClick={() => setOpen("code")}>{tr("更换恢复码")}</Entry>
           </div>
           {lock.idle === null && (
-            <p className="group-note">{app === "desktop" && lock.start ? tr("仅在立即锁定、远程锁定和 App 启动时锁定") : tr("仅在立即锁定和远程锁定时锁定")}</p>
+            <p className="group-note">{app === "desktop" && lock.start ? tr("仅在立即锁定、远程锁定和打开 App 时锁定") : tr("仅在立即锁定和远程锁定时锁定")}</p>
           )}
           <div className="group">
             <button className="row" onClick={lockNow}>

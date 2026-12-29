@@ -8,7 +8,7 @@ import { Session } from "./signed-in";
 import { Root } from "./ui/Root";
 import { forUser } from "./ui/feedback";
 import { inPanel } from "./desktop";
-import { unlock, useLocked, usePrivacyLock } from "./lock";
+import { unlock, useLocking, usePrivacyLock } from "./lock";
 import { reloadWhenIdle } from "./reload";
 import { checkServer, heardFrom, tooOld, tooOldText, useTooOld, watchServer } from "./server-update";
 import { started, useArrived } from "./updates";
@@ -79,7 +79,8 @@ export function resumeAtStart() {
 export function App() {
   const [state, setState] = useState(first);
   const lock = usePrivacyLock();
-  const locked = useLocked();
+  // Shown anew each time it is locked: at its first step, with nothing typed.
+  const locked = useLocking();
   const old = useTooOld();
   const session = state.kind === "in" ? state.session : null;
   // The phone apps too, for plugins turned on by device; not the panel's nor Android's pages beside the app's.
@@ -145,7 +146,7 @@ export function App() {
     return (
       <Root className="app">
         {locked ? (
-          <LockScreen lock={lock} password={!state.computer} />
+          <LockScreen key={locked} lock={lock} password={!state.computer} />
         ) : (
           <OldServerPage
             version={state.version}
@@ -199,7 +200,7 @@ export function App() {
     const password = !open.user.local;
     return (
       <Root className={inPanel ? "app phone panel" : "app"}>
-        {inPanel ? <PanelLocked lock={lock} password={password} /> : <LockScreen lock={lock} password={password} />}
+        {inPanel ? <PanelLocked key={locked} lock={lock} password={password} /> : <LockScreen key={locked} lock={lock} password={password} />}
       </Root>
     );
   }

@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
-# Two checks of what a commit takes. Turned on by `git config core.hooksPath .githooks`.
+# Three checks of what a commit takes. Turned on by `git config core.hooksPath .githooks`.
 set -euo pipefail
+
+# No key goes into a public repository, whose history keeps it: what private keys and the services' tokens look like. Only where they are
+# is said. Not AWS's own example, which goes on with EXAMPLE.
+keys='-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40}|npm_[A-Za-z0-9]{36}|sk-[A-Za-z0-9_-]{32}|AKIA[0-9A-Z]{9}[^E]|xox[abp]-[0-9A-Za-z-]{20}'
+found=$(git diff --cached --name-only -z --diff-filter=d | xargs -0 -r git grep --cached -lIE -e "$keys" -- || true)
+if [[ -n $found ]]; then
+  echo "这次提交里像是有密钥，不能进仓库（AGENTS.md#底线）：" >&2
+  echo "$found" >&2
+  exit 1
+fi
 
 # What users see is said in the changelogs in the same commit (docs/design/updates.md#更新日志): one that changes the
 # product and not them is stopped, unless it says that users won't notice.

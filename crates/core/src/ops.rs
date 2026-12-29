@@ -133,7 +133,7 @@ pub enum Op {
         job_id: Option<AiJobId>,
     },
     /// Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task
-    /// to the job it goes back to AI add as (docs/ai.md#重新添加); to one of the two.
+    /// to a job, as older apps hand a task back to AI add; to one of the two.
     #[serde(rename = "attachment.update")]
     AttachmentUpdate {
         id: AttachmentId,
@@ -652,6 +652,10 @@ pub struct AiJobCreate {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub apply: bool,
+    /// Only a tidying's: of these tasks alone, up to `MAX_JOB_TASKS`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<TaskId>>", optional)]
+    pub tasks: Vec<TaskId>,
     /// What a recap's report goes over; only a recap's, which has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -752,6 +756,10 @@ pub struct PrefsSet {
     #[schemars(transform = or_null)]
     #[ts(optional)]
     pub keep_chains: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = or_null)]
+    #[ts(optional)]
+    pub rest_repeats: Option<Option<bool>>,
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(transform = or_null)]
     #[ts(optional)]

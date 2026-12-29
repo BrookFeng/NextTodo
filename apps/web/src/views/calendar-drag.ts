@@ -275,7 +275,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       s.following = requestAnimationFrame(followSize);
     };
     const press = (e: PointerEvent) => {
-      const edge = (e.target as Element).closest<HTMLElement>(".tg-edge");
+      const edge = (e.target as Element).closest<HTMLElement>(".tg-block > .tg-edge");
       if (!edge || !e.isPrimary || e.button !== 0 || sizing || l) return;
       const block = edge.closest<HTMLElement>("[data-task]")!;
       const task = latest.current.can(block.dataset.task!);
@@ -348,9 +348,10 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
   }, [page]);
 }
 
-/** Drags out a stretch of a day of the time grid in `page`, with a mouse, from where nothing is on it: a frame over the half
- * hours from the one pressed to the one the pointer is by, `pick`ed once let go (docs/ui/calendar.md). */
-export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date: string, at: Slot) => void) {
+/** Drags out a stretch of a day of the time grid in `page`, `pick`ed once let go (docs/ui/calendar.md): with a mouse, from where
+ * nothing is on it, a frame over the half hours from the one pressed to the one the pointer is by; and by an edge of what is
+ * picked already, with a finger too, `held` there. */
+export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date: string, at: Slot, held: boolean) => void) {
   const latest = useRef(pick);
   useEffect(() => {
     latest.current = pick;
@@ -358,14 +359,32 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
   useEffect(() => {
     const el = page.current!;
     const scroller = scrollerOf(el);
-    let l: { column: HTMLElement; frame: HTMLElement; from: number; to: number; x: number; y: number; following: number } | null = null;
-    const slotAt = (column: HTMLElement, y: number) => {
+    let l: {
+      column: HTMLElement;
+      frame: HTMLElement;
+      /** The half hour that stays, and the last to the other side of it. */
+      from: number;
+      to: number;
+      /** The edge it is dragged by, and how far off that the pointer took it. */
+      edge?: "top" | "bottom";
+      off: number;
+      x: number;
+      y: number;
+      following: number;
+    } | null = null;
+    /** The half hour `y` is in, or, `line`d, how many are over the line nearest to it. */
+    const slotAt = (column: HTMLElement, y: number, lined = false) => {
       const box = column.getBoundingClientRect();
-      return Math.min(Math.max(Math.floor(((y - box.top) / box.height) * SLOTS), 0), SLOTS - 1);
+      const at = ((y - box.top) / box.height) * SLOTS;
+      return Math.min(Math.max(lined ? Math.round(at) : Math.floor(at), 0), lined ? SLOTS : SLOTS - 1);
     };
     const aim = () => {
       const s = l!;
-      s.to = slotAt(s.column, s.y);
+      const was = s.to;
+      if (!s.edge) s.to = slotAt(s.column, s.y);
+      else if (s.edge === "top") s.to = Math.min(slotAt(s.column, s.y - s.off, true), s.from);
+      else s.to = Math.max(slotAt(s.column, s.y - s.off, true) - 1, s.from);
+      if (s.edge && s.to !== was) haptic("tick");
       Object.assign(s.frame.style, across(Math.min(s.from, s.to), Math.max(s.from, s.to) + 1));
     };
     // Each frame, as what scrolls keeps scrolling near its top or bottom.
@@ -375,30 +394,104 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       aim();
       s.following = requestAnimationFrame(follow);
     };
+    const start = (at: Omit<NonNullable<typeof l>, "frame" | "following">) => {
+      const frame = Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
+      Object.assign(frame.style, { left: "2px", right: "2px" });
+      at.column.append(frame);
+      // What was picked before makes way (dates.css).
+      el.dataset.stretching = "";
+      l = { ...at, frame, following: 0 };
+      follow();
+    };
+    const end = (drop: boolean) => {
+      const s = l!;
+      if (drop) aim();
+      l = null;
+      cancelAnimationFrame(s.following);
+      s.frame.remove();
+      delete el.dataset.stretching;
+      // Not where the week turned meanwhile, its days gone.
+      if (drop && s.column.isConnected) latest.current(s.column.dataset.day!, stretch(s.from, s.to), "sizing" in s.frame.dataset);
+    };
     const { stop } = hearDrags(el, ".tg-col, .tg-block", {
       can: (on, held) => !held && on.classList.contains("tg-col"),
       lift(column, x, y) {
         const from = slotAt(column, y);
-        const frame = Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
-        Object.assign(frame.style, { left: "2px", right: "2px" });
-        column.append(frame);
-        // What was picked before makes way (dates.css).
-        el.dataset.stretching = "";
-        l = { column, frame, from, to: from, x, y, following: 0 };
-        follow();
+        start({ column, from, to: from, off: 0, x, y });
       },
       move: (x, y) => void Object.assign(l!, { x, y }),
-      end(drop) {
-        const s = l!;
-        if (drop) aim();
-        l = null;
-        cancelAnimationFrame(s.following);
-        s.frame.remove();
-        delete el.dataset.stretching;
-        // Not where the week turned meanwhile, its days gone.
-        if (drop && s.column.isConnected) latest.current(s.column.dataset.day!, stretch(s.from, s.to));
-      },
+      end,
     });
-    return stop;
+
+    // By an edge: pressed there and moved; let go of still, it is a tap on what is picked.
+    let press: { id: number; x: number; y: number; edge: HTMLElement } | null = null;
+    /** The pointer that dragged an edge: no click comes from it. */
+    let spent: number | null = null;
+    const down = (e: PointerEvent) => {
+      // Another finger: it zooms.
+      if (!e.isPrimary) return cancel();
+      const edge = (e.target as Element).closest<HTMLElement>(".tg-new > .tg-edge");
+      if (!edge || e.button !== 0 || l) return;
+      // Nor a stretch from there, nor a swipe.
+      e.stopPropagation();
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, edge };
+    };
+    const move = (e: PointerEvent) => {
+      if (press?.id !== e.pointerId) return;
+      e.stopPropagation();
+      if (l) return void Object.assign(l, { x: e.clientX, y: e.clientY });
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) <= SLOP) return;
+      // Gone meanwhile, the week turned elsewhere say.
+      const { edge, x, y } = press;
+      if (!edge.isConnected) return void (press = null);
+      const box = edge.parentElement!.getBoundingClientRect();
+      const column = edge.closest<HTMLElement>(".tg-col")!;
+      const [first, last] = [slotAt(column, box.top + 2), slotAt(column, box.bottom - 2)];
+      const top = edge.dataset.edge === "top";
+      spent = e.pointerId;
+      start({ column, from: top ? last : first, to: top ? first : last, edge: top ? "top" : "bottom", off: y - (top ? box.top : box.bottom), x, y: e.clientY });
+      if ("sizing" in edge.parentElement!.dataset) {
+        l!.frame.dataset.sizing = "";
+        l!.frame.append(edge.cloneNode());
+      }
+      haptic("lift");
+    };
+    const up = (e: PointerEvent) => {
+      if (press?.id === e.pointerId) {
+        press = null;
+        if (l) end(e.type === "pointerup");
+      }
+      // The click comes right after.
+      if (spent === e.pointerId) setTimeout(() => (spent = null), 50);
+    };
+    const click = (e: Event) => spent !== null && e.stopPropagation();
+    const cancel = () => {
+      if (press && l) end(false);
+      press = null;
+    };
+    const key = (e: KeyboardEvent) => {
+      if (!press || !l || e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    };
+    el.addEventListener("pointerdown", down, true);
+    el.addEventListener("click", click, true);
+    addEventListener("pointermove", move, true);
+    addEventListener("pointerup", up, true);
+    addEventListener("pointercancel", up, true);
+    addEventListener("keydown", key, true);
+    addEventListener("blur", cancel);
+    return () => {
+      stop();
+      cancel();
+      el.removeEventListener("pointerdown", down, true);
+      el.removeEventListener("click", click, true);
+      removeEventListener("pointermove", move, true);
+      removeEventListener("pointerup", up, true);
+      removeEventListener("pointercancel", up, true);
+      removeEventListener("keydown", key, true);
+      removeEventListener("blur", cancel);
+    };
   }, [page]);
 }

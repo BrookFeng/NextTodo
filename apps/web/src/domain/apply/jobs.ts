@@ -27,6 +27,7 @@ export function aiJobCreate(cx: Cx, op: OpOf<"ai_job.create">) {
     ...(op.time && { time: op.time }),
     ...(op.from_time && { from_time: op.from_time }),
     ...(op.apply && { apply: true }),
+    ...(op.tasks?.length && { tasks: op.tasks }),
     ...(op.reminders && { reminders: op.reminders }),
     ...(of && { recap: of }),
     state: "waiting",
@@ -43,7 +44,8 @@ export function aiJobRetry(cx: Cx, op: OpOf<"ai_job.retry">) {
   if (before.kind === "organize" && before.plugins) throw new Rejected("conflict", tr("该请求中的事项已添加，无法重新整理"));
   if (before.state === "running") throw new Rejected("conflict", tr("正在整理，请稍后再修改"));
   if (before.state === "waiting") throw new Rejected("conflict", tr("这条请求已在等待整理"));
-  const { reminders: _, to_tidy: _toTidy, plugins: _plugins, ...kept } = before;
+  // Left for changing the tasks there are, it stays so: asked again, it is all to be new ones (docs/ai.md#添加).
+  const { reminders: _, plugins: _plugins, ...kept } = before;
   const j: AiJob = { ...kept, state: "waiting", error: null, suggestions: null, ...(op.reminders && { reminders: op.reminders }) };
   if (op.text !== undefined) j.text = op.text;
   if (op.folder_id !== undefined) {

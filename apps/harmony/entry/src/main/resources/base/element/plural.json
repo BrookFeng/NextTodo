@@ -14,6 +14,19 @@
       ]
     },
     {
+      "name": "reminders_together",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d reminder"
+        },
+        {
+          "quantity": "other",
+          "value": "%d reminders"
+        }
+      ]
+    },
+    {
       "name": "days",
       "value": [
         {

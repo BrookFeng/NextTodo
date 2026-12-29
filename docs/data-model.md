@@ -216,7 +216,7 @@
 | id | INTEGER PK | 固定为 1 |
 | compress_images | INTEGER | 上传前是否[压缩图片](design/attachments.md)，默认 1 |
 | smtp | TEXT，可空 | [发信邮箱](design/push.md#发信邮箱)，JSON `{host, port, username, password, from?, name}`，含密码；没配置时为空。不随[网盘同步](local/drive.md)的快照出去 |
-| private_network | INTEGER | AI 整理能不能连[内网地址](ai.md#保存位置和安全)，默认 0 |
+| private_network | INTEGER | AI 整理、Webhook 和插件能不能连[内网地址](ai.md#保存位置和安全)，默认 0 |
 | qq | TEXT，可空 | [QQ 机器人](design/push.md#qq-机器人)，JSON `{app_id, secret, share}`，含 AppSecret；没配置时为空。不随网盘同步的快照出去 |
 | backup | TEXT，可空 | [上传到网盘](deploy.md#上传到网盘)，JSON `{drive, keep, language, uploaded, failed}`：`drive` 同借网盘同步的网盘设置，含密码或密钥；`keep` 是网盘里保留几份快照；`language` 是开启上传的管理员的语言，失败的原因用它写；`uploaded` 是上次上传成功的时间（毫秒），`failed` 是之后那次失败的原因，没有时为空；没开启时为空 |
 | env_imported | INTEGER | 环境变量里的发信邮箱和 `NEXTTODO_AI_PRIVATE_NETWORK` 导入过没有，导入过的不再读，默认 0 |
@@ -290,7 +290,7 @@
 | local_time | TEXT | 提交时的本地时间，如 `2026-11-04 16:30 星期三`，单行，最长 40 字 |
 | day / time / from_time | TEXT，可空 | 提交时在日历里选中的日期、钟点，拖出一段时间的另有它的开始，重试不变；见 [AI 整理](ai.md#接口) |
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
-| to_tidy | INTEGER | 整理请求的原文里有要修改已有事项的部分，[留给整理文件夹](ai.md#添加)：这时 `text` 换成摘出的那几句，`state` 是 `failed`，`error` 说明原因；只用于 `organize`，重试后为 0 |
+| tasks | TEXT，可空 | [只改这几项](ai.md#ai-修改)的事项 ID，JSON 数组，只用于 `tidy`；整个文件夹的为空 |
 | reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |
 | state | TEXT | `waiting`（等待）、`running`（整理中，有 `plugins` 的是在执行插件动作）、`failed`（失败）或 `ready`（整理文件夹的建议、插件动作待确认） |
 | error | TEXT，可空 | 失败的原因，只在 `failed` 时有 |

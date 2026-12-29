@@ -592,3 +592,25 @@ fn dialogs_need_api_1_2_and_their_files() {
     assert!(refused(&with("1.1", &[("edit.html", b"")])).contains("1.2"));
     assert!(refused(&with("1.2", &[])).contains("edit.html"));
 }
+
+#[test]
+fn shortcuts_need_api_1_10_and_their_files_and_are_four_at_most() {
+    let with = |api: &str, ids: &[&str], files: &[(&str, &[u8])]| {
+        let shortcuts: Vec<String> = ids
+            .iter()
+            .map(|id| format!(r#"{{"id":"{id}","title":{{"zh":"记一条","en":"Note"}},"icon":"icon.svg","file":"note.html"}}"#))
+            .collect();
+        let manifest = POMODORO
+            .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
+            .replace(r#""screenshots":["shot.png"],"#, &format!(r#""screenshots":["shot.png"],"shortcuts":[{}],"#, shortcuts.join(",")));
+        let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
+        all.extend_from_slice(files);
+        pomodoro(&manifest, &all)
+    };
+    let note: &[(&str, &[u8])] = &[("note.html", b"")];
+    assert!(check(&with("1.10", &["a", "b", "c", "d"], note)).unwrap().1.is_empty());
+    assert!(refused(&with("1.9", &["a"], note)).contains("1.10"));
+    assert!(refused(&with("1.10", &["a"], &[])).contains("note.html"));
+    assert!(refused(&with("1.10", &["a", "a"], note)).contains("ID"));
+    assert!(refused(&with("1.10", &["a", "b", "c", "d", "e"], note)).contains("4"));
+}

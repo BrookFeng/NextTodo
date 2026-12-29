@@ -69,6 +69,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub keep_chains: Option<bool>,
+    /// Whether a repeating task done today is out of “接下来” until tomorrow, where its next time is a later day's; listed
+    /// again at once by default (docs/design.md#接下来).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rest_repeats: Option<bool>,
     /// The folder the quick add bars put a task in until another is picked, fixed in the settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -211,6 +216,7 @@ impl Prefs {
             countdown_all: self.countdown_all.or(backup.countdown_all),
             keep_done: self.keep_done.or(backup.keep_done),
             keep_chains: self.keep_chains.or(backup.keep_chains),
+            rest_repeats: self.rest_repeats.or(backup.rest_repeats),
             add_to: self.add_to.or(backup.add_to),
             new_tasks: self.new_tasks.or(backup.new_tasks),
             root_sort_by: self.root_sort_by.or(backup.root_sort_by),
@@ -581,10 +587,46 @@ text_type!(
 
 text_enum!(
     /// By when what a filter picks is to be done, by the deadline each task is to make
-    /// (docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,
-    /// today or overdue; or by none (docs/ui/next.md#接下来的筛选).
+    /// (docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days, or as many as
+    /// `FilterDays` says, today or overdue; or by none (docs/ui/next.md#接下来的筛选).
     FilterDue { Today = "today", Tomorrow = "tomorrow", Week = "week", Never = "none" }
 );
+
+/// How many days `FilterDue::Week` goes ahead where not 7: 1–365.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "u16", into = "u16")]
+#[ts(export, type = "number")]
+pub struct FilterDays(u16);
+
+impl TryFrom<u16> for FilterDays {
+    type Error = String;
+
+    fn try_from(n: u16) -> Result<Self, Self::Error> {
+        if (1..=365).contains(&n) { Ok(FilterDays(n)) } else { Err(tr!("截止的天数须在 1 到 365 之间")) }
+    }
+}
+
+impl From<FilterDays> for u16 {
+    fn from(d: FilterDays) -> u16 {
+        d.0
+    }
+}
+
+/// What a filter picks by of when tasks are to be done: by `due`, `Week` going `days` ahead; with those of no deadline too if
+/// `undated`.
+#[derive(Clone, Copy, Debug)]
+pub struct ByDue {
+    pub due: FilterDue,
+    pub days: Option<FilterDays>,
+    pub undated: bool,
+}
+
+impl ByDue {
+    /// Whether it picks by the days to come, not today's alone.
+    pub fn ahead(self) -> bool {
+        matches!(self.due, FilterDue::Tomorrow | FilterDue::Week)
+    }
+}
 
 text_enum!(
     /// Of what a filter's page lists, what can be done now, or what can't yet (docs/ui/pages.md#更多条件).
@@ -685,6 +727,14 @@ pub struct Filter {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub due: Option<FilterDue>,
+    /// How many days ahead `due` goes as `Week`, 7 unless given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub days: Option<FilterDays>,
+    /// With `due`, those of no deadline too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub undated: bool,
     /// Only the tasks starred (docs/design/tags.md#星标).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
@@ -735,6 +785,11 @@ pub struct Filter {
 }
 
 impl Filter {
+    /// By when what it picks is to be done.
+    pub fn by_due(&self) -> Option<ByDue> {
+        self.due.map(|due| ByDue { due, days: self.days, undated: self.undated })
+    }
+
     /// What it picks, but for `due` and `state`.
     pub fn picks(&self) -> Picks {
         Picks {

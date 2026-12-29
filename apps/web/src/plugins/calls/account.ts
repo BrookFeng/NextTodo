@@ -7,7 +7,7 @@ import { tr } from "../../i18n";
 import { said } from "../../views/plugin-switches";
 import { AUTH_REDIRECT } from "../api";
 import { signIn } from "../auth";
-import { type CallsOf, asked, denied, Refused, text } from "./asking";
+import { type CallsOf, address, asked, denied, Refused, text } from "./asking";
 
 /** Each plugin's sign-in waited on, by user and plugin: a new one ends the last. */
 const signing = new Map<string, AbortController>();
@@ -18,15 +18,6 @@ const backingUp = new Set<string>();
 /** Whether a plugin connecting to `network` reaches `host`, as its frame's content security policy lets it. */
 const reaches = (network: string[], host: string) =>
   network.some((site) => site === "*" || site === host || (site.startsWith("*.") && host.endsWith(site.slice(1))));
-
-/** `s` as an address, `null` when it isn't one. */
-function address(s: string): URL | null {
-  try {
-    return new URL(s);
-  } catch {
-    return null;
-  }
-}
 
 export const accountCalls = {
   "auth.signIn": async ({ plugin, m, at, user, signal, confirm, live }, args) => {

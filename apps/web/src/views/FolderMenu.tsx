@@ -2,11 +2,9 @@
 // the buttons on its page, or by right-clicking it on a computer.
 
 import { Archive, ArchiveRestore, ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
-import { Switch as Toggle } from "radix-ui";
-import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
-import type { AiJob } from "../api/types/AiJob";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
@@ -15,18 +13,16 @@ import { aiReady } from "../ai";
 import { MAX_OPS } from "../domain/apply";
 import { lastKey } from "../domain/keys";
 import { copyFolder, copyName, copyPlace } from "../domain/copy";
-import { useKeptOn } from "../kept";
 import { localTime } from "../domain/dates";
 import { rekey, sortOp } from "../domain/reorder";
-import { type Checked, checkFolderName, checkJobText } from "../domain/text";
-import { acting } from "../domain/calls";
+import { type Checked, checkFolderName } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
-import { Modal, Tip, useFeedback } from "../ui/feedback";
+import { Tip, useFeedback } from "../ui/feedback";
 import { Hourglass, Clock, Ellipsis, Folder as FolderIcon, Icon, Paperclip, Plus, Puzzle, Trash2, Users } from "../ui/icons";
 import { jobReminders } from "../remind-settings";
-import { isSendKey, useEnterSends } from "../ui/keys";
 import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";
+import { AiRequest } from "./ai-request";
 import { useAiNote } from "./AiNotes";
 import { useArchive } from "./archive";
 import { setBadgeSort, useBadgeSorters, useBadgeSorts } from "./badge-sort";
@@ -35,11 +31,10 @@ import { FolderLookDialog, RootLookDialog } from "./folder-look";
 import { attachmentsUrl, folderPageAt, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
-import { PromptChips, PromptList } from "./quick-prompts";
 import { tr } from "../i18n";
 import { inPanel } from "../desktop";
 import { usePluginMenu } from "./plugin-menus";
-import { installedName, said } from "./plugin-switches";
+import { said } from "./plugin-switches";
 import { PluginIcon } from "./PluginPages";
 import { useOpenFolders } from "./open-folders";
 
@@ -121,19 +116,18 @@ export function usePlaceFolder() {
 }
 
 /** Asks what to do with the tasks directly in a folder, or the looks of it and the folders in it, and
- * hands that to AI, which suggests it (docs/ai.md#整理文件夹); `panel` is where it asks. Started `from`
- * what an organizing job left of its text, changing tasks there are (docs/ai.md#添加), it asks that,
- * and the job goes as the tidying is asked for. */
-export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "id" | "text" | "updated_at">): void; panel: ReactNode } {
+ * hands that to AI, which suggests it (docs/ai.md#整理文件夹); `panel` is where it asks. */
+function useTidy(): { start(folder: FolderId | null): void; panel: ReactNode } {
   const { snack } = useFeedback();
   const commit = useCommit();
   const { user, store } = useSession();
   const [, navigate] = useLocation();
-  const [asking, setAsking] = useState<{ folder: FolderId | null; text: string; from?: Pick<AiJob, "id" | "updated_at"> } | null>(null);
+  const [asking, setAsking] = useState<{ folder: FolderId | null } | null>(null);
   const { board } = useView();
   // Not for a folder shared with the user only to view from now on.
   if (asking && !board.editable(asking.folder)) setAsking(null);
-  const start = async (folder: FolderId | null, from?: Pick<AiJob, "id" | "text" | "updated_at">) => {
+  const open = asking ? tidyOpen(board, asking.folder) : 0;
+  const start = async (folder: FolderId | null) => {
     const board = store.getView().board;
     const tasks = board.contents(folder).length > 0;
     // Nor a folder whose look it could change: the root has none, and only its owner restyles a shared one.
@@ -142,11 +136,11 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
       snack(tr("请先选择 AI 整理使用的模型"));
       return navigate(settingsUrl("ai"));
     }
-    setAsking({ folder, text: from?.text ?? "", from: from && { id: from.id, updated_at: from.updated_at } });
+    setAsking({ folder });
   };
   const submit = (text: string, apply: boolean) => {
     if (!asking) return;
-    const { folder, from } = asking;
+    const { folder } = asking;
     const reminders = jobReminders(store.getView().board);
     const op = {
       op: "ai_job.create",
@@ -158,99 +152,19 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
       ...(reminders && { reminders }),
       ...(apply && { apply }),
     } as const;
-    // As it was when handed over: not one another device brought back meanwhile.
-    if (commit([op, ...(from ? [{ op: "ai_job.delete", id: from.id, if_updated_at: from.updated_at } as const] : [])])) snack(apply ? tr("已提交整理，完成后直接应用") : tr("已提交整理，完成后在列表顶部确认建议"));
+    if (commit([op])) snack(apply ? tr("已提交整理，完成后直接应用") : tr("已提交整理，完成后在列表顶部确认建议"));
   };
-  return { start: (folder, from) => void start(folder, from), panel: asking && <TidyRequest initial={asking.text} open={tidyOpen(board, asking.folder)} onSubmit={submit} onClose={() => setAsking(null)} /> };
-}
-
-/** Whether tidyings are asked to be applied as they come, as last picked on this device. */
-function useTidyApply(): [boolean, (on: boolean) => void] {
-  return useKeptOn("nexttodo.tidyApply");
-}
-
-/** The request for a tidying, in a box of many lines, sent by the keys set on the device; quick
- * instructions put in what they say, and their list, in its place, changes them. */
-function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; open: number; onSubmit(text: string, apply: boolean): void; onClose(): void }) {
-  const [text, setText] = useState(initial);
-  const [editing, setEditing] = useState(false);
-  const [apply, setApply] = useTidyApply();
-  const [enterSends] = useEnterSends();
-  const [error, setError] = useState("");
-  const area = useRef<HTMLTextAreaElement>(null);
-  const plugins = acting(useView().board.snapshot.plugins).slice(0, 3).map((p) => `“${installedName(p.package!.manifest)}”`).join(tr("、"));
-  // At the end of what is there, to add to it.
-  useEffect(() => area.current!.setSelectionRange(initial.length, initial.length), [initial]);
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const c = checkJobText(text);
-    if (!c.ok) return setError(c.error);
-    if (!c.value.trim()) return setError(tr("要求不能为空"));
-    onSubmit(c.value, apply);
-    onClose();
+  return { start: (folder) => void start(folder), panel: asking && (
+      <AiRequest
+        title={tr("AI 整理事项")}
+        note={open > TIDY_SHOWN && tr("未完成的事项有 {{open}} 项，AI 仅读取前 {{max}} 项：先读取该文件夹的，再依次读取子文件夹的。", { open, max: TIDY_SHOWN })}
+        hint={(apply) => tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}
+        ok={tr("开始整理")}
+        onSubmit={submit}
+        onClose={() => setAsking(null)}
+      />
+    ),
   };
-  const form = useId();
-  if (editing) return <PromptList kind="tidy_prompts" onBack={() => setEditing(false)} onClose={onClose} />;
-  return (
-    <Modal
-      title={tr("AI 整理事项")}
-      onClose={onClose}
-      focus={area}
-      footer={
-        <>
-          <button type="button" className="text-btn" onClick={onClose}>
-            {tr("取消")}
-          </button>
-          <button className="filled-btn" form={form}>
-            {tr("开始整理")}
-          </button>
-        </>
-      }
-    >
-      <form id={form} onSubmit={submit}>
-        {open > TIDY_SHOWN && (
-          <p className="group-note">{tr("未完成的事项有 {{open}} 项，AI 仅读取前 {{max}} 项：先读取该文件夹的，再依次读取子文件夹的。", { open, max: TIDY_SHOWN })}</p>
-        )}
-        <label className={`field${error ? " error" : ""}`}>
-          {tr("要求")}
-          <textarea
-            ref={area}
-            className="job-text"
-            rows={5}
-            value={text}
-            aria-invalid={error ? true : undefined}
-            onChange={(e) => (setText(e.target.value), setError(""))}
-            onKeyDown={(e) => {
-              if (isSendKey(e, enterSends)) {
-                e.preventDefault();
-                e.currentTarget.form!.requestSubmit();
-              }
-            }}
-          />
-          {error ? (
-            <span className="hint error-text" role="alert">
-              {error}
-            </span>
-          ) : (
-            <span className="hint">
-              {tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}
-              {plugins && tr("。也可使用插件{{plugins}}", { plugins })}
-            </span>
-          )}
-        </label>
-        <PromptChips kind="tidy_prompts" box={area} onEdit={() => setEditing(true)} />
-        <label className="field field-switch">
-          <span>
-            {tr("整理完直接应用")}
-            <span className="hint">{tr("不逐条确认，应用后可撤销")}</span>
-          </span>
-          <Toggle.Root className="switch" checked={apply} onCheckedChange={setApply}>
-            <Toggle.Thumb />
-          </Toggle.Root>
-        </label>
-      </form>
-    </Modal>
-  );
 }
 
 interface FolderActions {

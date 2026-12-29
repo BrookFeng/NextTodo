@@ -68,6 +68,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `badges` | Its badges: `{filter, sort, css}`; with `filter: true` the filters of Next, the calendar and the recap get a group listing its badges; `sort` names an item in a folder's sort menu (`{"zh": "按象限", "en": "By quadrant"}`) that lists the folder on this device by the badges' `rank` (from API 1.2); `css` is a style sheet in the package, up to 8 KB, for the badges' HTML, see [Content on tasks](#content-on-tasks) (since 1.5) |
 | `cards` | Its cards: `{css}`, `css` being a style sheet in the package, up to 8 KB, for the cards' HTML, which may be the badges' own file, see [Cards](#cards) (since 1.5) |
 | `sounds` | Its sounds: `[{id, title, file, loudness}]`, played by `nt.ui.sound(id)`, see [Sounds](#sounds) (since 1.9) |
+| `shortcuts` | Small windows opened without NextTodo: `[{id, title, icon, file}]`, up to 4, see [Shortcuts](#shortcuts) (since 1.10) |
 | `agent` | What it tells agents and NextTodo's AI, its keywords and the actions it offers them, see [For agents](#for-agents) |
 
 A plugin installed from GitHub has the ID `owner/repository`; one installed from a file, `file/` and its English name made into lowercase letters, digits and hyphens (`file/api-test` for `API test`). In the plugin, use `nt.context.plugin` rather than putting it together yourself.
@@ -89,6 +90,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 | Mark in the calendar | `nt.marks.set(day, {text, color})` | Under the day's date in the calendar, up to 4 characters, drawn by NextTodo (from API 1.2) |
 | Card | `nt.cards.set(name, {title, text, value?, progress?, html?})` | On other plugins' pages (a home page, a dashboard), put there with `<nt-plugin-card>` and drawn by NextTodo (since 1.5) |
 | Content in the sidebar | `nt.sidebar.set(page ID, {value?, items?})` | On the page's item in the [sidebar](#sidebar): a value at its right and shortcuts under it, drawn by NextTodo (since 1.6) |
+| Shortcuts | `shortcuts: [{id, title, icon, file}]` | In the menu of the app's icon when long-pressed, or of the tray icon, and on cards' buttons: a small window for one thing, without opening NextTodo, see [Shortcuts](#shortcuts) (since 1.10) |
 | Settings | `settings: "settings.html"` | On the plugin's page in Settings → Plugins, and from Settings beside its pages' titles |
 | Background | `background: "background.html"` | Unseen; runs while NextTodo is open, in one page at a time on each device (on a web page opened over plain HTTP, one in each tab); paused on phones while the app is in the background |
 
@@ -100,7 +102,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 
 | API | What it does |
 |---|---|
-| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`; since 1.2 also `can.notifyActions`, `can.notifyWindow`, `can.paste`, `can.share`, `can.vibrate`, `can.keepAwake`; since 1.3 also `can.location`; since 1.8 also `can.record`), in a dialog what it was opened with (`args`, since 1.2), on a page which item of the sidebar it was opened by (`item`, since 1.6, see [Sidebar](#sidebar)), and in a panel in Next or the calendar how the view it is in is now (`view`, since 1.5: `{byFolder}` in Next; `{view, date}` in the calendar, `view` being `month`, `week`, `year` or `time` and `date` the day picked), and what swiping a task row left or right does on this device (`swipe`, since 1.5: `{left, right}`, each `done`, `reschedule`, `move`, `star`, `copy` (since 1.6), `more` or `delete`, `null` where none is set or this plugin can't do it); the `context` event tells of a change |
+| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`; since 1.2 also `can.notifyActions`, `can.notifyWindow`, `can.paste`, `can.share`, `can.vibrate`, `can.keepAwake`; since 1.3 also `can.location`; since 1.8 also `can.record`, since 1.10 `can.fetch`), in a dialog what it was opened with (`args`, since 1.2), on a page which item of the sidebar it was opened by (`item`, since 1.6, see [Sidebar](#sidebar)), and in a panel in Next or the calendar how the view it is in is now (`view`, since 1.5: `{byFolder}` in Next; `{view, date}` in the calendar, `view` being `month`, `week`, `year` or `time` and `date` the day picked), and what swiping a task row left or right does on this device (`swipe`, since 1.5: `{left, right}`, each `done`, `reschedule`, `move`, `star`, `copy` (since 1.6), `more` or `delete`, `null` where none is set or this plugin can't do it); the `context` event tells of a change |
 | `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions (deleted ones too, with `deleted: true`, no longer counted; a task's `completions` is how often it was done, deleted ones included), shares and people, since 1.2 also attachments `attachments` (without their files, which `nt.files.read` reads), and with `read` the account's settings `prefs`, the plugins `plugins` (built in and installed, `{id, name, version?, on}`, `on` being whether it is on on this device) and AI's jobs `ai_jobs`; needs `read`, except for the plugin's [own folders](#the-plugin-s-folders); where the user chose a [scope](#permissions), only what is in those folders |
 | `nt.on(event, listener)` | Listens to [events](#events); returns how to stop listening |
 | `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest, with `write` and no scope), all or none, undone in one step; an ID made otherwise than by `nt.id()` is turned down at once; so is adding or moving something into an archived folder (`archived_at`, its own or that of one around it), unless an op before it in the same change restores the folder; needs `write`, except when changing only the plugin's own folders. Since 1.2 also attachments (`attachment.update`, `attachment.delete`, with `attach`), the account's settings (`prefs.set`, with `settings`), sharing (`share.*`, with `share`) and AI's jobs (`ai_job.*`, with `ai` and `write`, and AI on on this device), which need these permissions in its own folders too; `share.*` goes on its own, straight to the server: it needs a connection and returns once the server has it, this device's data following as it syncs, and what this device hasn't synced yet (a folder just made, say) the server doesn't know. In a repeat, `cycle_from`, `weeks`, `nth`, and `days` with `legal`, since 1.5 |
@@ -109,8 +111,8 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.badges` | `set(task ID, {text, color, place?, html?, rank?})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `place: "title"` puts it right after the title on the task's row, where a long title is cut short first (from API 1.2), `"end"` at the row's right end and `"below"` in a strip as wide as the row under it (since 1.5), and without it, it goes with the tags; `html` is how the plugin draws it, up to 1024 bytes, see [Content on tasks](#content-on-tasks) (since 1.5); `rank`, a 32-bit integer, negative too, is what the task sorts by where the user lists a folder by this plugin's badges, the smallest first, and orders the badges in the filters (from API 1.2); `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
 | `nt.marks` | `set(day, {text, color})` puts a mark on a day in the calendar, the day being `YYYY-MM-DD` and `color` as a badge's; `null` takes it off; `set({day: mark or null, …})` sets up to 1000 days at once; `list(from, to)` lists those it put on those days. 2000 days a plugin at most; a day with a tag's calendar mark or several plugins' shows one, the tag's first, then by the order the plugins were installed (from API 1.2) |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window})` sends a notification on this device when it is due, `cancel(id)` takes it back, `list()` gives those still scheduled (from API 1.2); needs `notify`, see [Notifications](#notifications) |
-| `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `pickLook` the colour and icon dialog folders have (since 1.2), `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog (in one `dialog` opened, `close(result)` hands the result back), `onBack` registers a level to [go back](#going-back) from (since 1.2), `dialog(ID, {title, args})` opens a dialog of the plugin's own and gives what it hands back, `null` when it is dismissed, its arguments and result JSON of up to 100 KB each (since 1.2), `pickTime({at, value, optional})` NextTodo's time picker, giving `HH:MM`, starting at the next five minutes without a `value`, an empty string for “no time” with `optional`, or `null` when closed on the `value` it started from (since 1.2), `go(page, options)` opens “接下来” (`"next"`), the calendar on a day (`"calendar"`, `{date}`), “已完成” (`"done"`), the search with words filled in (`"search"`, `{text}`) a plugin's page (`"page"`, `{id, plugin, item}`, its own without `plugin`, `item` being which one in the [sidebar](#sidebar), since 1.6) or another plugin (`"plugin"`, `{id}`, as tapping its notification does: its first page, or its page in “插件” where it has none), `quickAdd({text, folder})` opens quick add with the text filled in, adding to `folder` when given, `swipe(task ID, "left" or "right", {at})` does what swiping a task row that way does on this device, the menus of Later and More under element `at`, all but copying the title and More with `write`, `sound("done")` plays the sound of a task done, also `"unlock"` and `"clear"`, as the user's done sound and theme have them, and since 1.9 the plugin's own [sounds](#sounds) (these four since 1.5; `go` and `quickAdd` first close the panels the plugin is in, its dialogs and settings alike, and aren't for the background). A page has one picker, menu, `pickTime` or `dialog` open at a time: asking for another meanwhile gives `null` at once |
-| `nt.filter` | The filters of “接下来” and the calendar on this device: `get("next")` and `get("calendar")` give one, `set(page, filter)` replaces it, as the user picking in the filter dialog does; in the format of a saved filter without its `name`: `{folders, except_folders, starred, tags, except_tags, badges, except_badges}`, and since 1.6 `due` (`today` for overdue or due today, `tomorrow`, `week` for the next 7 days, `none` for no due date; the calendar doesn't filter by it) and `direct` (`true` leaves out subfolders), any left out, `{}` being everything; the `filter` event comes as one changes. For example, a panel above “接下来” drawing a row of tags that filter it when tapped. Needs `read`, not with a scope. Since 1.5 |
+| `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `pickLook` the colour and icon dialog folders have (since 1.2), `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog (in one `dialog` opened, `close(result)` hands the result back), `onBack` registers a level to [go back](#going-back) from (since 1.2), `dialog(ID, {title, args})` opens a dialog of the plugin's own and gives what it hands back, `null` when it is dismissed, its arguments and result JSON of up to 100 KB each (since 1.2), `pickTime({at, value, optional})` NextTodo's time picker, giving `HH:MM`, starting at the next five minutes without a `value`, an empty string for “no time” with `optional`, or `null` when closed on the `value` it started from (since 1.2), `go(page, options)` opens “接下来” (`"next"`), the calendar on a day (`"calendar"`, `{date}`), “已完成” (`"done"`), the search with words filled in (`"search"`, `{text}`) a plugin's page (`"page"`, `{id, plugin, item}`, its own without `plugin`, `item` being which one in the [sidebar](#sidebar), since 1.6) or another plugin (`"plugin"`, `{id}`, as tapping its notification does: its first page, or its page in “插件” where it has none) and since 1.10 a [shortcut](#shortcuts) (`"shortcut"`, `{id, plugin}`), `showKeyboard()` brings Android's keyboard up once you have focused a field (since 1.10), `quickAdd({text, folder})` opens quick add with the text filled in, adding to `folder` when given, `swipe(task ID, "left" or "right", {at})` does what swiping a task row that way does on this device, the menus of Later and More under element `at`, all but copying the title and More with `write`, `sound("done")` plays the sound of a task done, also `"unlock"` and `"clear"`, as the user's done sound and theme have them, and since 1.9 the plugin's own [sounds](#sounds) (these four since 1.5; `go` and `quickAdd` first close the panels the plugin is in, its dialogs and settings alike, and aren't for the background). A page has one picker, menu, `pickTime` or `dialog` open at a time: asking for another meanwhile gives `null` at once |
+| `nt.filter` | The filters of “接下来” and the calendar on this device: `get("next")` and `get("calendar")` give one, `set(page, filter)` replaces it, as the user picking in the filter dialog does; in the format of a saved filter without its `name`: `{folders, except_folders, starred, tags, except_tags, badges, except_badges}`, and since 1.6 `due` (`today` for overdue or due today, `tomorrow`, `week` for the next 7 days, `none` for no due date; the calendar doesn't filter by it) and `direct` (`true` leaves out subfolders), and since 1.10 `days` (how many days `week` is, 7 if left out) and `undated` (`true` lists those with no due date too), any left out, `{}` being everything; the `filter` event comes as one changes. For example, a panel above “接下来” drawing a row of tags that filter it when tapped. Needs `read`, not with a scope. Since 1.5 |
 | `nt.actions` | `handle(action ID, handler)` implements an action for agents in the background, see [For agents](#for-agents) |
 | `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left", and from 1.4 a due date with a span "Dec 21 14:00–15:00"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
 | `nt.dates` | NextTodo's own reckoning of days, as its lists and calendar have it, with no permission: `next(repeat, due, today)` the due date after one done that day, `null` after the last time; `times(due, from, to)` each day between two days (both in) it is due, as the calendar shows; for a due date with a time span both give the due day alone, its start as far before it as `from` in the due date is; `day(date)` that day's lunar date, festival, solar term and day off or working day (`holiday` is `off` or `work`), in the region the settings have for days off. Since 1.2 |
@@ -122,6 +124,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.sidebar` | `set(page ID, {value?, items?})` puts a value and shortcuts on the page's item in the sidebar, `null` takes them off, `get(page ID)` reads them back, see [Sidebar](#sidebar). Since 1.6 |
 | `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); `cards()`, the cards of the plugins on this device, see [Cards](#cards) (since 1.5); needs `read`, not with a scope. Since 1.2 |
 | `nt.ai` | `complete({system, messages, images, json, thinking})` answers with the model the user has in use for AI, giving `{text, json?, usage?}`; `thinking` is `off`, `low` or `high`, the config's when left out. `available()` gives the model in use, `{model, images}`, `null` with none set up. Needs `ai`, see [Calling AI](#calling-ai). Since 1.2 |
+| `nt.fetch` | The browser's `fetch`, made by NextTodo for you: it reads sites that allow no cross-origin requests too, such as calendar servers and `.ics` addresses. Needs `network`, see [Requests to other sites](#fetch). Since 1.10 |
 | `nt.auth` | `signIn(authorization address)` asks the user to sign in to an account on another site, giving what the site sends back; `redirect` is the callback address to register with the site. Needs `network`, see [Signing in to other sites](#signing-in-to-other-sites). Since 1.3 |
 | `nt.backup()` | gives the same file as Export backup in Settings, `{name, file}` (a `.tar`, `file` a `Blob`): the account's tasks, attachments, settings and plugin data, without folders others share, for plugins that back up to a cloud drive; works in the background too. Throws `failed` when the server can't be reached, `too_fast` while the last one isn't done. To restore, the plugin hands the file it downloaded to the user with `nt.files.save`, who picks it in Import backup. Throws `unsupported` in local mode, the devices paired with a computer in local mode included. Needs `backup`, not with a scope chosen. Since 1.3 |
 
@@ -257,7 +260,7 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
 
 #### Buttons on a card {#card-buttons}
 
-There are two kinds: one opens a page of yours, the other does something without opening the app.
+There are three kinds: one opens a page of yours, one a small window, and one does something at once.
 
 **Opening a page**: since 1.9, an element with `data-open` in the `html`, the `id` of one of the pages in `plugin.json` (`nt.cards.set` fails with any other), opens that page when tapped, with no second tap once your plugin is open. With `data-item` too (up to 64 characters), the page reads that from `nt.context.item`, as for an item in the [sidebar](#sidebar). Say a card of notes, where "+" starts one and each opens itself:
 
@@ -275,6 +278,8 @@ nt.on("context", (c) => show(c.item)); // Another tap on the card with the page 
 ```
 
 It takes no background, and works in widgets (HarmonyOS's too), in the menu bar panel and on other plugins' pages. Older versions of NextTodo don't know it: a tap is one on the card, opening your first page. So for this alone, leave `api` as it is.
+
+**Opening a small window**: since 1.10, an element with `data-shortcut`, the `id` of one of the [shortcuts](#shortcuts) in `plugin.json`, brings that up: for what takes a few words or a choice, on Android without leaving the home screen. It works wherever the one above does.
 
 **Doing something without opening the app**: since 1.7, an element with `data-action` is a button in Android's widgets and in the computer's menu bar panel and desktop widgets, for checking in a habit, or starting and pausing a timer. Your plugin's background does it, hearing `card.action`. Say a card counting glasses of water:
 
@@ -358,6 +363,47 @@ nt.on("context", show);
 - The sidebar is narrow, about 260 px on phones; on computers users drag it wider or narrower, down to about 160: lay it out by its width, without fixed sizes.
 - Phones load it anew each time the sidebar opens, so keep it small and quick; keep how it last was in `nt.device.storage`, draw that first and then update it.
 - Open something else with `nt.ui.go` or `nt.ui.open`, and the sidebar closes by itself on phones.
+
+### Shortcuts {#shortcuts}
+
+Something done in passing, without opening NextTodo: logging an expense, jotting a note, checking in. Since 1.10, in `plugin.json`:
+
+```json
+"shortcuts": [{ "id": "add", "title": { "zh": "记一笔", "en": "Log expense" }, "icon": "add.svg", "file": "add.html" }]
+```
+
+Users open it from:
+
+- Android: the menu the app's icon has when long-pressed, from where it can also be dragged onto the home screen as an icon of its own. The window comes up from the bottom, over the app in use.
+- iPhone and iPad: the menu the app's icon has when long-pressed; NextTodo opens first, then the window in it.
+- Computers: the menu of the menu bar (tray) icon, in the mini window.
+- Everywhere: [buttons](#card-buttons) on cards, and `nt.ui.go("shortcut", { id: "add" })` on your own pages. On HarmonyOS and the web these two are all there is.
+
+In it is your HTML; its title and close button are NextTodo's:
+
+```html
+<input id="amountInput" type="number" inputmode="decimal" placeholder="Amount" />
+<nt-button id="saveButton">Log</nt-button>
+```
+
+```ts
+amountInput.focus();
+nt.ui.showKeyboard(); // a page can't bring Android's keyboard up by itself
+saveButton.onclick = async () => {
+  await nt.storage.set(`log:${nt.id()}`, { amount: Number(amountInput.value), at: Date.now() });
+  nt.ui.toast("Logged");
+  nt.ui.close();
+};
+```
+
+- Call `nt.ui.close()` once what you write with has returned: the page stops as the window closes. Writing works offline too, and is sent later.
+- On iPhone, iPad and Mac a script can't focus a field as the window opens, a limit of the system: the user taps it first, so put it where it can't be missed.
+- Keep it small and fast: only what this one thing needs, drawn without waiting for the network.
+- On Android NextTodo may not be running, and so neither is your background: don't count on it going on with something at once. Keep what is to be done, and have the background look for it as it starts. What your [card](#cards) shows of it, today's total say, set here with `nt.cards.set` before closing: the widget changes at once.
+- What was typed is still there when the user comes back from copying something in another app; but the window can go at any time, so half-written text may be kept in `nt.device.storage`.
+- Up to 4, and menus hold few (Android mostly shows 4 or 5 with quick add among them, iOS 4): put the most used first. Users can turn each off on your plugin's page.
+- The icon is as pages' are, drawn white on the tile of NextTodo's icon on Android; iOS takes no icons of an app's own making and shows a puzzle piece.
+- Tools that open links, for automation say, can use `nexttodo://shortcut/<plugin ID>/<id>` on phones.
 
 ### Events
 
@@ -475,6 +521,27 @@ const { json } = await nt.ai.complete({
 
 A plugin has one call at a time: calling again before the last is answered throws `too_fast`, as do more than 60 calls an hour or 300 a day; a call is waited for 5 minutes at most. Where AI is off on the device it throws `forbidden`; with no model set up, offline, or when the API fails or takes too long, `failed`. Calls are billed by the user's own provider, and each goes into the usage, where the plugin's page shows the user how many tokens it took: don't call it over and over in the background.
 
+### Requests to other sites {#fetch}
+
+With `network`, a plugin can reach the sites in `network` with the browser's `fetch`; but where a site doesn't let other sites read it (CORS), there is no reading the answer: so it is with calendar servers (CalDAV), the `.ics` addresses of calendars and many others. Since 1.10 there is `nt.fetch`, made by NextTodo for you, called as the browser's and giving the same `Response`:
+
+```js
+const res = await nt.fetch("https://caldav.icloud.com/", {
+  method: "PROPFIND",
+  headers: { Authorization: `Basic ${btoa(`${user}:${password}`)}`, Depth: "0", "Content-Type": "application/xml" },
+  body: '<propfind xmlns="DAV:"><prop><current-user-principal/></prop></propfind>',
+});
+if (!res.ok) throw new Error(`It answered ${res.status}`);
+const xml = new DOMParser().parseFromString(await res.text(), "application/xml");
+```
+
+- The request goes from the user's server; from the device itself where the app is used without one. On the web without a server no one can make it for you and it throws `unsupported`: look at `nt.context.can.fetch` first.
+- Only to the sites in `network`, over `https://`; where a site sends you on to another or gives its address, that one has to be there too (iCloud's calendars are at addresses like `p12-caldav.icloud.com`: write `*.icloud.com`), or it throws `failed` or `forbidden`. A server doesn't connect to sites on its own network unless its admin allows that.
+- Any method; all of the answer's headers can be read but `Set-Cookie`; what the user is signed in to in their browser isn't sent.
+- It throws errors with a `code` as the other calls do, their `message` fit to show: `forbidden` for a site not in `network`, `failed` when it can't be reached, hasn't answered in 60 seconds or answers with more than 20 MB. An answer that isn't 2xx is no error: look at `res.ok`.
+- Up to 300 a minute for all of a user's plugins, `too_fast` past that. To sync, ask first whether anything changed (`ETag`, `ctag`, `sync-token`), and fetch nothing if not.
+- Where a site does allow cross-origin requests, `fetch` is still the shorter way.
+
 ### Signing in to other sites
 
 `nt.auth.signIn` asks the user to sign in to an account on another site (OAuth 2.0 authorization code with PKCE), for plugins that import from other to-do apps, back up to cloud drives and the like. NextTodo only opens the site's sign-in page and takes the result back; exchanging and refreshing tokens and calling the site's API the plugin does itself, which needs `network`.
@@ -531,7 +598,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | None | Its own interface, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`, its [own folders](#the-plugin-s-folders), themes | |
 | `read` | `nt.data()`, task events | Read your tasks, folders and shares |
 | `write` | `nt.apply` for tasks, folders, dependencies and tags; includes `read` | Change your tasks and folders |
-| `network` | The sites in `network`, over HTTPS only | Connect to api.example.com, with `network_reason` |
+| `network` | The sites in `network`, over HTTPS only; those that allow no cross-origin requests with [`nt.fetch`](#fetch) (since 1.10) | Connect to api.example.com, with `network_reason` |
 | `notify` | `nt.notify` | Send notifications |
 | `undo` | `nt.undo`, with `write` too, since 1.2 | Undo changes |
 | `attach` | `nt.files.attach`, and `attachment.update` and `attachment.delete` in `nt.apply` (moving one to another task, only one it can read), since 1.2 | Add and delete attachments |
@@ -947,8 +1014,10 @@ Plugins run on the web and in the Android, iOS, HarmonyOS, macOS, Windows and Li
 - Location: not in the desktop app (`can.location` is `false`); let the user pick a city in the plugin's settings.
 - Recording: not on HarmonyOS and Linux (`can.record` is `false`), nor on a web page opened over plain HTTP.
 - Signing in to other sites: a web app opened from an iPhone's home screen doesn't get the result (it doesn't share Safari's storage); ask the user to sign in in the app or in Safari.
+- Shortcuts: HarmonyOS and the web have no menu for them, only buttons on cards and your own pages; on iOS NextTodo opens first.
+- Requests to other sites: `nt.fetch` doesn't work on the web without a server (`can.fetch` is `false`).
 - Developer mode: on the web and in the desktop app only.
-- The desktop app's menu bar mini window runs only the panels put there (`at: "tray"`); the desktop widgets and Android's quick add card run no plugins, the widgets drawing only badges, cards and marks on the calendar; buttons on cards work on Android, macOS, Windows and Linux, and on HarmonyOS a tap on one opens the plugin.
+- The desktop app's menu bar mini window runs only the panels put there (`at: "tray"`) and shortcuts; the desktop widgets and Android's quick add card run no plugins, the widgets drawing only badges, cards and marks on the calendar; buttons on cards work on Android, macOS, Windows and Linux, and on HarmonyOS a tap on one opens the plugin.
 
 ## Rules
 
@@ -963,6 +1032,7 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
   - Give 1 to 5 `screenshots`, PNG, JPEG or WebP of 1 MB each at most: of a phone held upright (about 1080 wide) where it works on phones, of the window where it is for computers only; light, the default theme. Make the first the one that best shows what it does: the community list shows its top in the plugin's row, and the plugin's page all of them to swipe through.
   - `README.md` is for users: after the title and the links to other languages, start with a paragraph on what it does and who it is for; then only these sections: `## 怎么用` (where to open it, the steps to start), `## 设置` where it has a settings page (what each setting is), `## 权限` where it asks for permissions (what each is for; for the network, what it sends), and `## 常见问题` if you like. The plugin's page shows only the paragraph and these sections. What is for developers (building, debugging, releasing, the code, the format of data for other plugins) goes in `DEVELOPMENT.md`, which isn't packed into the plugin; no npm or git commands in the README. Release notes go in the Release. Leave the screenshots out of the README: they show above it, and pictures in a README come from GitHub, often out of reach in China. In `README.en.md` the sections are `## How to use`, `## Settings`, `## Permissions` and `## FAQ`.
 - Ask only for the permissions you use; name the sites you connect to, and use `*` only when any site is truly needed.
+- Carry no programs in the package (an EXE, an installer, a script), nor one written in base64 in a page; the community list doesn't take them: once run, a program isn't held by the plugin's sandbox or permissions. If yours works with a program on the computer, put it in your repository's Releases, built from source by GitHub Actions, and open its download page with `nt.ui.openUrl`.
 - `window: true` interrupts the user: use it only where the user turned it on in the plugin's settings, off by default.
 
 ## Versions

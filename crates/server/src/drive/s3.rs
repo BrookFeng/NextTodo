@@ -17,16 +17,21 @@ use sha2::{Digest, Sha256};
 use ureq::http::{Request, Response};
 use uuid::Uuid;
 
-use super::http::{self, encode, transport};
+use super::http::{self, Refusal, encode, transport};
 use super::remote::{Created, Failed, Remote};
 
-/// What a bucket refusing a request with `status` means: a wrong region is a 400 at some (AWS), a wrong key a 401 at
-/// some (Qiniu).
-fn refused(status: u16) -> Failed {
-    match status {
-        400 => Failed::Unsent(tr!("网盘拒绝了请求（HTTP 400），请检查接口地址、区域和存储桶")),
-        401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查 Access Key ID 和 Secret Access Key")),
-        _ => http::refused(status),
+/// What a bucket turning a request down means: a wrong region is a 400 at some (AWS), a wrong key a 401 at some (Qiniu).
+fn refused(r: Refusal) -> Failed {
+    match (r.status, r.code.as_deref()) {
+        (_, Some("InvalidAccessKeyId")) => Failed::Unsent(tr!("网盘不认识这个 Access Key ID，请检查")),
+        (_, Some("SignatureDoesNotMatch")) => Failed::Unsent(tr!("Secret Access Key 错误，请检查")),
+        // By more than a quarter of an hour.
+        (_, Some("RequestTimeTooSkewed")) => Failed::Unsent(tr!("设备的时间与网盘相差过大，请校准设备时间后重试")),
+        (_, Some("NoSuchBucket")) => Failed::Unsent(tr!("找不到该存储桶，请检查名称、接口地址和区域")),
+        (_, Some("SlowDown")) => Failed::Limited(tr!("网盘暂时限制了请求")),
+        (400, _) => Failed::Unsent(tr!("网盘拒绝了请求（HTTP 400），请检查接口地址、区域和存储桶")),
+        (401, _) => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查 Access Key ID 和 Secret Access Key")),
+        _ => http::refused(r),
     }
 }
 
@@ -149,7 +154,7 @@ impl S3 {
         match res.status().as_u16() {
             200 => Ok(Created::Written),
             614 => Ok(Created::Exists),
-            status => Err(refused(status)),
+            _ => Err(refused(Refusal::of(res))),
         }
     }
 }
@@ -160,7 +165,7 @@ impl Remote for S3 {
         match res.status().as_u16() {
             200 => http::body(res).map(Some),
             404 => Ok(None),
-            status => Err(refused(status)),
+            _ => Err(refused(Refusal::of(res))),
         }
     }
 
@@ -175,10 +180,12 @@ impl Remote for S3 {
             (412, false) => Ok(Created::Exists),
             // Another write of it is under way: this one may go in yet, or not.
             (409, false) => Err(Failed::Unknown(tr!("网盘正在写入同一个文件"))),
-            // Also when its encryption key can't be used.
-            (409, true) if String::from_utf8_lossy(&http::body(res)?).contains("<Code>FileAlreadyExists</Code>") => Ok(Created::Exists),
             (501, _) => Err(Failed::Unsent(tr!("该网盘不支持仅在不存在时写入"))),
-            (status, _) => Err(refused(status)),
+            // A 409 also when its encryption key can't be used.
+            _ => match Refusal::of(res) {
+                Refusal { status: 409, code: Some(code) } if self.oss && code == "FileAlreadyExists" => Ok(Created::Exists),
+                r => Err(refused(r)),
+            },
         }
     }
 
@@ -186,7 +193,7 @@ impl Remote for S3 {
         let res = self.send("DELETE", Some(path), "", &[], &[])?;
         match res.status().as_u16() {
             200 | 204 | 404 => Ok(()),
-            status => Err(refused(status)),
+            _ => Err(refused(Refusal::of(res))),
         }
     }
 
@@ -200,7 +207,7 @@ impl Remote for S3 {
             let res = self.send("GET", None, &query, &[], &[])?;
             let page = match res.status().as_u16() {
                 200 => listed(&http::body(res)?, &prefix)?,
-                status => return Err(refused(status)),
+                _ => return Err(refused(Refusal::of(res))),
             };
             names.extend(page.names);
             next = page.next;

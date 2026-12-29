@@ -91,8 +91,8 @@ pub(crate) struct Call {
     pub error: Option<String>,
 }
 
-/// Keeps `call` of `user`'s, and forgets their calls older than those kept.
-pub(crate) fn record(c: &Connection, user: &str, call: &Call, now: i64) -> rusqlite::Result<()> {
+/// Keeps `call` of `user`'s, by the id it answers, and forgets their calls older than those kept.
+pub(crate) fn record(c: &Connection, user: &str, call: &Call, now: i64) -> rusqlite::Result<i64> {
     let ms = |d: Duration| i64::try_from(d.as_millis()).unwrap_or(i64::MAX);
     let u = call.spent.usage;
     c.execute(
@@ -113,7 +113,14 @@ pub(crate) fn record(c: &Connection, user: &str, call: &Call, now: i64) -> rusql
             ms(call.took),
         ],
     )?;
+    let id = c.last_insert_rowid();
     c.execute("DELETE FROM ai_usage WHERE user_id = ?1 AND at < ?2", params![user, now - KEPT_DAYS * DAY_MS])?;
+    Ok(id)
+}
+
+/// Has the call kept as `id` have failed after all, `error` why.
+pub(crate) fn failed(c: &Connection, id: i64, error: &str) -> rusqlite::Result<()> {
+    c.execute("UPDATE ai_usage SET error = ?2 WHERE id = ?1", params![id, error])?;
     Ok(())
 }
 

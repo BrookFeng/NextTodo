@@ -5,13 +5,13 @@
 | 无需权限 | 自己的界面、数据、[文件夹](folders.md)、小标签和主题 | |
 | `read` | `nt.data()`，事项的事件 | 读取事项、文件夹和共享 |
 | `write` | `nt.apply` 里的 `folder.*`、`task.*`、`completion.*`、`dep.*`、`tag.*`，含 `read` | 修改事项和文件夹 |
-| `network` | 连 `network` 写明的网站 | 连接 api.example.com、…（`*` 写“连接任意网站”），下面是作者写的 `network_reason` |
+| `network` | 连 `network` 写明的网站，自己连，或[由 NextTodo 代为请求](runtime.md#由-nexttodo-代为请求) | 连接 api.example.com、…（`*` 写“连接任意网站”），下面是作者写的 `network_reason` |
 | `notify` | `nt.notify` | 发送通知 |
 | `undo` | `nt.undo` | 撤销改动 |
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete` | 添加和删除附件 |
 | `settings` | `nt.apply` 里的 `prefs.set` | 修改设置 |
 | `share` | `nt.apply` 里的 `share.add`、`share.remove`、`share.role` | 管理共享：把文件夹共享给别人、移除成员 |
-| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.create`、`ai_job.retry`、`ai_job.delete`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`） | 使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费 |
+| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.create`、`ai_job.retry`、`ai_job.delete`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`） | 使用 AI：插件交给它的内容（可能包括事项）将发送给已设置的 AI 服务，按其服务商计费 |
 | `clipboard` | `nt.device.paste` | 读取剪贴板里的文字 |
 | `backup` | `nt.backup` | 读取完整的备份：所有事项、附件、设置和其他插件的数据 |
 | `location` | `nt.device.location` | 获取大致位置 |

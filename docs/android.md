@@ -26,7 +26,7 @@ Android App（包括小米澎湃 OS）：Capacitor 外壳加载打包在安装�
 
 [启动画面](ui.md#启动画面)用 androidx 的 SplashScreen：图形是 `launch_icon`，颜色取自启动样式的 `launchMain` 和 `launchSoft`；样式 `Launch.<主题>.<主题色>` 每种组合一个，浅色在 `values`、深色在 `values-night`，后面带 `.Light`、`.Dark` 的不跟着系统，都由 `icons.js` 生成，连同 Kotlin 里按名字找样式的表（`LaunchLooks.kt`）。清单里写的是默认主题和主题色的那个，Android 13 起用 `setSplashScreenTheme` 给下次启动换成 App 的，页面在启动和换主题、主题色时告诉原生。系统的启动画面一直留到页面的接上：页面经 `nextTodoLaunch` 发来一条消息，原生等 WebView 画好那时的页面（`postVisualStateCallback`），再让系统的画面在 0.15 秒里淡出；从还没升级的服务端下载的旧版网页（见[更新](#更新)）不发这条消息，就等到它报告就绪（`webReady`）。`nextTodoLaunch` 是只给 App 自己的网址的 `WebMessageListener`，插件的 frame 里没有，在插件的 `load` 里、Capacitor 加载页面之前装上；页面也凭它在不在决定放不放自己的启动画面，所以快速添加小窗里没有。WebView 不支持这个接口时不等，系统的画面在 App 第一次画出时就撤掉。
 
-整个页面不跟着双指放大，同 iOS 和[鸿蒙](harmonyos.md#和网页端的桥)的 App。Capacitor 关掉了 WebView 的缩放，可有的手机上 WebView 仍会放大页面（澎湃 OS 4 上见过），所以页面在 App 里一启动就给根元素加上 `android`，写明 `touch-action: pan-x pan-y`，不让浏览器缩放页面（`styles/base.css`）。要早于插件的 frame：frame 只认它创建时的。关系图、图片查看自己处理捏合，照样能缩放；捏合不算滑动，见[交互细节](ui.md#交互细节)。
+整个页面不跟着双指或双击放大，同 [iOS](ios.md#连接服务器) 和[鸿蒙](harmonyos.md#和网页端的桥)的 App。Capacitor 关掉了 WebView 的缩放，可有的手机上 WebView 仍会放大页面（澎湃 OS 4 上见过），所以页面在 App 里一启动就给根元素加上 `android`，写明 `touch-action: pan-x pan-y`，不让浏览器缩放页面（`styles/base.css`）。要早于插件的 frame：frame 只认它创建时的。关系图、图片查看自己处理捏合，照样能缩放；捏合不算滑动，见[交互细节](ui.md#交互细节)。
 
 ## 连接服务器
 
@@ -104,6 +104,16 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
   - 用 App 上次启动时选定的网页版本（见[更新](#更新)）；小窗自己不换版本。
   - 小窗还开着时又被打开（被没盖满屏幕的窗口挡着，还没停下）：换成新的内容，页面重新载入。
   - 从点下去算起（模拟器）：App 的进程在时约 0.05 秒有空的卡片，0.3 秒键盘开始升，0.5 秒升到位、能打字；进程不在时约 0.7 秒有卡片，1.2 秒能打字。只画一张卡片、不登录不同步的页面快不了多少（约 0.15 到 0.3 秒），所以用完整的网页 App。
+
+## 插件的快捷入口
+
+[插件的快捷入口](design/plugins/runtime.md#快捷入口)和快速添加小窗是同一个 Activity（`QuickAddActivity`），页面也是 `/quick-add`，网址带着是哪个插件的哪一个，画的是插件的那个窗口（`views/Card.tsx` 的 `ShortcutCard`），没有快速添加栏。
+
+- 页面算好菜单里有哪些（这台设备上启用着的插件、没关掉的），连同图标交给原生（`setShortcuts`），原生设成动态快捷方式（`PluginShortcuts.kt`），排在“快速添加”（静态的）后面。图标是页面把插件的 SVG 画成的 PNG，原生取它的形状画成白色，衬在 App 图标的底色上。退出登录时清空。
+- 用户拖到桌面上的，插件停用、删除后用 `disableShortcuts` 变灰，点了由桌面提示“该快捷入口已不可用，插件可能已停用”；回来后再启用。
+- 链接 `nexttodo://shortcut/<插件 ID>/<id>` 由 `QuickAddActivity` 接，浏览器和别的工具都能打开；没有这一个的提示一句就关掉。
+- 窗口出来前只有背后变暗，没有空的卡片：它有多高看插件的内容，不能先画一个。键盘也不先叫出来，插件要的自己叫（`nt.ui.showKeyboard`）。
+- 关掉时同快速添加小窗：改动存进手机后任务移到后面，页面做完再关掉。离开（切到别的 App、锁屏）时不关，同一个链接再打开时不重新载入；别的链接、快速添加打开时换掉它。
 
 ## 停住的页面
 

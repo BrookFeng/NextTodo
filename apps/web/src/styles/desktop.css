@@ -138,10 +138,13 @@
 /* On Windows the page draws them (title-bar.ts), over all it shows, as large as the system's, which don't zoom with it: 46 by 32
    in the window's points, as the window over them has it (src-tauri/src/title_bar.rs). */
 .windows { --zoom: 1; --safe-area-inset-top: calc(32px / var(--zoom)); }
-/* The bars that move the window are its title bar to WebView2 too, for a finger or a pen, which reach the page too late to drag it
-   by; but while something is over them, which would be out of reach with them. */
-.windows:not(:has(.scrim, .modal-scrim, .dialog-scrim, .grid-scrim, .pane-scrim.on, .viewer, [data-radix-popper-content-wrapper])) [data-tauri-drag-region="deep"] { app-region: drag; }
-.windows :is(a, button, input, textarea, select, label, summary, [role], [tabindex], [contenteditable], .col-edge) { app-region: no-drag; }
+/* A finger or a pen on the bars takes the window along (title-bar.ts), and scrolls nothing; but on the pages to sign in and unlock on,
+   bars all over, which may not fit. Not by `app-region`: WebView2 makes a window
+   of the system's for all that is marked with it, some hundreds in a short list, and puts each in its place anew as one of them moves,
+   which held the app up, the whole computer at times, for up to two minutes. */
+.windows [data-tauri-drag-region="deep"]:not(.login) { touch-action: none; }
+/* The phone layout's bar lets what is under it be pressed till the page is scrolled (shell.css): but for the part beside the buttons. */
+.windows .screen.first .nav::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto; height: calc(32px / var(--zoom)); pointer-events: auto; }
 .window-buttons { position: fixed; z-index: 80; top: 0; right: 0; display: flex; }
 .window-buttons button { display: grid; place-items: center; width: calc(46px / var(--zoom)); height: calc(32px / var(--zoom)); color: var(--on-surface); }
 .window-buttons.inactive button:not(.over) { color: var(--outline); }

@@ -8,7 +8,7 @@ vi.stubGlobal("addEventListener", (type: string, f: () => void) => heard.set(typ
 vi.stubGlobal("document", { documentElement: {}, activeElement: null, addEventListener: (type: string, f: () => void) => heard.set(type, f) });
 vi.stubGlobal("HTMLElement", class {});
 
-const { checkPin, isCode, isLocked, lockNow, onLock, setCode, setIdle, setPin, privacyLock, tryPin, turnOff, turnOn, startLock, unlock, wrongTries } = await import("./lock");
+const { checkPin, isCode, isLocked, lockClosed, lockNow, onLock, setCode, setIdle, setPin, setStart, privacyLock, tryPin, turnOff, turnOn, startLock, unlock, wrongTries } = await import("./lock");
 
 const MINUTE = 60_000;
 const CODE = "7KQ2-M9XD-4TPW-H3RC";
@@ -75,6 +75,17 @@ test("each run of the desktop app starts locked, its windows opened later in it 
   // Quit, and started again at login.
   startLock(2);
   expect(isLocked()).toBe(true);
+});
+
+test("the desktop app's window closed is locked when opened again, unless set not to", () => {
+  startLock(1);
+  unlock();
+  lockClosed();
+  expect(isLocked()).toBe(true);
+  unlock();
+  setStart(privacyLock()!, false);
+  lockClosed();
+  expect(isLocked()).toBe(false);
 });
 
 test("a clock gone back counts from the time it shows", () => {
@@ -183,4 +194,14 @@ test("a PIN checked as another tab unlocks is no wrong try", async () => {
   expect(await checking).toBe(true);
   lockNow();
   expect(wrongTries()).toBe(0);
+});
+
+test("a PIN checked as the window closes unlocks nothing", async () => {
+  lockNow();
+  const checking = tryPin(privacyLock()!, "2580");
+  lockClosed();
+  await checking;
+  expect(isLocked()).toBe(true);
+  expect(await tryPin(privacyLock()!, "2580")).toBe(true);
+  expect(isLocked()).toBe(false);
 });

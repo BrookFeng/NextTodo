@@ -267,7 +267,8 @@ async fn a_reminder_put_off_is_sent_again_then_one_asked_for_too_and_one_seen_no
     assert_eq!(take(&t), []);
     t.advance(29 * 60_000);
     send_due(&t.state).await;
-    assert_eq!(take(&t), [sent("交周报", "今天 20:30 截止\n\n"), sent("取快递", "")]);
+    // Of one moment, they are one message.
+    assert_eq!(take(&t), [sent("2 项提醒", "交周报 · 今天 20:30 截止\n取快递\n\n")]);
     send_due(&t.state).await;
     assert_eq!(take(&t), [], "sent once");
 }
@@ -286,7 +287,7 @@ async fn a_reminder_is_written_in_its_users_language() {
     send_due(&t.state).await;
     let footer = "Turn this off in NextTodo under “Settings → Reminders → Email”.";
     let sent = |title: &str, body: &str| ("alice@example.com".to_owned(), title.to_owned(), format!("{body}\n\n{footer}"));
-    assert_eq!(take(&t), [sent("Report", "Due today 20:30 · Work"), sent("Visa", "Due Nov 20")]);
+    assert_eq!(take(&t), [sent("2 reminders", "Report · Due today 20:30 · Work\nVisa · Due Nov 20")]);
 }
 
 #[tokio::test]

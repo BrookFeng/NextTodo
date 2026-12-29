@@ -24,6 +24,7 @@
     <string name="card_widget_description">A card a plugin puts up, such as today\'s focus or habits</string>
     <string name="quick_add">Quick add</string>
     <string name="add_to_nexttodo">Add to NextTodo</string>
+    <string name="shortcut_gone">This shortcut is gone; its plugin may be off</string>
 
     <string name="open_to_sign_in">Open NextTodo to sign in</string>
     <string name="pick_card">Tap to pick a card</string>
@@ -126,6 +127,14 @@
     <plurals name="digest_title">
         <item quantity="one">%d task still open today</item>
         <item quantity="other">%d tasks still open today</item>
+    </plurals>
+    <plurals name="reminders_together">
+        <item quantity="one">%d reminder</item>
+        <item quantity="other">%d reminders</item>
+    </plurals>
+    <plurals name="notices_together">
+        <item quantity="one">%d plugin notification</item>
+        <item quantity="other">%d plugin notifications</item>
     </plurals>
     <!-- Between the items of a list in a sentence. -->
     <string name="list_separator">", "</string>

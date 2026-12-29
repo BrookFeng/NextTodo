@@ -6,12 +6,14 @@ set -euo pipefail
 
 triple=${TAURI_ENV_TARGET_TRIPLE:-$(rustc --print host-tuple)}
 cd "$(dirname "$0")/../.."
+# Of its own where deploy/build.sh builds something else in target/ meanwhile.
+target=${NEXTTODO_CLI_TARGET:-${CARGO_TARGET_DIR:-target}}
 if [[ $triple == *-windows-* ]]; then
-  cargo xwin build --release --locked -p nexttodo-cli --target "$triple"
+  cargo xwin build --release --locked -p nexttodo-cli --target "$triple" --target-dir "$target"
   ext=.exe
 else
-  cargo build --release --locked -p nexttodo-cli --target "$triple"
+  cargo build --release --locked -p nexttodo-cli --target "$triple" --target-dir "$target"
   ext=
 fi
 mkdir -p apps/desktop/src-tauri/binaries
-cp "${CARGO_TARGET_DIR:-target}/$triple/release/nexttodo$ext" "apps/desktop/src-tauri/binaries/nexttodo-$triple$ext"
+cp "$target/$triple/release/nexttodo$ext" "apps/desktop/src-tauri/binaries/nexttodo-$triple$ext"

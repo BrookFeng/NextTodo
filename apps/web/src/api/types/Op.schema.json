@@ -663,7 +663,7 @@
       ]
     },
     {
-      "description": "Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task\nto the job it goes back to AI add as (docs/ai.md#重新添加); to one of the two.",
+      "description": "Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task\nto a job, as older apps hand a task back to AI add; to one of the two.",
       "type": "object",
       "properties": {
         "id": {
@@ -782,6 +782,13 @@
         "reminders": {
           "description": "The device's own (docs/ai.md#提示词和结果).",
           "$ref": "#/$defs/DefaultReminders"
+        },
+        "tasks": {
+          "description": "Only a tidying's: of these tasks alone, up to `MAX_JOB_TASKS`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskId"
+          }
         },
         "text": {
           "$ref": "#/$defs/JobText"
@@ -1112,6 +1119,12 @@
             {
               "type": "null"
             }
+          ]
+        },
+        "rest_repeats": {
+          "type": [
+            "boolean",
+            "null"
           ]
         },
         "root_color": {
@@ -2418,6 +2431,10 @@
             }
           }
         },
+        "days": {
+          "description": "How many days ahead `due` goes as `Week`, 7 unless given.",
+          "$ref": "#/$defs/FilterDays"
+        },
         "direct": {
           "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
           "type": "boolean"
@@ -2489,6 +2506,10 @@
           "items": {
             "$ref": "#/$defs/Tag"
           }
+        },
+        "undated": {
+          "description": "With `due`, those of no deadline too.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -2496,8 +2517,15 @@
         "name"
       ]
     },
+    "FilterDays": {
+      "description": "How many days `FilterDue::Week` goes ahead where not 7: 1–365.",
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
+    },
     "FilterDue": {
-      "description": "By when what a filter picks is to be done, by the deadline each task is to make\n(docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,\ntoday or overdue; or by none (docs/ui/next.md#接下来的筛选).",
+      "description": "By when what a filter picks is to be done, by the deadline each task is to make\n(docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days, or as many as\n`FilterDays` says, today or overdue; or by none (docs/ui/next.md#接下来的筛选).",
       "type": "string",
       "enum": [
         "today",
@@ -2830,6 +2858,13 @@
         "settings": {
           "$ref": "#/$defs/PackagePath"
         },
+        "shortcuts": {
+          "description": "The small windows for one thing opened without NextTodo, from its icon's menu say\n(docs/design/plugins/runtime.md#快捷入口). Since 1.10, asked for written empty too, as `dialogs`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Page"
+          }
+        },
         "sounds": {
           "description": "Since 1.9, asked for written empty too, as `dialogs`.",
           "type": "array",
@@ -2985,7 +3020,7 @@
       "format": "PackagePath"
     },
     "Page": {
-      "description": "A page of its own, or a view of a folder: listed with its title and icon.",
+      "description": "A page of its own, a view of a folder, or a small window opened from outside NextTodo: listed with its title and icon.",
       "type": "object",
       "properties": {
         "file": {
@@ -3489,6 +3524,10 @@
         },
         "to": {
           "$ref": "#/$defs/Date"
+        },
+        "todo": {
+          "description": "Of what is yet to be done of those days too, as the recap showed it.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

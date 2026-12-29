@@ -802,7 +802,7 @@
     }
   },
   {
-    "name": "筛选：截止按要赶的算，今天含已逾期、7 天内含今天，明天只算明天；不含子文件夹时只算直接放在里面的；还不能做的另列，暂停的都不列",
+    "name": "筛选：截止按要赶的算，今天含已逾期、7 天内含今天，明天只算明天，天数可以另给，没有截止的可以一起列；不含子文件夹时只算直接放在里面的；还不能做的另列，暂停的都不列",
     "today": "2026-11-12",
     "folders": [
       { "id": "work", "name": "工作", "key": "a0" },
@@ -834,6 +834,9 @@
         { "filter": { "due": "tomorrow" }, "next": ["draft", "plan"], "waiting": ["report"] },
         { "filter": { "due": "week" }, "next": ["rent", "call", "draft", "plan", "trip"], "waiting": ["report", "sow"] },
         { "filter": { "due": "none" }, "next": ["read"], "waiting": [] },
+        { "filter": { "due": "today", "undated": true }, "next": ["rent", "call", "read"], "waiting": [] },
+        { "filter": { "due": "week", "days": 1 }, "next": ["rent", "call", "draft", "plan"], "waiting": ["report"] },
+        { "filter": { "due": "week", "days": 8, "undated": true }, "next": ["rent", "call", "draft", "plan", "trip", "later", "read"], "waiting": ["report", "sow"] },
         { "filter": { "direct": true }, "next": ["rent", "call", "later", "read"], "waiting": ["sow"] },
         { "filter": { "folders": ["/"], "direct": true, "except_folders": ["work"] }, "next": ["rent", "call", "later", "read"], "waiting": ["sow"] },
         { "filter": { "folders": ["work"], "direct": true }, "next": ["plan", "trip"], "waiting": [] },
@@ -847,8 +850,28 @@
     }
   },
   {
-    "name": "今天做过的重复事项明天起再回到接下来，按明天、7 天内看时照列；补上漏掉的一次后今天还要做的、昨天以前做的、已去掉重复的照列",
+    "name": "今天做过的重复事项立即带着下一次列出，不等明天，也就不用在零点重取",
     "today": "2026-11-12",
+    "folders": [],
+    "tasks": [
+      { "id": "words", "key": "a0", "due": { "date": "2026-11-13", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "clean", "key": "a1", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "night", "key": "a2", "start": "2026-11-18", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } }
+    ],
+    "deps": [],
+    "expect": {
+      "next": ["words", "clean"],
+      "next_start": "2026-11-18",
+      "filtered": [
+        { "filter": {}, "next": ["words", "clean"], "waiting": ["night"] },
+        { "filter": { "due": "today" }, "next": [], "waiting": [] }
+      ]
+    }
+  },
+  {
+    "name": "设了做完当天不列的，今天做过的重复事项明天起再回到接下来，按明天、7 天内看时照列；补上漏掉的一次后今天还要做的、昨天以前做的、已去掉重复的照列",
+    "today": "2026-11-12",
+    "rest_repeats": true,
     "folders": [],
     "tasks": [
       { "id": "words", "key": "a0", "due": { "date": "2026-11-13", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
@@ -1180,13 +1203,48 @@
     "deps": [],
     "expect": {
       "next": ["很久以前的", "修打印机", "交报告", "开会", "站会"],
-      "next_start": "2026-11-14",
       "recap": {
         "from": "2026-11-09",
         "to": "2026-11-15",
         "offset": 480,
         "done": [["写周报", 1, "2026-11-11"], ["站会", 3, "2026-11-13"], ["交电费", 1, "2026-11-11"], ["寄快递", 1, "2026-11-11"], ["读完一本书", 2, "2026-11-12"]],
-        "overdue": ["修打印机", "交报告"]
+        "overdue": ["修打印机", "交报告"],
+        "todo": [["开会", 1, "2026-11-13"], ["站会", 2, "2026-11-14"]]
+      }
+    }
+  },
+  {
+    "name": "回顾的待办：截止在范围里或时段经过这几天的，按文件夹，再按最早的截止；重复的数这几天里的次数，已经过了的那几次不算；已逾期、完成、放弃、暂停和没有截止的不列",
+    "today": "2026-11-13",
+    "time": "12:00",
+    "folders": [
+      { "id": "work", "name": "工作", "key": "a0" },
+      { "id": "home", "name": "生活", "key": "a1" }
+    ],
+    "tasks": [
+      { "id": "倒垃圾", "folder": "home", "key": "a0", "due": { "date": "2026-11-10", "time": "20:00", "repeat": { "every": 1, "unit": "day", "from": "due" } } },
+      { "id": "体检", "folder": "home", "key": "a1", "due": { "date": "2026-11-15", "time": "08:00" } },
+      { "id": "跑步", "folder": "home", "key": "a2", "due": { "date": "2026-11-13", "time": "07:00", "repeat": { "every": 2, "unit": "day", "from": "due" } } },
+      { "id": "做方案", "folder": "work", "key": "a2", "due": { "date": "2026-11-20", "from": { "date": "2026-11-12" } } },
+      { "id": "下周才开始", "folder": "work", "key": "a3", "due": { "date": "2026-11-18", "from": { "date": "2026-11-16" } } },
+      { "id": "交初稿", "folder": "work", "key": "a1", "due": { "date": "2026-11-14" } },
+      { "id": "改初稿", "folder": "work", "key": "a0", "due": { "date": "2026-11-14" } },
+      { "id": "下周再说", "folder": "work", "key": "a4", "due": { "date": "2026-11-16" } },
+      { "id": "逾期的", "folder": "work", "key": "a5", "due": { "date": "2026-11-11" } },
+      { "id": "停下的", "folder": "work", "key": "a6", "paused": true, "due": { "date": "2026-11-14" } },
+      { "id": "做完的", "folder": "work", "key": "a7", "done_at": 1794387600000, "due": { "date": "2026-11-14" } },
+      { "id": "没截止的", "folder": "work", "key": "a8" }
+    ],
+    "deps": [["交初稿", "体检"]],
+    "expect": {
+      "next": ["倒垃圾", "逾期的", "跑步", "改初稿", "交初稿", "下周再说", "下周才开始", "做方案", "没截止的"],
+      "recap": {
+        "from": "2026-11-09",
+        "to": "2026-11-15",
+        "offset": 480,
+        "done": [["做完的", 1, "2026-11-11"]],
+        "overdue": ["倒垃圾", "逾期的", "跑步"],
+        "todo": [["改初稿", 1, "2026-11-14"], ["交初稿", 1, "2026-11-14"], ["做方案", 1, "2026-11-20"], ["倒垃圾", 3, "2026-11-13"], ["跑步", 1, "2026-11-15"], ["体检", 1, "2026-11-15"]]
       }
     }
   },

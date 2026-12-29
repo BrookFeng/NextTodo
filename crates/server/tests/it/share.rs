@@ -880,7 +880,7 @@ async fn a_task_handed_back_to_ai_add_is_undone_only_by_whoever_holds_the_reques
     let picture = json!({ "op": "attachment.add", "id": a, "name": "样品.png", "type": "image/png", "size": 3, "task_id": tiles });
     let r = t.mutate(&s.bob, json!([{ "op": "task.create", "id": tiles, "title": "买瓷砖", "folder_id": s.home }, picture])).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    // As “AI 重新添加” hands it over: the picture goes into Bob's own request, which Alice doesn't see.
+    // As older apps hand it back to AI add: the picture goes into Bob's own request, which Alice doesn't see.
     let mut readd = hand_back(&tiles, &job);
     readd.as_array_mut().unwrap().insert(1, json!({ "op": "attachment.update", "id": a, "job_id": job }));
     let r = t.mutate(&s.bob, readd).await;

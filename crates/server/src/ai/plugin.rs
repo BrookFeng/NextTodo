@@ -14,7 +14,7 @@ use serde_json::Value;
 use ts_rs::TS;
 
 use super::llm::{Config, Picture, Prompt, Role, Said, Thinking};
-use super::organize::{unthought, unwrap};
+use super::organize::{self, unthought};
 use super::settings::{checked, kept, unopened};
 use super::usage::{self, Kind};
 use super::{Ai, TIMEOUT, timed, unusable};
@@ -229,7 +229,7 @@ async fn call(
     let (answer, took) = timed(st.ai.api.chat(config, prompt, json, deadline.saturating_duration_since(Instant::now()))).await;
     let (spent, outcome) = match answer {
         Ok(r) => {
-            let parsed = json.then(|| serde_json::from_str(unwrap(&r.text)).ok()).flatten();
+            let parsed = json.then(|| organize::json(&r.text)).flatten();
             let error = (json && parsed.is_none()).then(unusable);
             let usage = r.spent.usage.map(|u| Tokens { input: u.input, output: u.output });
             (r.spent, Ok((Answer { text: unthought(&r.text).to_owned(), json: parsed, usage }, error)))
