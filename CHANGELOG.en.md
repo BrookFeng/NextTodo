@@ -22,6 +22,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
 
+### Fixes
+
+#### Tasks
+
+- Fixed what was being written in a title or description being lost as the privacy lock came on, when it had been changed elsewhere meanwhile.
+
 ## 1.8.1491 · 2026-12-29
 
 ### New features

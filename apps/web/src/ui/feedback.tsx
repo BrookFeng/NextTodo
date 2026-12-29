@@ -207,6 +207,9 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
     away.current = outside;
     if (outside) cancel.current?.();
   }, [outside]);
+  // As the page goes, locked say, so does the dialog, unanswered: what waits for the answer has an edit to save, maybe.
+  const gone = useEffectEvent(() => cancel.current?.());
+  useEffect(() => () => gone(), []);
   const close = () => show(null);
   const act = () => {
     close();
