@@ -7,13 +7,18 @@ import type { Permission } from "../api/types/Permission";
 import type { PluginId } from "../api/types/PluginId";
 import { apply } from "./apply";
 import { type Base, emptySnapshot, fromSnapshot, toSnapshot } from "./data";
-import { type Enabling, seenBy, touched, turned, within } from "./plugins";
+import { type Enabling, official, seenBy, touched, turned, within } from "./plugins";
 
 const on = (on: Enabling["on"]): Enabling => ({ on });
 
 const device = (id: string, kind: Device["kind"]): Device => ({ id, name: id, app: kind === "phone" ? "ios" : "browser", kind, pin: false, locked: false });
 const [phone, tablet, mac, pc] = [device("1", "phone"), device("2", "phone"), device("3", "computer"), device("4", "computer")];
 const devices = [phone, tablet, mac];
+
+it("takes for official only what is in NextTodo's own account, not what is named after it", () => {
+  const ids = ["juniexd/nexttodo-habits", "juniexd-dev/nexttodo-habits", "someone/juniexd", "file/juniexd"] as PluginId[];
+  expect(ids.filter(official)).toEqual(["juniexd/nexttodo-habits"]);
+});
 
 describe("turning a plugin on or off on this device", () => {
   it("adds this one to those it was on, whose kind may not be this one's", () => {

@@ -8,13 +8,13 @@ Built-in features such as Next, the calendar, the Chinese calendar, holidays, co
 
 In Settings → Plugins → Add plugin:
 
-- **Community plugins**: plugins other people publish. Search them by name, filter them by category, sort them by downloads, stars or when they were last updated, and tap one to install it.
+- **Community plugins**: search them by name, filter them by category, sort them by downloads, stars or when they were last updated, and tap one to install it. Those marked **Official** are made by NextTodo, the rest by other people; pick Official among the categories to list only those.
 - **Install from GitHub**: enter the plugin's repository, such as `https://github.com/JunieXD/nexttodo-pomodoro`, or just `JunieXD/nexttodo-pomodoro`.
 - **Install from file**: pick the `plugin.zip` its author gave you. Plugins installed from a file don't update by themselves: when there is a new version, use Update from file on the plugin's page.
 
 The web app used on this device can only install from a file.
 
-Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust.
+Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust. The Official mark goes by the GitHub account the plugin's repository is in; an author can't add it.
 
 <img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its screenshot and introduction and lists the page and panel it adds">
 

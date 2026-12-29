@@ -1,7 +1,7 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { CalendarCheck, ChartColumn, ChevronLeft, ChevronRight, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
+import { BadgeCheck, CalendarCheck, ChartColumn, ChevronLeft, ChevronRight, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
@@ -27,7 +27,7 @@ import { thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
 import { acts } from "../domain/calls";
 import { dateOf, formatEnded } from "../domain/dates";
-import { defaultOn } from "../domain/plugins";
+import { defaultOn, official } from "../domain/plugins";
 import { holds } from "../domain/search";
 import { useErrors } from "../plugins/errors";
 import { usePackageImage, usePackageText } from "../plugins/shown";
@@ -186,6 +186,14 @@ const CATEGORIES: [Category, string, LucideIcon][] = [
   ["other", tr("其他"), Shapes],
 ];
 
+/** Marks a plugin of NextTodo's own: in colour, apart from the categories, which it comes before. */
+const Official = () => (
+  <span className="m-tag badge-primary">
+    <Icon of={BadgeCheck} size={12} />
+    {tr("官方")}
+  </span>
+);
+
 export function AddPluginPage() {
   const install = useInstall();
   const { prompt } = useFeedback();
@@ -224,7 +232,12 @@ export function AddPluginPage() {
       </div>
       <p className="group-note">
         {tr("社区插件未经审核，请仅安装可信作者的插件。")}
-        {!github && (
+        {github ? (
+          <>
+            {BETWEEN}
+            {tr("标有“官方”的由 NextTodo 开发。")}
+          </>
+        ) : (
           <>
             <br />
             {tr("网页的本机模式仅可从文件安装插件。")}
@@ -236,6 +249,13 @@ export function AddPluginPage() {
     </>
   );
 }
+
+/** Who made plugin `id`, as its `m` says; marked where that is NextTodo. */
+const Author = ({ id, m }: { id: PluginId; m: Manifest }) => (
+  <>
+    {m.author.name} {official(id) && <Official />}
+  </>
+);
 
 /** A line of small print: its parts, those there are, ` · ` between them. */
 const dotted = (parts: ReactNode[]) => parts.filter((p) => p != null && p !== false).flatMap((p, i) => (i ? [" · ", p] : [p]));
@@ -281,10 +301,14 @@ const byOrder = (order: Order) => (a: ListedPlugin, b: ListedPlugin) =>
  * opened again on that server, while it is read anew. */
 let lastListed: { server: string; plugins: ListedPlugin[] } | null = null;
 
+/** What the community list is narrowed to: those of a category, or NextTodo's own. */
+type Of = Category | "official";
+const isOf = (p: ListedPlugin, of: Of) => (of === "official" ? official(p.id) : p.categories.includes(of));
+
 /** How many of the community list show at first, and more each time. */
 const AT_ONCE = 20;
 
-/** The community list: searched, of a category, sorted as picked. */
+/** The community list: searched, narrowed and sorted as picked. */
 function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(p: ListedPlugin): void }) {
   const [, navigate] = useLocation();
   const { board } = useView();
@@ -293,7 +317,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
   const [slow, setSlow] = useState(false);
   const [round, setRound] = useState(0);
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<Category | null>(null);
+  const [of, setOf] = useState<Of | null>(null);
   const [order, setOrder] = useState<Order>("downloads");
   // How many show: from the first again as what is searched and picked changes.
   const [count, setCount] = useState(AT_ONCE);
@@ -323,11 +347,13 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
   };
   const typed = query.trim().toLowerCase();
   const found = (list ?? []).filter((p) => !typed || holds(said(p.name), typed) || [said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)));
-  const shown = found.filter((p) => !category || p.categories.includes(category)).sort(byOrder(order));
+  const shown = found.filter((p) => !of || isOf(p, of)).sort(byOrder(order));
   // Each with how many of those searched for it has.
-  const categories: [Category | "all", string, string][] = [
+  const counted = (of: Of, label: string): [Of, string, string] => [of, label, String(found.filter((p) => isOf(p, of)).length)];
+  const picks: [Of | "all", string, string][] = [
     ["all", tr("全部"), String(found.length)],
-    ...CATEGORIES.map(([c, label]): [Category, string, string] => [c, label, String(found.filter((p) => p.categories.includes(c)).length)]),
+    counted("official", tr("官方")),
+    ...CATEGORIES.map(([c, label]) => counted(c, label)),
   ];
   const installed = (id: PluginId) => board.snapshot.plugins.some((p) => p.id === id && p.package);
   return (
@@ -346,12 +372,12 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
             autoComplete="off"
           />
         </label>
-        <Select<Category | "all">
+        <Select<Of | "all">
           label={tr("分类")}
-          items={categories}
-          value={category ?? "all"}
-          onChange={(c) => {
-            setCategory(c === "all" ? null : c);
+          items={picks}
+          value={of ?? "all"}
+          onChange={(o) => {
+            setOf(o === "all" ? null : o);
             setCount(AT_ONCE);
           }}
         />
@@ -400,6 +426,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
                 <span className="folder-main">
                   <span className="plugin-title">
                     <span>{said(p.name)}</span>
+                    {official(p.id) && <Official />}
                     {CATEGORIES.filter(([c]) => p.categories.includes(c)).map(([c, label, icon]) => (
                       <span key={c} className="m-tag">
                         <Icon of={icon} size={12} />
@@ -509,7 +536,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <p className="group-note">
         {said(m.description)}
         <br />
-        {dotted([m.author.name, m.version, !github && tr("本地"), counted && downloadsOf(counted.downloads), repository && starsOf(repository.stars)])}
+        {dotted([<Author key="author" id={id} m={m} />, m.version, !github && tr("本地"), counted && downloadsOf(counted.downloads), repository && starsOf(repository.stars)])}
       </p>
       {!supports(m.api) && (
         <div className="group settings">
@@ -1076,7 +1103,7 @@ function PackageNote({ checked }: { checked: CheckedPackage }) {
   const m = checked.manifest;
   return (
     <p className="group-note">
-      {tr("{{name}} {{version}} · {{author}}", { name: installedName(m), version: m.version, author: m.author.name })}
+      {dotted([`${installedName(m)} ${m.version}`, <Author key="author" id={checked.plugin} m={m} />])}
       <br />
       {said(m.description)}
       {checked.release && (

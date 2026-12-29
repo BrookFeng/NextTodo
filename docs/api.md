@@ -163,7 +163,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 服务端访问 GitHub 一律匿名，社区列表和仓库信息缓存多久见[安装和更新](design/plugins/install.md)；检查从 GitHub 安装时总是重新取最新的 Release 和停用名单。另外两个接口给“添加插件”页和详情页，网页端的本机模式没有：
 
-- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?, icon?, screenshot?, repository?}]}`，字段见[社区列表](design/plugins/install.md)，照列表里的顺序；`stats` 是这个服务端自己统计的 `{stars, downloads, released}`（`released` 是最近 100 个 Release 里最新一个不是预发布的发布时间，毫秒），一天内数过的不再数，插件多时隔得更久，还没统计到的不给；`icon` 是最新的 Release 里图标的 SVG，`screenshot` 为 `true` 时有它第一张截图缩小后的样子，`repository` 是仓库名在 GitHub 上的写法（`Oahgnoh/nexttodo-pixel-blocks`，`id` 是它的小写），同样统计到以后才有。
+- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?, icon?, screenshot?, repository?}]}`，字段见[社区列表](design/plugins/install.md)，照列表里的顺序；`stats` 是这个服务端自己统计的 `{stars, downloads, released}`（`released` 是最近 100 个 Release 里最新一个不是预发布的发布时间，毫秒），一天内数过的不再数，插件多时隔得更久，还没统计到的不给；`icon` 是最新的 Release 里图标的 SVG，`screenshot` 为 `true` 时有它第一张截图缩小后的样子，`repository` 是仓库名在 GitHub 上的写法（`Oahgnoh/nexttodo-pixel-blocks`，`id` 是它的小写），同样统计到以后才有。`id` 以 `juniexd/` 开头的是[官方插件](design/plugins/install.md#官方插件)。
 - `GET /plugins/screenshot?plugin=所有者/仓库名`：列表里标了 `screenshot` 的插件，第一张截图缩到 180 像素宽的 JPEG（`image/jpeg`），见[社区列表](design/plugins/install.md)；没有的是 404。
 - `GET /plugins/repository?plugin=所有者/仓库名`：仓库在 GitHub 上的写法、星标数、主页和许可证 `{name, stars, homepage?, license?}`，GitHub 上没写的不给。
 - `GET /plugins/check-failure?plugin=所有者/仓库名`：服务端最近一次[每天检查更新](design/plugins/install.md)没查成这个插件时 `{at, reason}`（毫秒；原因同检查时的报错），查成了或自己没装它时是 `null`；不连 GitHub。
