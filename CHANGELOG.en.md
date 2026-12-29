@@ -2,7 +2,7 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
-## Unreleased
+## 1.8.1491 · 2026-12-29
 
 ### New features
 
