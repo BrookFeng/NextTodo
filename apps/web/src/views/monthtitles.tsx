@@ -9,6 +9,7 @@ import { type Block, crossing, fit, laneSpans, spansBetween } from "../domain/ti
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useWide } from "../ui/hooks";
+import { dragOf } from "./calendar-drag";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useTaskActions } from "./actions";
 import { DayBlock, SpanBar, keyOf, useBlockLook } from "./timegrid";
@@ -137,7 +138,7 @@ export function MonthTitles({
                 // Tab goes through the picked day's alone, the arrow keys to the others.
                 <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label tabIndex={d === picked ? 0 : -1} />
               ) : (
-                <span key={keyOf(b)} data-task={b.later || b.record ? undefined : b.task.id} {...lookOf(b, "tg-label")}>
+                <span key={keyOf(b)} {...dragOf(board, b)} {...lookOf(b, "tg-label")}>
                   {b.task.title}
                 </span>
               ),

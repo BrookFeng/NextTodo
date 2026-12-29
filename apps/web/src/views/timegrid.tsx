@@ -20,11 +20,12 @@ import { ContextMenu } from "../ui/menu";
 import { type Tint, blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useChoice } from "./batch";
-import { across, sizable } from "./calendar-drag";
+import { across, dragOf, sizable } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
 import { hourHigh, useHourZoom } from "./timegrid-zoom";
+import { useTyped } from "./typed";
 import { Occurrence, type RowActions, TaskRow, TimeDoneRow, useTaskMenu } from "./rows";
 import { textScale } from "../text-scale";
 import { tr } from "../i18n";
@@ -220,13 +221,7 @@ export function TimeGrid({
             return (
               <div key={d} className={`tg-col${d === today ? " today" : ""}`} data-day={d} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
-                {at && d === picked && (
-                  <button type="button" className="tg-new" data-sizing={touched ? "" : undefined} aria-label={tr("添加事项")} style={place(...spanOf({ time: at.time, start: at.from }), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
-                    <Icon of={Plus} size={16} />
-                    <span className="tg-edge" data-edge="top" aria-hidden />
-                    <span className="tg-edge" data-edge="bottom" aria-hidden />
-                  </button>
-                )}
+                {at && d === picked && <PickedFrame at={at} touched={touched} onWrite={onWrite} />}
                 {layOut(week.get(d)!.filter(timed), room).map((p) =>
                   "block" in p ? (
                     blockButton(p.block, place(p.from, p.to, p.i, p.k))
@@ -268,6 +263,27 @@ export function TimeGrid({
   );
 }
 
+/** The frame of what is picked to add to: a +, or, once the quick add bar is written in, what is written there, looking as the block
+ * it is to be; a caret till there is any. `touched`, picked by a finger, it has handles. */
+function PickedFrame({ at, touched, onWrite }: { at: Slot; touched: boolean; onWrite(): void }) {
+  const typed = useTyped();
+  return (
+    <button type="button" className={typed ? "tg-new typed" : "tg-new"} data-sizing={touched ? "" : undefined} aria-label={tr("添加事项")} style={place(...spanOf({ time: at.time, start: at.from }), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
+      {typed === null ? (
+        <Icon of={Plus} size={16} />
+      ) : typed ? (
+        <span key={typed} ref={fitTitle}>
+          {typed}
+        </span>
+      ) : (
+        <i className="tg-caret" />
+      )}
+      <span className="tg-edge" data-edge="top" aria-hidden />
+      <span className="tg-edge" data-edge="bottom" aria-hidden />
+    </button>
+  );
+}
+
 /** The tasks of `blocks` that can be chosen with others (docs/ui/batch.md): as they are now, not other times of them,
  * where the user may change them; none in a desktop widget, which keeps to its view. */
 export const choosable = (board: Board, blocks: Block[]) => (widgetLabel !== null ? [] : blocks.filter((b) => !b.later && !b.record && board.editable(b.task.folder_id)).map((b) => b.task));
@@ -306,6 +322,7 @@ export function DayBlock({
  * after. On a phone, as the labels, not one to aim at; on a computer it opens its task. */
 export function SpanBar({ piece, now, actions, precise, tabIndex }: { piece: Piece; now: Date; actions: RowActions; precise: boolean; tabIndex: number }) {
   const lookOf = useBlockLook();
+  const { board } = useView();
   const { block } = piece.span;
   const className = `tg-span${piece.from ? " from" : ""}${piece.to ? " to" : ""}`;
   // The days' width, the 2 each day keeps on either side between them, and out to the edge at an open end.
@@ -316,7 +333,7 @@ export function SpanBar({ piece, now, actions, precise, tabIndex }: { piece: Pie
   if (precise) return <DayBlock block={block} now={now} actions={actions} label className={className} style={style} tabIndex={tabIndex} />;
   const look = lookOf(block, `tg-label ${className}`);
   return (
-    <span data-task={block.later || block.record ? undefined : block.task.id} className={look.className} style={{ ...style, ...look.style }}>
+    <span {...dragOf(board, block)} className={look.className} style={{ ...style, ...look.style }}>
       {block.task.title}
     </span>
   );
@@ -359,8 +376,7 @@ function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: b
       className={rest.className ? `${look.className} ${rest.className}` : look.className}
       style={{ ...rest.style, ...look.style }}
       title={block.task.title}
-      // Dragged to another day or time (docs/ui/drag.md): the task as it is, not another time of it.
-      data-task={block.later || block.record ? undefined : id}
+      {...dragOf(board, block)}
       data-part={block.part}
       aria-pressed={choice.on ? choice.has(id) : undefined}
       onClick={press}

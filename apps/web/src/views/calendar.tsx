@@ -19,7 +19,7 @@ import { useView, useWeekStart } from "../session";
 import { Batches } from "../ui/batches";
 import { Select } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
-import { RootContext, Tip } from "../ui/feedback";
+import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon, Today } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
@@ -141,11 +141,13 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
   const { el: grid, step, handlers } = useSwipeTurn(turn);
   // A task dragged to another day (docs/ui/drag.md).
   const { reschedule, resize } = useTaskActions();
+  const { snack } = useFeedback();
   useCalendarDrag(page, {
-    can(id) {
+    can(id, drawn) {
       const t = choice.on ? undefined : board.task(id);
-      return t && movable(board, t) ? t : undefined;
+      return t && movable(board, t, drawn) ? t : undefined;
     },
+    say: snack,
     turn: (by) => step(by, (by * grid.current!.offsetWidth) / 4),
     drop: reschedule,
     resize,

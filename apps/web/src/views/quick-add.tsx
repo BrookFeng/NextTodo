@@ -48,6 +48,7 @@ import { useMarking } from "./marks";
 import { settingsUrl } from "./nav";
 import { NewTaskPage, SetChips } from "./new-task";
 import { FolderPicker } from "./pickers";
+import { setTyped } from "./typed";
 
 /** What the bar sent: a task, `long` when its text was too long for a title and went into its description
  * whole, or the first of `count`, one a line; or an AI job. */
@@ -252,6 +253,14 @@ export function QuickAdd({
   const { layered, shut, enter, fold } = useInUse({ form, area, bar, gone, hide, idle, leave: () => title && edit("") });
   useFloor(form, floats);
   const completion = useCompletion(area, title, edit);
+  // What is typed shows in the frame of the time picked on the calendar too; not what it starts from.
+  const [inField, setInField] = useState(false);
+  const typed = title === prefill ? "" : title;
+  useEffect(() => {
+    if (!inCalendar) return;
+    setTyped(typed || inField ? typed : null);
+    return () => setTyped(null);
+  }, [inCalendar, typed, inField]);
   // Past three lines AI organizing's can be expanded.
   const tall = useTall(area, title);
 
@@ -464,7 +473,10 @@ export function QuickAdd({
         onSubmit={submit}
         onFocus={enter}
         onKeyDown={(e) => {
-          if (!bar.folds || e.key !== "Escape" || e.defaultPrevented || composing(e)) return;
+          if (e.key !== "Escape" || e.defaultPrevented || composing(e)) return;
+          // The time picked first, what is written staying.
+          if (on !== undefined && at) return e.preventDefault(), onDay?.(on);
+          if (!bar.folds) return;
           e.preventDefault();
           flushSync(fold);
           plus.current?.focus();
@@ -497,7 +509,8 @@ export function QuickAdd({
                 ref={area}
                 rows={1}
                 value={title}
-                onFocus={() => title === "" && prefill && edit(prefill)}
+                onFocus={() => (setInField(true), title === "" && prefill && edit(prefill))}
+                onBlur={() => (setInField(false), completion.props.onBlur())}
                 onChange={({ target: { value } }) => (ai ? edit(value) : edit(oneLine(value), linesIn(value)), completion.look())}
                 onKeyDown={(e) => completion.key(e) || send(e)}
                 placeholder={when ? /^\d/.test(when) ? tr("添加到 {{when}}", { when }) : tr("添加到{{when}}", { when }) : ai ? tr("交给 AI 添加事项") : tr("添加事项")}

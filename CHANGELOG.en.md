@@ -3,6 +3,14 @@
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
 
+### Improvements
+
+#### Calendar
+
+- With a time picked on the timeline, what you type shows right in its box; Esc lets go of the time.
+- While a task is dragged or made longer on the timeline, or a stretch is picked, the hours on the left say when it starts and is due.
+- Done tasks can be dragged on the timeline and the month view too, and made longer or shorter, to when they were really done; one that can't be (another time of a repeating task, or in a view-only folder) says why.
+
 #### Plugins
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
