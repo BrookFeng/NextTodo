@@ -246,7 +246,7 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 - `./check.sh release` 除了平时的检查，还照 `deploy/site.sh --app` 构建一次网页本机版，把通过的提交记在 `target/checked`。从那个提交以来只改了文档、官网教程、更新日志和版本号的，只重查它们弄得坏的：链接、插件教程里的示例和两份更新日志；所以代码定下来就可以先跑，写好更新日志以后再跑只要几秒。
 - 一个提交只构建一次：`build.sh` 全部构建完，最后才在 `target/deploy/commit` 记下构建开始时的提交，构建期间有了新提交或改动就报错、不记；再运行它（`release.sh` 和 `deploy.sh` 都先运行它）时，记的就是当前提交、两个目录都在的直接用。所以发版前可以先构建好，发布时只剩上传，约 4 分钟；上传失败重跑也不用重新构建。要重新构建的，先删掉 `target/deploy`。
 - `release.sh` 推送镜像或传 AtomGit 失败时停下，不发 GitHub Release；已经推上去的标签和传上去的文件不撤回，修好后在同一个提交上重跑（AtomGit 上同名的文件会被覆盖）。
-- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
+- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-windows-x64-portable.zip`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
 ### 构建的三条线
 

@@ -11,12 +11,14 @@ use nexttodo_server::error::for_user;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 
+use crate::dirs;
+
 /// The app's own icon, the installer's.
 const DEFAULT: &str = "emerald-dark";
 
 /// The file holding the choice, there only for an icon not the app's own.
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("app-icon"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("app-icon"))
 }
 
 fn saved(app: &AppHandle) -> Result<String, String> {

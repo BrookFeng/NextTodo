@@ -17,6 +17,7 @@ pub fn started(app: &AppHandle) {
     tracing::info!(
         version = %app.package_info().version,
         build = if cfg!(debug_assertions) { "development" } else { "release" },
+        portable = crate::dirs::beside().is_some(),
         arch = std::env::consts::ARCH,
         os = os(),
         webview = tauri::webview_version().unwrap_or_else(|e| format!("unread: {e}")),

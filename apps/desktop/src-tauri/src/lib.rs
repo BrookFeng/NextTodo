@@ -11,6 +11,7 @@ mod certificate;
 mod cli;
 #[cfg(not(target_os = "linux"))]
 mod clipboard;
+mod dirs;
 mod frame;
 mod lan;
 mod language;
@@ -19,6 +20,8 @@ mod log;
 mod main_window;
 mod panel;
 mod plugin_shortcuts;
+#[cfg(any(windows, test))]
+mod portable;
 #[cfg(windows)]
 mod processes;
 mod proxy;
@@ -27,6 +30,8 @@ mod reveal;
 mod safety;
 mod seen;
 mod shortcut;
+#[cfg(windows)]
+mod start;
 mod sync;
 #[cfg(windows)]
 mod title_bar;
@@ -45,7 +50,6 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 #[cfg(not(windows))]
@@ -81,9 +85,13 @@ fn webview(window: &tauri::Window) -> Option<tauri::WebviewWindow> {
 /// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, pages reaching a
 /// server on the local network without the user being asked (docs/desktop.md#连接服务器), timers going on in a hidden
 /// window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
-/// And on Windows 10, its page is told so.
+/// Its page is told of Windows 10, and of being the portable app's, whose folder has the pages' data too.
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     let builder = if windows_10() { builder.initialization_script("window.nexttodoWindows10 = true;") } else { builder };
+    let builder = match dirs::beside() {
+        Some(dir) => builder.data_directory(dir.to_owned()).initialization_script("window.nexttodoPortable = true;"),
+        None => builder,
+    };
     builder
         .on_new_window(|url, _| {
             // The page decides which links open, and asks first for those to other apps (docs/ui.md#其他);
@@ -307,6 +315,11 @@ fn worded(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The app's name on the tray icon: the portable app may run beside the one installed, and is to be quit before its drive goes.
+fn name() -> String {
+    if dirs::beside().is_some() { tr!("NextTodo 便携版") } else { "NextTodo".to_owned() }
+}
+
 fn tray(app: &AppHandle) -> tauri::Result<()> {
     // macOS tints a one-colour image to suit the menu bar; the Windows and Linux trays show the app icon.
     #[cfg(target_os = "macos")]
@@ -316,7 +329,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(TRAY)
         .icon(icon)
         .icon_as_template(true)
-        .tooltip("NextTodo")
+        .tooltip(name())
         .menu(&menu(app, 0)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -361,7 +374,18 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    let mut context = tauri::generate_context!();
+    let mut autostart = tauri_plugin_autostart::Builder::new().arg(HIDDEN);
+    // The portable app runs beside the one installed on the computer, should there be one, as another app.
+    if dirs::beside().is_some() {
+        context.config_mut().identifier.push_str(".portable");
+        autostart = autostart.app_name("NextTodo.portable");
+    }
     log::start();
+    #[cfg(windows)]
+    if !start::ready() {
+        return;
+    }
     nexttodo_server::proxy::follow(proxy::find);
     // Making the windows as the app starts pumps messages, which can bring the app started anew before the
     // main window is there; the app shows it once made, unless started at login.
@@ -391,7 +415,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
+        .plugin(autostart.build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, pressed, event| {
@@ -509,6 +533,10 @@ pub fn run() {
         })
         .setup(|app| {
             log::open(app.handle());
+            #[cfg(windows)]
+            if let Some(data) = dirs::beside() {
+                portable::watch(app.handle().clone(), data);
+            }
             attachments::start(app.handle());
             // An AppImage brings a new command line with an update: the copy installed follows.
             #[cfg(target_os = "linux")]
@@ -649,7 +677,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the app starts")
         .run(|app, event| match event {
             // Once the main window and the tray are there, and after a development build has put the default

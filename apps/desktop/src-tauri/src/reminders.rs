@@ -18,6 +18,7 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::card;
+use crate::dirs;
 
 /// The longest wait between looks at the clock. The wait's own clock stops while the computer sleeps, so
 /// a reminder due meanwhile would otherwise come as late as the sleep was long.
@@ -548,7 +549,7 @@ fn notifying(app: &AppHandle) -> windows::core::Result<bool> {
 /// to seem not to have started. A click opens it (docs/desktop.md#开机自启).
 #[cfg(windows)]
 pub fn tell_started_hidden(app: &AppHandle) {
-    let told = match app.path().app_config_dir() {
+    let told = match dirs::config(app) {
         Ok(dir) => dir.join("told-hidden"),
         Err(e) => return tracing::warn!("not told where the app is, no config directory: {e}"),
     };
@@ -804,7 +805,7 @@ fn now_ms() -> i64 {
 pub fn load(app: &AppHandle) {
     let state = app.state::<Reminders>();
     let mut queue = state.queue.lock().expect("never poisoned");
-    match app.path().app_data_dir() {
+    match dirs::data(app) {
         Ok(dir) => {
             let (file, notices, cards) = (dir.join("reminders.json"), dir.join("notices.json"), dir.join("cards.json"));
             queue.list = kept_before(&file);

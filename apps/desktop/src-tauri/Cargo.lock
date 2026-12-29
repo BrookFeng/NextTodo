@@ -3397,6 +3397,7 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-registry",
+ "zip",
 ]
 
 [[package]]

@@ -445,7 +445,7 @@ pub fn mark(app: &AppHandle, waiting: usize) -> tauri::Result<()> {
     // Not made yet as the first reminders come, it is made marked.
     let Some(tray) = app.tray_by_id(crate::TRAY) else { return Ok(()) };
     tray.set_menu(Some(crate::menu(app, waiting)?))?;
-    let tip = if waiting == 0 { "NextTodo".to_owned() } else { tr!("NextTodo · {{count}} 条提醒未处理", count = waiting) };
+    let tip = if waiting == 0 { crate::name() } else { tr!("NextTodo · {{count}} 条提醒未处理", count = waiting) };
     tray.set_tooltip(Some(tip))?;
     #[cfg(target_os = "macos")]
     tray.set_title((waiting > 0).then(|| waiting.to_string()))?;

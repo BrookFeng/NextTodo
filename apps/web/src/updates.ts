@@ -10,7 +10,7 @@ import { getVersion } from "@tauri-apps/api/app";
 // Not `native.ts`'s: these commands fail with a kind (`Failure` there), which `failureText` puts in words.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
-import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
+import { app, desktopOs, phoneApp, portable, serverUrl } from "./api/http";
 import { NextTodo } from "./native";
 import { tr } from "./i18n";
 import { Failed, type Failure, GITHUB, keep, latestFile, mirrors, on, read, type Mirror } from "./releases";
@@ -132,15 +132,15 @@ let local = false;
 /** The version of the server signed in to, as last heard (server-update.ts); null before. */
 let server: string | null = null;
 
-/** The first version of the server to pass on the files of its release to the apps that don't find theirs in its image:
- * iOS's, HarmonyOS's and Linux's (docs/design/updates.md#经服务器取-release-的文件). */
+/** Whether a server's image is without this app's updates, iOS's, HarmonyOS's, Linux's and the portable Windows app's: it
+ * passes on the files of its release for them (docs/design/updates.md#经服务器取-release-的文件); and the first version to. */
+const passedOn = app === "ios" || app === "harmony" || (app === "desktop" && desktopOs === "Linux") || portable;
 const RELEASE_FILES = "1.1.1127";
 
 /** Where updates come from: the server signed in to, or the latest release (`GITHUB`) in local mode, and for the apps
  * not in a server's image while it is older than `RELEASE_FILES` or not heard yet. */
 function source() {
-  const elsewhere = app === "ios" || app === "harmony" || (app === "desktop" && desktopOs === "Linux");
-  return local || (elsewhere && (server === null || newer(RELEASE_FILES, server))) ? GITHUB : serverUrl();
+  return local || (passedOn && (server === null || newer(RELEASE_FILES, server))) ? GITHUB : serverUrl();
 }
 
 /** The JSON at `url`. */
@@ -246,9 +246,9 @@ async function checkWorker(r: ServiceWorkerRegistration) {
 }
 
 /** Downloads the desktop version `of` gives when it is newer: the latest release's from the place it
- * comes from faster; a server's Linux one from its release, which it passes on. */
+ * comes from faster; a server's from its image, or as it passes it on. */
 async function checkDesktop(of: string) {
-  const from = of === GITHUB ? { releases: mirrors() } : { server: `${of}/app/${desktopOs === "Linux" ? "github/" : ""}desktop.json` };
+  const from = of === GITHUB ? { releases: mirrors() } : { server: `${of}/app/${passedOn ? "github/" : ""}desktop.json` };
   const downloading = new Channel(track);
   // Its messages may come after the answer.
   const got = await invoke<{ version: string | null; mirror: Mirror | null }>("update", { from, progress: downloading }).finally(() => ((downloading.onmessage = () => {}), track(null)));

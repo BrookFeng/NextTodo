@@ -172,7 +172,7 @@ mod platform {
     }
 
     fn copy(app: &AppHandle) -> Result<PathBuf, String> {
-        Ok(app.path().app_data_dir().map_err(|e| for_user(&tr!("查找 App 的数据目录"), &e))?.join("bin/nexttodo"))
+        Ok(crate::dirs::data(app).map_err(|e| for_user(&tr!("查找 App 的数据目录"), &e))?.join("bin/nexttodo"))
     }
 
     fn link(app: &AppHandle) -> Result<PathBuf, String> {

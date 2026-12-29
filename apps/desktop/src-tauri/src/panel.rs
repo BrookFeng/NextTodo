@@ -4,6 +4,8 @@
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
+
+use crate::dirs;
 #[cfg(not(target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -195,7 +197,7 @@ fn asking(panel: &tauri::WebviewWindow) -> bool {
 
 /// The file there while it is pinned (docs/desktop.md#置顶).
 fn pin_file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("panel-pinned"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("panel-pinned"))
 }
 
 fn pinned(app: &AppHandle) -> Result<bool, String> {

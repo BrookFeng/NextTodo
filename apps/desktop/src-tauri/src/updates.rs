@@ -15,14 +15,17 @@ use tauri::{AppHandle, Manager, State, Url};
 use tauri_plugin_http::reqwest;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// A version downloaded on Windows or as a deb or an rpm, installed when the app restarts: Windows's
-/// installer quits the app at once, and a deb or an rpm asks for the password (`pkexec`). macOS and
-/// an AppImage install it in place right away, to run from the next start.
+use crate::dirs;
+
+/// The version downloaded, which isn't put in place again when the page, loaded anew, looks for one again. With its
+/// installer, on Windows and for a deb or an rpm, to run as the app restarts: Windows's quits the app at once, and
+/// a deb or an rpm asks for the password (`pkexec`). macOS, an AppImage and the portable app put it in place right
+/// away, to run from the next start. Held meanwhile: the look before the page went may still be going on.
 #[derive(Default)]
-pub struct Downloaded(Mutex<Option<(Update, Vec<u8>)>>);
+pub struct Downloaded(Mutex<Option<(Update, Option<Vec<u8>>)>>);
 
 fn installs_on_restart() -> bool {
-    cfg!(windows) || matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Deb | BundleType::Rpm))
+    (cfg!(windows) && dirs::beside().is_none()) || matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Deb | BundleType::Rpm))
 }
 
 /// Why looking for or getting a version failed, which the page tells the user in its words
@@ -134,14 +137,20 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, from: Fro
         From::Server(url) => (manifest(&url).await?, Vec::new()),
         From::Releases(order) => released(order).await?,
     };
-    let updater = app
-        .updater_builder()
-        .endpoints(vec![url])
-        .and_then(|b| b.build())
-        .map_err(|e| Failure::Unavailable.logged("checking for updates", e))?;
+    let mut updater = app.updater_builder();
+    // An archive of its own, the installer's being for where that puts the app.
+    if dirs::beside().is_some() {
+        updater = updater.target("windows-x86_64-portable");
+    }
+    let updater =
+        updater.endpoints(vec![url]).and_then(|b| b.build()).map_err(|e| Failure::Unavailable.logged("checking for updates", e))?;
     let Some(mut update) = updater.restore_update(manifest).map_err(|e| Failure::Unavailable.logged("update manifest invalid", e))? else {
         return Ok(Found { version: None, mirror: mirrors.first().copied() });
     };
+    let there = |downloaded: &Option<(Update, _)>, version: &str| downloaded.as_ref().is_some_and(|(had, _)| had.version == version);
+    if there(&downloaded.0.lock().expect("never poisoned"), &update.version) {
+        return Ok(Found { version: Some(update.version), mirror: mirrors.first().copied() });
+    }
     // The plugin's client brings no TLS crypto, and panics with none installed: its own check
     // installs ring, which restoring an update skips. Installing fails only when one is already.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -165,11 +174,25 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, from: Fro
     }
     let (bytes, mirror) = got.expect("the last place's failure returned");
     let version = update.version.clone();
-    if installs_on_restart() {
-        *downloaded.0.lock().expect("never poisoned") = Some((update, bytes));
-    } else {
-        update.install(bytes).map_err(|e| Failure::Install.logged("installing the update", e))?;
-    }
+    let handle = app.clone();
+    // Off the threads the app's other requests run on: a slow drive takes seconds.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = handle.state::<Downloaded>();
+        let mut downloaded = state.0.lock().expect("never poisoned");
+        if there(&downloaded, &update.version) {
+            return Ok(());
+        }
+        let installer = if installs_on_restart() {
+            Some(bytes)
+        } else {
+            install(&update, &bytes).map_err(|e| Failure::Install.logged("installing the update", e))?;
+            None
+        };
+        *downloaded = Some((update, installer));
+        Ok(())
+    })
+    .await
+    .map_err(|e| Failure::Install.logged("installing the update", e))??;
     Ok(Found { version: Some(version), mirror })
 }
 
@@ -209,7 +232,7 @@ async fn manifest(url: &str) -> Result<(Url, serde_json::Value), Failure> {
 }
 
 /// The file at `url`.
-async fn get(url: &str) -> Result<Vec<u8>, Failure> {
+pub async fn get(url: &str) -> Result<Vec<u8>, Failure> {
     let fetched = |e: reqwest::Error| {
         let e = e.without_url();
         Failure::fetching("checking for updates", e.is_connect() || e.is_timeout(), e)
@@ -297,7 +320,7 @@ pub async fn restart(app: AppHandle) -> Result<(), Failure> {
         // for another try.
         let state = handle.state::<Downloaded>();
         let mut downloaded = state.0.lock().expect("never poisoned");
-        if let Some((update, bytes)) = downloaded.as_ref() {
+        if let Some((update, Some(bytes))) = downloaded.as_ref() {
             install(update, bytes).map_err(|e| Failure::Install.logged("installing the update", e))?;
             *downloaded = None;
         }
@@ -309,10 +332,22 @@ pub async fn restart(app: AppHandle) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Takes away what the portable app's updates left in `data`, not while one is being put in place.
+#[cfg(windows)]
+pub fn tidy(app: &AppHandle, data: &std::path::Path) {
+    let state = app.state::<Downloaded>();
+    let _held = state.0.lock().expect("never poisoned");
+    crate::portable::tidy(data);
+}
+
 fn install(update: &Update, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "linux")]
     if tauri::utils::platform::bundle_type() == Some(BundleType::Rpm) {
         return install_rpm(bytes);
+    }
+    #[cfg(windows)]
+    if let Some(data) = dirs::beside() {
+        return Ok(crate::portable::update(data, &update.version, bytes)?);
     }
     Ok(update.install(bytes)?)
 }

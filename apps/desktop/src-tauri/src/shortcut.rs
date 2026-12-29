@@ -7,8 +7,10 @@ use std::path::PathBuf;
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+
+use crate::dirs;
 
 /// What a shortcut opens.
 #[derive(Clone, Copy, PartialEq, Deserialize)]
@@ -31,7 +33,7 @@ fn file(app: &AppHandle, opens: Opens) -> Result<PathBuf, String> {
         Opens::Panel => "shortcut",
         Opens::Main => "main-shortcut",
     };
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join(name))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join(name))
 }
 
 fn saved(app: &AppHandle, opens: Opens) -> Result<Option<Shortcut>, String> {

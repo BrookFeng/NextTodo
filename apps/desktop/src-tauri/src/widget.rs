@@ -11,6 +11,7 @@ use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
 
+use crate::dirs;
 use crate::frame::{Frame, frame_of, on_screen, set_frame};
 
 pub(crate) mod dock;
@@ -102,7 +103,7 @@ static TURN: Mutex<()> = Mutex::new(());
 static FILE: Mutex<()> = Mutex::new(());
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("widget.json"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("widget.json"))
 }
 
 fn kept(app: &AppHandle) -> Result<Kept, String> {

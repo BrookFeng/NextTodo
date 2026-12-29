@@ -81,7 +81,7 @@ Claude Code、Codex、WorkBuddy 等 agent 可以管理全部待办，用于拆�
 | iOS | [IPA](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)，[需通过电脑安装](https://juniexd.github.io/NextTodo/guide/install#ios) | iOS 16.4 及以上 |
 | 鸿蒙 | [HAP](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，[需通过侧载工具安装](https://juniexd.github.io/NextTodo/guide/install#harmonyos) | HarmonyOS 5 及以上，更早的版本请安装 Android 版 |
 | macOS | [Apple 芯片](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) · [Intel 芯片](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | macOS 14 及以上 |
-| Windows | [EXE](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 或 11 |
+| Windows | [EXE](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) · [便携版](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip) | Windows 10 或 11 |
 | Linux | [deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) · [rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) · [AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)<br>ARM64：[deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.deb) · [rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.rpm) | Ubuntu 22.04、Debian 12、Fedora 38 及以上等 |
 
 macOS 和 Windows 的安装包未经商业签名，首次打开时如被系统拦截，请按[下载和安装](https://juniexd.github.io/NextTodo/guide/install)中的说明操作。如需通过服务器在各设备之间实时同步，请参阅[部署服务器](https://juniexd.github.io/NextTodo/guide/server)。

@@ -6,11 +6,13 @@ use std::path::PathBuf;
 
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+
+use crate::dirs;
 
 /// The file holding the choice, there only for the main window.
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("tray-click"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("tray-click"))
 }
 
 fn saved(app: &AppHandle) -> Result<bool, String> {

@@ -10,6 +10,7 @@ QQ 群和 GitHub 上问得多的问题。每条先说结论，详细的步骤点
 |---|---|
 | Android 手机 | `NextTodo-android.apk` |
 | Windows 电脑 | `NextTodo-windows-x64-setup.exe` |
+| Windows 电脑，不安装或放在 U 盘里用 | `NextTodo-windows-x64-portable.zip`，见[便携版](./install#windows-portable) |
 | Linux 电脑（Ubuntu、Debian 等） | `NextTodo-linux-x64.deb` |
 | Linux 电脑（Fedora、openSUSE） | `NextTodo-linux-x64.rpm` |
 | Linux 电脑（其他发行版） | `NextTodo-linux-x64.AppImage` |
@@ -72,9 +73,9 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，ARM64 的电脑有 deb 和 rpm，见 [Linux](./install#linux)。deb 和 rpm 用系统的 WebKitGTK 4.1：Ubuntu 22.04、Debian 12、Fedora 38、统信 UOS V25、deepin 23 及更新的版本有；银河麒麟 V10、统信 UOS 20 这类更早的系统没有，装不上，可以用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，`nexttodo-server-linux-*.tar.gz` 是[服务端](./server#no-docker)，都不是 App。
 
-### Windows 有免安装的便携版吗？ {#portable}
+### Windows 上能不安装、放在 U 盘里带着走吗？ {#portable}
 
-没有。系统通知、从浏览器回到 App 这些要靠安装时在系统里登记，自动更新也是装新的安装包。安装程序双击运行只装给当前用户，不需要管理员权限，见 [Windows](./install#windows)。
+能，用便携版（1.9 起）：下载 [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip)，把解压出来的文件夹放到 U 盘里，双击里面的 `NextTodo` 就能用。数据也存在这个文件夹里，插到别的电脑上接着用，不在那台电脑上留下数据；新版本自动更新。要注意的几点见[便携版](./install#windows-portable)。
 
 ### macOS 13 或更早的系统能用吗？ {#old-macos}
 

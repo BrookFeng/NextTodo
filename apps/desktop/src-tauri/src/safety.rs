@@ -14,6 +14,8 @@ use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
+use crate::dirs;
+
 /// How often it asks, and how long a page may not answer before it counts as stuck: as on Android.
 const ASK_EVERY: Duration = Duration::from_secs(2);
 const STUCK: Duration = Duration::from_secs(6);
@@ -44,7 +46,7 @@ impl Safety {
 
 /// Before the pages load, which ask for what was found.
 pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let file = app.path().app_config_dir()?.join("stuck-pages");
+    let file = dirs::config(app)?.join("stuck-pages");
     let stuck = match std::fs::read_to_string(&file) {
         Ok(lines) => lines.lines().map(str::to_owned).collect(),
         Err(e) if e.kind() == ErrorKind::NotFound => HashSet::new(),

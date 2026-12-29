@@ -5,8 +5,8 @@
 #                           arm64, the web app, under its `/app/` the apps' updates, and under `/cli/`
 #                           the command line
 #   target/release-assets   what is downloaded: the Android APK, the iOS IPA and SideStore's source for
-#                           it, the HarmonyOS HAP and its version, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
-#                           AppImage, deb and rpm (deb and rpm for ARM too), the command line for macOS,
+#                           it, the HarmonyOS HAP and its version, the macOS dmgs for Apple silicon and Intel, the Windows setup and
+#                           portable app, the Linux AppImage, deb and rpm (deb and rpm for ARM too), the command line for macOS,
 #                           Linux and Windows, the
 #                           server for Linux without Docker, and the apps' updates for local mode
 #
@@ -212,10 +212,16 @@ jq -n --argjson native "$(jq .native apps/web/dist/app/web.json)" --arg version 
 bundle=apps/desktop/src-tauri/target/release/bundle
 intel=apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle
 windows=apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/NextTodo_${version}_x64-setup.exe
+portable=$PWD/target/portable.zip
 linux=apps/desktop/src-tauri/target/linux-amd64/NextTodo_${version}_amd64
 rpm=apps/desktop/src-tauri/target/linux-amd64/NextTodo-${version}-1.x86_64.rpm
 arm_deb=apps/desktop/src-tauri/target/linux-arm64/NextTodo_${version}_arm64.deb
 arm_rpm=apps/desktop/src-tauri/target/linux-arm64/NextTodo-${version}-1.aarch64.rpm
+# Signs file `$1` with the update key, as Tauri signs what it bundles, the signature left beside it; what follows goes to `tauri signer
+# sign`. The key by its file: signing takes TAURI_SIGNING_PRIVATE_KEY for the key itself.
+sign() { (cd apps/desktop && env -u TAURI_SIGNING_PRIVATE_KEY pnpm -s tauri signer sign -f "$TAURI_SIGNING_PRIVATE_KEY" "${@:2}" "$1" > /dev/null); }
+apps/desktop/portable.sh "$portable"
+sign "$portable" --app-version "$version"
 cp "$bundle/macos/NextTodo.app.tar.gz" "$app/"
 cp "$intel/macos/NextTodo.app.tar.gz" "$app/NextTodo-x64.app.tar.gz"
 cp "$windows" "$app/NextTodo-setup.exe"
@@ -240,6 +246,7 @@ jq -n --arg version "$version" --argjson code "${version##*.}" '{version: $versi
 cp "$bundle/dmg/NextTodo_${version}_aarch64.dmg" "$assets/NextTodo-macos-arm64.dmg"
 cp "$intel/dmg/NextTodo_${version}_x64.dmg" "$assets/NextTodo-macos-x64.dmg"
 cp "$windows" "$assets/NextTodo-windows-x64-setup.exe"
+cp "$portable" "$assets/NextTodo-windows-x64-portable.zip"
 cp "$linux.AppImage" "$assets/NextTodo-linux-x64.AppImage"
 cp "$linux.deb" "$assets/NextTodo-linux-x64.deb"
 cp "$rpm" "$assets/NextTodo-linux-x64.rpm"
@@ -262,19 +269,22 @@ release=https://github.com/JunieXD/NextTodo/releases/download/v$version
 cp "$bundle/macos/NextTodo.app.tar.gz" "$assets/"
 cp "$intel/macos/NextTodo.app.tar.gz" "$assets/NextTodo-x64.app.tar.gz"
 jq --arg url "$release/NextTodo-android.apk" '.url = $url' "$app/android.json" > "$assets/android.json"
-# Linux only here: the server's image leaves its bundles out, about 180 MB together (docs/design/updates.md).
+# Linux and the portable Windows app only here: the server's image leaves their bundles out, about 200 MB together (docs/design/updates.md).
+portable_signature=$(cat "$portable.sig")
 appimage_signature=$(cat "$linux.AppImage.sig")
 deb_signature=$(cat "$linux.deb.sig")
 rpm_signature=$(cat "$rpm.sig")
 arm_deb_signature=$(cat "$arm_deb.sig")
 arm_rpm_signature=$(cat "$arm_rpm.sig")
 jq --arg mac "$release/NextTodo.app.tar.gz" --arg intel "$release/NextTodo-x64.app.tar.gz" --arg windows "$release/NextTodo-windows-x64-setup.exe" \
+  --arg portable "$release/NextTodo-windows-x64-portable.zip" --arg portable_signature "$portable_signature" \
   --arg appimage "$release/NextTodo-linux-x64.AppImage" --arg appimage_signature "$appimage_signature" \
   --arg deb "$release/NextTodo-linux-x64.deb" --arg deb_signature "$deb_signature" \
   --arg rpm "$release/NextTodo-linux-x64.rpm" --arg rpm_signature "$rpm_signature" \
   --arg arm_deb "$release/NextTodo-linux-arm64.deb" --arg arm_deb_signature "$arm_deb_signature" \
   --arg arm_rpm "$release/NextTodo-linux-arm64.rpm" --arg arm_rpm_signature "$arm_rpm_signature" \
   '.platforms["darwin-aarch64"].url = $mac | .platforms["darwin-x86_64"].url = $intel | .platforms["windows-x86_64"].url = $windows
+   | .platforms["windows-x86_64-portable"] = {signature: $portable_signature, url: $portable}
    | .platforms["linux-x86_64-appimage"] = {signature: $appimage_signature, url: $appimage}
    | .platforms["linux-x86_64-deb"] = {signature: $deb_signature, url: $deb}
    | .platforms["linux-x86_64-rpm"] = {signature: $rpm_signature, url: $rpm}
@@ -304,8 +314,7 @@ server_tarball() {
   local archive=$PWD/$assets/nexttodo-server-linux-$2.tar.gz
   COPYFILE_DISABLE=1 tar -czf "$archive" -C "$stage" --no-xattrs --uid 0 --gid 0 --uname root --gname root \
     -s ",^nexttodo-server-$1\$,nexttodo/nexttodo-server," -s ",^web,nexttodo/web," "nexttodo-server-$1" web
-  # The key by its file: signing takes TAURI_SIGNING_PRIVATE_KEY for the key itself.
-  (cd apps/desktop && env -u TAURI_SIGNING_PRIVATE_KEY pnpm -s tauri signer sign -f "$TAURI_SIGNING_PRIVATE_KEY" "$archive" >/dev/null)
+  sign "$archive"
 }
 server_tarball amd64 x64
 server_tarball arm64 arm64

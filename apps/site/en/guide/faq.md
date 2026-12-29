@@ -10,6 +10,7 @@ The questions asked most in the QQ group and on GitHub. Each answer comes first;
 |---|---|
 | Android phone | `NextTodo-android.apk` |
 | Windows computer | `NextTodo-windows-x64-setup.exe` |
+| Windows computer, without installing or from a USB drive | `NextTodo-windows-x64-portable.zip`, see [Portable version](./install#windows-portable) |
 | Linux computer (Ubuntu, Debian and the like) | `NextTodo-linux-x64.deb` |
 | Linux computer (Fedora, openSUSE) | `NextTodo-linux-x64.rpm` |
 | Linux computer (other distributions) | `NextTodo-linux-x64.AppImage` |
@@ -72,9 +73,9 @@ The package didn't download completely. Delete it, download `NextTodo-android.ap
 
 Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as Kylin V10 and UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
-### Is there a portable version for Windows? {#portable}
+### On Windows, can I use it without installing, from a USB drive? {#portable}
 
-No. System notifications, and coming back to the app from the browser, rely on what the installer registers with Windows, and updates install a new setup package too. Double-clicked, the installer installs for you only and needs no administrator rights; see [Windows](./install#windows).
+Yes, with the portable version (from 1.9): download [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip), put the folder that comes out of it on the USB drive and double-click `NextTodo` in it. Its data is kept in that folder too, so it goes on where you left off on another computer and leaves none of your data there; new versions install themselves. For what to mind, see [Portable version](./install#windows-portable).
 
 ### Does it work on macOS 13 or earlier? {#old-macos}
 

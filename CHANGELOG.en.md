@@ -2,6 +2,13 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### New features
+
+#### Apps
+
+- A portable version for Windows: extract it and double-click, with nothing to install. Its data is kept in the same folder, to carry on a USB drive to other computers, and it updates itself too.
 
 ### Improvements
 
@@ -14,6 +21,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
+
 ## 1.8.1491 · 2026-12-29
 
 ### New features

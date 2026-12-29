@@ -222,11 +222,11 @@
 
 总体见[总体设计](design/updates.md)。用 `tauri-plugin-updater`：
 
-- 版本 `<deploy/version>.<提交数>`，由 `deploy/build.sh` 打包时写入。`tauri build` 同时生成更新包和它的签名（`createUpdaterArtifacts`）：macOS 是 `NextTodo.app.tar.gz`（Intel 版的改名为 `NextTodo-x64.app.tar.gz`），Windows 直接用安装程序，Linux 直接用 AppImage、deb 和 rpm（`linux-x86_64-appimage`、`linux-x86_64-deb`、`linux-x86_64-rpm`，ARM 版的 `linux-aarch64-deb`、`linux-aarch64-rpm`，更新插件按 App 自己是哪种包取对应的一项）。构建脚本据此写出 `/app/desktop.json`（不含 Linux：它的包只在 Release 上，由服务端转来，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），其中的下载地址是相对这个文件的路径，所以同一个镜像部署在哪个域名下都能用。
-- 启动时和之后每 6 小时（关了[自动检查更新](design/updates.md)的，只在点“App 版本”时），Rust 取 `<登录的服务器>/app/desktop.json`（Linux 取 `<登录的服务器>/app/github/desktop.json`；[本机模式](local.md#更新)和服务器较旧时的 Linux 取最新 Release 的 `desktop.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，更新包也一样，见[下载源](design/updates.md#下载源)），把下载地址换成完整地址，交给更新插件判断版本、下载并校验签名。签名里记着版本号，必须和文件里写的一致。
-- 下载好以后，macOS 和 Linux 的 AppImage 当场替换 App，下次启动生效；Windows 的安装程序一运行就会关掉 App，Linux 的 deb 和 rpm 要用 `pkexec dpkg -i`、`pkexec rpm -U --nosignature` 安装、由系统弹窗要管理员密码（rpm 由 App 自己装：插件用的 `rpm -U` 在 Fedora 上不装没有 rpm 签名的包，我们的包没有，下载时已按更新的签名校验过），所以都先留在内存里，等点了“重启”再安装（Windows 是被动模式，只显示进度条），装完自动打开。提示条显示“新版本已准备好，重启后生效”，附“重启”；macOS 和 AppImage 不点的话，下次退出再打开时生效，Windows、deb 和 rpm 不点的话，退出后这次的下载作废，下次启动重新检查。
+- 版本 `<deploy/version>.<提交数>`，由 `deploy/build.sh` 打包时写入。`tauri build` 同时生成更新包和它的签名（`createUpdaterArtifacts`）：macOS 是 `NextTodo.app.tar.gz`（Intel 版的改名为 `NextTodo-x64.app.tar.gz`），Windows 直接用安装程序，Linux 直接用 AppImage、deb 和 rpm（`linux-x86_64-appimage`、`linux-x86_64-deb`、`linux-x86_64-rpm`，ARM 版的 `linux-aarch64-deb`、`linux-aarch64-rpm`，更新插件按 App 自己是哪种包取对应的一项）。构建脚本据此写出 `/app/desktop.json`（不含 Linux 和 Windows 便携版：它们的包只在 Release 上，由服务端转来，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），其中的下载地址是相对这个文件的路径，所以同一个镜像部署在哪个域名下都能用。
+- 启动时和之后每 6 小时（关了[自动检查更新](design/updates.md)的，只在点“App 版本”时），Rust 取 `<登录的服务器>/app/desktop.json`（Linux 和 Windows 便携版取 `<登录的服务器>/app/github/desktop.json`；[本机模式](local.md#更新)和服务器较旧时的这两种取最新 Release 的 `desktop.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，更新包也一样，见[下载源](design/updates.md#下载源)），把下载地址换成完整地址，交给更新插件判断版本、下载并校验签名。签名里记着版本号，必须和文件里写的一致。
+- 下载好以后，macOS、Linux 的 AppImage 和 Windows 便携版当场替换 App，下次启动生效；Windows 的安装程序一运行就会关掉 App，Linux 的 deb 和 rpm 要用 `pkexec dpkg -i`、`pkexec rpm -U --nosignature` 安装、由系统弹窗要管理员密码（rpm 由 App 自己装：插件用的 `rpm -U` 在 Fedora 上不装没有 rpm 签名的包，我们的包没有，下载时已按更新的签名校验过），所以都先留在内存里，等点了“重启”再安装（Windows 是被动模式，只显示进度条），装完自动打开。提示条显示“新版本已准备好，重启后生效”，附“重启”；当场替换的不点的话，下次退出再打开时生效，Windows、deb 和 rpm 不点的话，退出后这次的下载作废，下次启动重新检查。
 - 更新密钥：私钥文件路径和密码从环境变量 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 读取，不进仓库；公钥写在 `tauri.conf.json`。私钥丢了，已装的 App 就收不到更新，只能手动装一次换了公钥的新版本。
-- App 装在哪就在哪替换。
+- App 装在哪就在哪替换。Windows 的[便携版](#便携版)取自己的压缩包，当场换掉自己，下次启动生效。
 - 开发版（`tauri dev`）不检查更新：它直接从构建目录运行，不在 `.app` 里，装更新会把正式版装到构建目录上。
 
 设置页“关于”显示 App 版本，点按它立即检查更新，见[总体设计](design/updates.md)。
@@ -271,7 +271,7 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 |---|---|---|
 | macOS（Apple 芯片） | `pnpm tauri build --bundles app,dmg` | `.app`、`.dmg` 和更新包 |
 | macOS（Intel） | `pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg` | `.app`、`.dmg` 和更新包 |
-| Windows（x64） | `pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis` | NSIS 安装程序和它的签名 |
+| Windows（x64） | `pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis`，再 `./portable.sh <压缩包>` | NSIS 安装程序和它的签名；[便携版](#便携版)的压缩包，由 `deploy/build.sh` 签名 |
 | Linux（x86_64） | `./linux.sh` | AppImage、deb、rpm 和它们的签名 |
 
 - release 版按体积优化（`opt-level = "s"`）、做 LTO、去掉符号，macOS 上的主程序从 49.4 MB 减到 31.5 MB，安装包从 24.0 MB 减到 17.9 MB。panic 的消息和触发的位置照样有，设了 `RUST_BACKTRACE` 时调用栈里只剩地址、没有函数名。分 4 个编译单元，和[别的程序](deploy.md#构建发布)一样：默认的 16 个，安装包大 0.3 MB，也不更快；只用 1 个，安装包一样大，每次多编 18 秒。库只编成 Rust 自己的格式（`rlib`）：Tauri 的模板里还有给手机版用的两种，每种都要再做一遍 LTO。LTO 要 4 GB 内存，Linux 版构建所在的 Docker 只有 2 GB，`linux.sh` 关掉它，仍分 16 个单元，并先单独编服务端，免得和 App 同时编时超出内存；主程序 44.3 MB，压缩后 18.0 MB。
@@ -298,6 +298,27 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 - 主程序正被别的程序占着时（杀毒软件在扫描，或 ARM 电脑上系统在转译 x64 程序），和[命令行](#命令行)一样在原来的文件夹里改名让开，下次安装时再删；卸载到最后还被占着的，留下这一个文件。Tauri 模板自带的检查 `CheckIfAppIsRunning` 会去结束占着主程序的每个进程，遇到结束不了的系统进程就中止：App 为了更新已经退出，结果没更新，也没再打开（[tauri#16809](https://github.com/tauri-apps/tauri/issues/16809)）。钩子先把主程序移开，它就查不到谁占着；上游修好后，升级 CLI 时去掉这一段。
 - 不用 Tauri 的 `both` 模式：它要求最高权限，管理员用户每次安装和更新都弹 UAC，还多一页选装给谁。
 - 模板开头记着取自哪个版本的 Tauri CLI，`check.sh` 核对它和 `apps/desktop/package.json` 里的 `@tauri-apps/cli` 一致。升级 CLI 时从 tauri 仓库对应版本的 `crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi` 重新取一份，再按 `NextTodo:` 标记改回来。
+
+## 便携版
+
+Windows 上另有一份不用安装的：发布页上的 `NextTodo-windows-x64-portable.zip`，解压出一个 `NextTodo` 文件夹，双击里面的 `NextTodo.exe` 就用。程序和数据都在这个文件夹里，放在 U 盘里带到别的电脑上接着用，不在那台电脑上留下数据；机房重启就还原、公司不让安装、想把数据放在别的盘的，也用它。
+
+- 压缩包由 `apps/desktop/portable.sh` 打：安装程序里的同一个程序改名成 `NextTodo.exe`，旁边是安装程序也放的那些（`tauri.windows.conf.json` 的 `resources`：`bin\nexttodo.exe`、`app-icons\`），不用再编译一次。
+- 怎么认：程序不叫安装程序给它的名字 `nexttodo-desktop.exe`，就是便携版（`src/dirs.rs`，按磁盘上的名字比，用短文件名、大写打开的也一样）。认错的后果不一样重：装好的当成了便携版，打开就看不到原来的事项，所以名字一样的一律算装好的；用户给便携版改了名仍是便携版。不用参数、环境变量或标记文件。
+- 数据：旁边的 `nexttodo-data`，压缩包里就带着空的（没带上的，第一次打开时建）。`src/dirs.rs` 一处回答东西放在哪，别处都问它：配置和数据（本机模式的 `local/`、`reminders.json` 这些）直接在里面，缓存在 `cache/`，日志在 `logs/`，网页的数据（WebView2 的 `EBWebView`）也在里面，各窗口的 `data_directory` 都指向它。随 App 带的命令行（`bin\nexttodo.exe`）的登录（`cli.json`）和找本机模式的地方同样在这里。FAT32、exFAT 和 NTFS 的盘都行。
+- 和这台电脑上装着的 NextTodo 是两个 App：identifier 后面加 `.portable`（单实例按它分），“登录时启动”登记的名字也另起一个。能同时开着，数据和设置各是各的；托盘图标的提示写“NextTodo 便携版”，“关于”的版本号后面也写“便携版”，免得分不清。装着的更新时结束的是 `nexttodo-desktop.exe`，不动便携版。
+- 更新：自己换自己（`src/portable.rs`），不经安装程序。清单里它单独一项 `windows-x86_64-portable`，下载的就是发布页上的压缩包，同样用更新密钥签名、签名里记着版本号；压缩包不放进服务端镜像，连服务器时取服务器[转来的](design/updates.md#经服务器取-release-的文件)。下载好就当场换，下次启动生效，同 macOS：先整份解压到 `nexttodo-data\update\<版本>\new`，再逐个把旧文件挪到旁边的 `old`、新文件放过去，中间哪个挪不动就全部挪回来。正在运行的程序（App 自己，和 agent 开着的 `nexttodo mcp`）不能覆盖、不能删，但能改名挪开；整份写好才开始挪，写到一半拔了 U 盘的，旧的原样还在；正好断在改名那一下的（几十毫秒），重新解压一次压缩包就好，数据不受影响。同时只换一个（`Downloaded` 的锁）：页面重新载入后又查到同一个版本的，前一次换好了就不再换。挪开的在下次启动后删掉，还在运行的留到再下次。用户给程序改了名的，新的用同一个名字。
+- 拔掉 U 盘：每 2 秒看一次 `nexttodo-data` 还在不在，不在了就退出。不退出的话，它靠内存里的内容接着运行，什么也存不下；U 盘插回来再双击，单实例弹出来的还是它。App 开着时 Windows 不让“安全弹出”，教程教用户先从托盘退出。
+- 系统通知按 identifier 登记，没有 `.portable` 的：提醒只弹出[卡片](#弹窗提醒)（默认开），“弹窗提醒”开关的小字写明关闭后不再提醒。`nexttodo://` 链接由安装程序登记，打开的是装着的那一份：在浏览器里登录的插件回不到便携版。
+- 只做 Windows 的：macOS 上网页的数据只能放在系统定的地方；Linux 的 AppImage 自带同样的办法（同名加 `.home` 的文件夹）。
+
+### 打不开时
+
+这几种情况下界面还显示不出来，用系统的消息框说（`src/start.rs`），文字按系统的语言：
+
+- 没解压、在压缩包里直接双击的便携版：资源管理器和解压软件把它放到临时文件夹里运行，数据会跟着没了。所以程序在临时文件夹里时不启动，请用户先解压。
+- 旁边写不进东西的便携版（放在 `C:\Program Files`、U 盘写保护）：请用户把整个文件夹换个地方。
+- 电脑上没有 WebView2（没更新过的 Windows 10；安装程序会装，便携版没有这一步）：问过用户，下载微软的安装程序来装，进度由它自己的窗口显示，装好随即打开 NextTodo。装着的 App 也查，WebView2 后来被删掉的同样能装回来。
 
 ## Linux
 

@@ -14,6 +14,8 @@ use tauri::async_runtime::Mutex;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
+use crate::dirs;
+
 /// The server once started, for as long as the app runs, and the session the app's windows share.
 #[derive(Default)]
 pub struct Server(pub(crate) Mutex<Running>);
@@ -52,7 +54,7 @@ impl From<StartError> for Failed {
 
 /// The data directory, `local/` in the app's.
 pub(crate) fn dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| for_user(&tr!("查找 App 的数据目录"), &e))?.join("local"))
+    Ok(dirs::data(app).map_err(|e| for_user(&tr!("查找 App 的数据目录"), &e))?.join("local"))
 }
 
 /// The file that is there while the app is in local mode: writing or removing it is the switch. Not

@@ -1,5 +1,5 @@
-//! The files of this version's release that the apps don't find in the image: Linux's updates, and the
-//! versions iOS and HarmonyOS look for (docs/design/updates.md#经服务器取-release-的文件). Fetched from
+//! The files of this version's release that the apps don't find in the image: the updates of Linux's and of
+//! the portable Windows app, and the versions iOS and HarmonyOS look for (docs/design/updates.md#经服务器取-release-的文件). Fetched from
 //! GitHub, or its mirror when GitHub fails or is slow, as they are asked for, and passed on as they come:
 //! never kept.
 
@@ -24,7 +24,8 @@ const ATOMGIT: &str = "https://atomgit.com/JunieXD/NextTodo/releases/download";
 /// they name.
 const MANIFESTS: [&str; 3] = ["desktop.json", "sidestore.json", "harmony.json"];
 const IPA: &str = "NextTodo-ios.ipa";
-const PACKAGES: [&str; 6] = [
+const PACKAGES: [&str; 7] = [
+    "NextTodo-windows-x64-portable.zip",
     "NextTodo-linux-x64.AppImage",
     "NextTodo-linux-x64.deb",
     "NextTodo-linux-x64.rpm",
@@ -49,7 +50,7 @@ impl Place {
 }
 
 /// Where to ask for `file`, the one that gave the last first. The iOS app on GitHub alone: nothing of ours
-/// signs it, so a copy from the mirror couldn't be checked; Linux's apps check theirs against the update key.
+/// signs it, so a copy from the mirror couldn't be checked; the others check theirs against the update key.
 fn places(file: &str) -> Vec<Place> {
     if file == IPA {
         vec![Place::Github]
@@ -143,8 +144,8 @@ fn ask(agent: &ureq::Agent, place: Place, version: &str, file: &str, from: u64) 
     }
 }
 
-/// Manifest `file` of `version`, its downloads here: relative in Linux's, which the app resolves against
-/// where it took it from, its other platforms' left out; in full for SideStore, at `origin`, whatever a copy
+/// Manifest `file` of `version`, its downloads here: relative in the desktop apps', which the app resolves against
+/// where it took it from, those in the image left out; in full for SideStore, at `origin`, whatever a copy
 /// from the mirror says, the iOS app coming from GitHub alone.
 fn manifest(version: &str, file: &str, origin: &str) -> Result<Value, ApiError> {
     let agent = agent(Duration::from_secs(10), Duration::from_secs(10), Some(Duration::from_secs(10)));
@@ -294,15 +295,18 @@ mod tests {
     const RELEASE: &str = "https://github.com/JunieXD/NextTodo/releases/download/v1.1.1010";
 
     #[test]
-    fn linux_takes_its_packages_from_here() {
+    fn the_desktop_apps_not_in_the_image_take_theirs_from_here() {
         let desktop = json!({"version": "1.1.1010", "platforms": {
             "darwin-aarch64": {"signature": "m", "url": format!("{RELEASE}/NextTodo.app.tar.gz")},
+            "windows-x86_64": {"signature": "w", "url": format!("{RELEASE}/NextTodo-windows-x64-setup.exe")},
+            "windows-x86_64-portable": {"signature": "p", "url": format!("{RELEASE}/NextTodo-windows-x64-portable.zip")},
             "linux-x86_64-appimage": {"signature": "a", "url": format!("{RELEASE}/NextTodo-linux-x64.AppImage")},
             "linux-aarch64-rpm": {"signature": "r", "url": format!("{RELEASE}/NextTodo-linux-arm64.rpm")},
         }});
         assert_eq!(
             rewritten("desktop.json", "1.1.1010", "https://todo.example.com", desktop),
             json!({"version": "1.1.1010", "platforms": {
+                "windows-x86_64-portable": {"signature": "p", "url": "NextTodo-windows-x64-portable.zip"},
                 "linux-x86_64-appimage": {"signature": "a", "url": "NextTodo-linux-x64.AppImage"},
                 "linux-aarch64-rpm": {"signature": "r", "url": "NextTodo-linux-arm64.rpm"},
             }})

@@ -199,6 +199,22 @@ Requires Windows 10 or 11, x64.
    - An app installed already keeps updating the way it was installed; to switch, first uninstall it in Windows Settings.
 4. [Choose how to use it](./#modes).
 
+### Portable version {#windows-portable}
+
+To use NextTodo without installing it, or to carry it on a USB drive from computer to computer, take the portable version (from 1.9). The app and its data are in one folder, and none of your data is left on the computer:
+
+1. Download [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip), right-click it and choose "Extract All", and put the `NextTodo` folder that comes out on the USB drive, or in a folder on the computer such as Documents.
+2. Open the folder and double-click `NextTodo`. When "Windows protected your PC" appears, click "More info", then "Run anyway".
+
+A new version is downloaded and put in place by itself, and runs once you click "Restart", or quit and open the app again: there's no zip file to download anew.
+
+- **Data**: all of it is in `nexttodo-data` in that folder; to move it, move the whole folder. If you use NextTodo installed on a computer, in local mode, [back up](./local#backup) there first and restore in the portable version; with a server, just sign in.
+- **Quit before unplugging the drive**: right-click the tray icon and choose "Quit"; with only the window closed, it goes on running in the background.
+- **Reminders**: they only pop up as cards, with no system notifications, so leave "Pop-up reminders" on in "Settings → Reminders".
+- **Plugins**: one that signs in through the browser can't come back to the portable version.
+
+It and an installed NextTodo leave each other alone, and both can be open on one computer. On a computer without WebView2 (a Windows 10 that was never updated), it asks whether to download and install it.
+
 ### Tray and mini window {#windows-tray}
 
 With the window closed, NextTodo stays in the tray at the bottom right of the taskbar, syncing and reminding; right-click the tray icon and choose "Quit" to quit. Click the tray icon to pop up the mini window, used as on [macOS](#mac-menu-bar).

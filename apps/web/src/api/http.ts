@@ -36,6 +36,9 @@ export const webLocal = import.meta.env.MODE === "app";
 /** The system the desktop app runs on. */
 export const desktopOs = /Windows/.test(navigator.userAgent) ? "Windows" : /Linux/.test(navigator.userAgent) ? "Linux" : "macOS";
 
+/** In the portable app for Windows, as the app tells its pages (docs/desktop.md#便携版). */
+export const portable = "nexttodoPortable" in globalThis;
+
 /** In the app, where the server is and the session's token; empty in the browser. `local`: the
  * app's own server on this device (docs/local.md), which nothing about is kept. `computer`: the id of the
  * computer the server is, which the phone apps find it again by (docs/local/lan.md#地址变了). */

@@ -6,7 +6,7 @@
 import { digestTime } from "../builtins";
 import { useBuiltIn, useSetPrefs, useView } from "../session";
 import { useEffect, useState } from "react";
-import { app } from "../api/http";
+import { app, portable } from "../api/http";
 import { DAY_REMINDERS, REMINDERS } from "../domain/dates";
 import {
   AGAIN_MINUTES,
@@ -126,7 +126,13 @@ export function RemindSettings() {
           )}
           {cardHere && (
             <div className="group settings">
-              <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕角落弹出卡片，直到手动关闭")} on={card} onChange={setCardShown} />
+              <Switch
+                label={tr("弹窗提醒")}
+                // Windows shows the notifications of installed apps only (docs/desktop.md#便携版).
+                sub={portable ? tr("到时在屏幕角落弹出卡片。便携版无系统通知，关闭后不再提醒") : tr("到时在屏幕角落弹出卡片，直到手动关闭")}
+                on={card}
+                onChange={setCardShown}
+              />
               {card && <Switch label={tr("叠放卡片")} sub={tr("同时有多条提醒时最多显示 3 张")} on={atOnce > 1} onChange={setCardsStacked} />}
             </div>
           )}

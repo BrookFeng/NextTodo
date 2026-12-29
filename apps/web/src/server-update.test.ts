@@ -6,6 +6,7 @@ let offline = false;
 
 vi.mock("./api/http", () => ({
   app: "android",
+  portable: false,
   serverUrl: () => "http://192.168.1.5:7878",
   fetchServer: (path: string) =>
     offline ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(answers.has(path) ? Response.json(answers.get(path)) : new Response(null, { status: 404 })),
