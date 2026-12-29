@@ -12,7 +12,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Plugins
 
-- Plugins can add shortcuts: long-press the app's icon (on a computer, right-click the tray icon) and a small window of the plugin's comes up, to log an expense or check in, without opening NextTodo; on Android one can be dragged onto the home screen as an icon of its own. Once the plugin has been updated.
+- Plugins can add shortcuts: long-press the app's icon (on a computer, right-click the tray icon) and a small window of the plugin's comes up, to log an expense or check in, without opening NextTodo (on iPhone, NextTodo opens first); on Android one can be dragged onto the home screen as an icon of its own. Once the plugin has been updated.
 
 #### AI and agents
 
@@ -77,7 +77,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### AI and agents
 
-- Fixed AI add taking text about an existing task for a change to it, and adding nothing: it always adds tasks now; "AI edit" is for changing those there are.
+- Fixed AI add taking text about an existing task for a change to it, and adding nothing: it always adds tasks now; "Edit with AI" is for changing those there are.
 - Fixed an error when opening "Calls" in the AI settings after using AI summary.
 
 #### Apps
