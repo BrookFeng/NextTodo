@@ -147,7 +147,7 @@ export async function setPin(l: PrivacyLock, pin: string) {
 export const setCode = async (l: PrivacyLock, code: string) => update(l, { code: await derive(plain(code), l.salt) });
 
 /** The edits being made are saved as what they are made in loses the focus, before the page goes. */
-function leaveEdits() {
+export function leaveEdits() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 

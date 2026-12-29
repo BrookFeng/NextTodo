@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use tauri::ipc::Channel;
 use tauri::utils::config::BundleType;
-use tauri::{AppHandle, Manager, State, Url};
+use tauri::{AppHandle, ExitRequestApi, Manager, State, Url};
 use tauri_plugin_http::reqwest;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -330,6 +330,24 @@ pub async fn restart(app: AppHandle) -> Result<(), Failure> {
     .map_err(|e| Failure::Install.logged("installing the update", e))??;
     app.request_restart();
     Ok(())
+}
+
+/// The app is about to quit: it waits for an update being put in place, half of which would not start again.
+pub fn finish(app: &AppHandle, api: &ExitRequestApi) {
+    if app.state::<Downloaded>().0.try_lock().is_ok() {
+        return;
+    }
+    api.prevent_exit();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        placed(&app);
+        app.exit(0);
+    });
+}
+
+/// Waits while an update is being put in place.
+pub fn placed(app: &AppHandle) {
+    drop(app.state::<Downloaded>().0.lock());
 }
 
 /// Takes away what the portable app's updates left in `data`, not while one is being put in place.

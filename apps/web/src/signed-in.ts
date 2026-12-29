@@ -277,7 +277,7 @@ export class Session {
         const t = noticeTap(new URL(link).searchParams);
         if (t) keepTap(this.store.getView().board, user.id, t);
       };
-      this.unwatch = desktop.watch(this.store, { ...notices, tap }, this.settled(), caughtUp, commit, failed, (label) => {
+      this.unwatch = desktop.watch(this.store, { ...notices, tap }, this.settled(), caughtUp, this.sent, commit, failed, (label) => {
         forgetWidgetFilter(label);
         forgetWidgetFolders(label);
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));
@@ -401,6 +401,14 @@ export class Session {
       await this.until(() => this.store.since > since || offline());
       if (offline()) return;
     }
+  };
+
+  /** Whether the server has the changes made here: once they are saved, and it has them or can't be reached for now. */
+  private sent = async () => {
+    const all = () => !this.store.getView().pending;
+    await this.store.saved();
+    await this.until(() => all() || this.connection === "offline");
+    return all();
   };
 
   /** Resolves once `ready` holds, looking again as the connection or the copy changes. */

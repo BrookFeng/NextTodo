@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Redirect, useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
-import { desktopWidget, hidePanel, inWidget, openMain, panelPin, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
+import { beforeGoing, desktopWidget, hidePanel, inWidget, openMain, panelPin, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
 import { type PagedFilter, pagedFilters, takesNew, useListedBy } from "../next-filter";
@@ -177,7 +177,7 @@ export function Panel() {
   const { snack } = useFeedback();
   useEffect(
     () =>
-      whenRemoved(async () => {
+      beforeGoing(async () => {
         const saved = await store.saved();
         if (!saved) snack(tr("移除失败：仍有改动尚未保存，请稍后重试"));
         return saved;

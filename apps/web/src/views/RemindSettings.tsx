@@ -6,7 +6,7 @@
 import { digestTime } from "../builtins";
 import { useBuiltIn, useSetPrefs, useView } from "../session";
 import { useEffect, useState } from "react";
-import { app, portable } from "../api/http";
+import { app, portable, quitsClosed } from "../api/http";
 import { DAY_REMINDERS, REMINDERS } from "../domain/dates";
 import {
   AGAIN_MINUTES,
@@ -136,6 +136,7 @@ export function RemindSettings() {
               {card && <Switch label={tr("叠放卡片")} sub={tr("同时有多条提醒时最多显示 3 张")} on={atOnce > 1} onChange={setCardsStacked} />}
             </div>
           )}
+          {quitsClosed && <p className="group-note">{tr("从 U 盘或移动硬盘运行时，关闭窗口即退出，不再提醒；最小化后照常提醒。")}</p>}
         </>
       )}
       {pushed && <ChannelRows />}

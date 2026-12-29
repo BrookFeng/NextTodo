@@ -595,6 +595,7 @@
   "仍然停止": "Stop anyway",
   "仍然停止同步？": "Stop syncing anyway?",
   "从 GitHub 安装": "Install from GitHub",
+  "从 U 盘或移动硬盘运行时，关闭窗口即退出，不再提醒；最小化后照常提醒。": "Running from a USB drive, NextTodo quits when you close its window, and reminders stop. Minimize it to keep them coming.",
   "从上到下，每一项须等上一项完成。": "From top to bottom, each waits for the one before.",
   "从今天起 7 天": "7 days from today",
   "从列表移除": "Remove from the list",

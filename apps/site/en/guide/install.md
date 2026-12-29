@@ -209,7 +209,7 @@ To use NextTodo without installing it, or to carry it on a USB drive from comput
 A new version is downloaded and put in place by itself, and runs once you click "Restart", or quit and open the app again: there's no zip file to download anew.
 
 - **Data**: all of it is in `nexttodo-data` in that folder; to move it, move the whole folder. If you use NextTodo installed on a computer, in local mode, [back up](./local#backup) there first and restore in the portable version; with a server, just sign in.
-- **Quit before unplugging the drive**: right-click the tray icon and choose "Quit"; with only the window closed, it goes on running in the background.
+- **Closing the window**: opened from a USB stick or disk, NextTodo quits when you close its window, and the drive can be ejected (close the attachments you opened from NextTodo too). To keep the reminders coming, minimize the window instead. On the computer's own disk, it stays in the [tray](#windows-tray) with the window closed.
 - **Reminders**: they only pop up as cards, with no system notifications, so leave "Pop-up reminders" on in "Settings → Reminders".
 - **Plugins**: one that signs in through the browser can't come back to the portable version.
 

@@ -4,7 +4,7 @@
 
 import { Effect, getCurrentWindow } from "@tauri-apps/api/window";
 import { navigate } from "wouter/use-browser-location";
-import { app, desktopOs } from "./api/http";
+import { app, desktopOs, quitsClosed } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { AttachmentId } from "./api/types/AttachmentId";
 import type { DeviceReminder } from "./api/types/DeviceReminder";
@@ -16,13 +16,14 @@ import type { Notices } from "./mobile/watch";
 import type { DeviceNotice } from "./plugins/here";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
-import { isLocked, lockClosed, lockNow, onLock, privacyLock } from "./lock";
+import { isLocked, leaveEdits, lockClosed, lockNow, onLock, privacyLock } from "./lock";
 import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
 import { anew } from "./opened";
 import { busy } from "./reload";
+import { back } from "./ui/back";
 import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
 import type { Scheme } from "./theme";
@@ -77,6 +78,7 @@ export function watch(
   notices: Notices & { tap(link: string): void },
   settled: Promise<void>,
   caughtUp: () => Promise<void>,
+  sent: () => Promise<boolean>,
   commit: (ops: Op[]) => void,
   failed: (e: unknown) => void,
   widgetRemoved: (label: string) => void,
@@ -182,6 +184,7 @@ export function watch(
       }
     })
     .catch(failed);
+  const release = beforeGoing(sent);
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
@@ -205,6 +208,7 @@ export function watch(
     unwatch();
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);
+    release();
     (await unlisten)?.();
     (await asked)?.();
     (await completed)?.();
@@ -387,16 +391,29 @@ export async function droppedPaths(folders: File[]): Promise<string[]> {
 /** Asks where to save the file; where it went, nothing when the user cancelled. */
 export const saveAttachment = (a: Pick<Attachment, "id" | "name">, file: Blob) => handOver<string | null>("save_attachment", a, file);
 
-/** What a widget does before it closes: true once its changes are saved, for the main window to send
- * them (docs/desktop.md#桌面小组件). Nothing to wait for while it shows no data. */
-let beforeRemove = () => Promise.resolve(true);
+/** What this window does before it goes for good, true once done: a widget removed saves its changes, for the main window
+ * to send them (docs/desktop.md#桌面小组件); the main window, the app quitting with it, sends them (#便携版). Nothing to wait
+ * for while it shows no data. */
+let settle = () => Promise.resolve(true);
 
-/** Has the widget run `f` before it closes, until the returned function is called. */
-export function whenRemoved(f: () => Promise<boolean>) {
-  beforeRemove = f;
+/** Has this window do `f` before it goes, until the returned function is called. */
+export function beforeGoing(f: () => Promise<boolean>) {
+  settle = f;
   return () => {
-    beforeRemove = () => Promise.resolve(true);
+    settle = () => Promise.resolve(true);
   };
+}
+
+/** The main window closed on a USB drive, the app quits, once the edits being made are saved, and sent. Of what was changed
+ * elsewhere meanwhile it is asked whose stays, which counts as closed unanswered: the edit here (docs/design.md#详情). */
+async function quit() {
+  const rendered = () => new Promise((done) => setTimeout(done));
+  leaveEdits();
+  await rendered();
+  back("dialog");
+  await rendered();
+  await settle();
+  await invoke("quit_closed");
 }
 
 /** Listens, each window only to what is sent to it: the panel for being opened, to quick add; the main
@@ -405,7 +422,7 @@ export function whenRemoved(f: () => Promise<boolean>) {
  * settings, and for having been closed; a widget for being removed. */
 export async function listen() {
   const here = getCurrentWindow();
-  if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
+  if (inWidget) return void (await here.listen("widget-remove", async () => (await settle()) && (await invoke("close_widget"))));
   // Not under what covers it, the details or a list, which it shows again as they were.
   if (inPanel) {
     await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true }));
@@ -418,7 +435,10 @@ export async function listen() {
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
   await here.listen<string>("bring", (e) => busy() || open(e.payload));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
-  await here.listen("closed", lockClosed);
+  await here.listen("closed", () => {
+    if (quitsClosed) void quit();
+    lockClosed();
+  });
 }
 
 /** Where the command line the app carries stands: on macOS its place may hold another one, `by` says

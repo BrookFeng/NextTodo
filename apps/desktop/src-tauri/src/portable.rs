@@ -1,17 +1,105 @@
-//! What only the portable app does (docs/desktop.md#便携版): it quits as its drive is pulled out; and as no installer puts a new
-//! version in its place, it does so itself, while it runs, for the next start.
+//! What only the portable app does (docs/desktop.md#便携版): on a USB drive it quits with its window, and as the drive is pulled
+//! out; and as no installer puts a new version in its place, it does so itself, while it runs, for the next start.
 
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::time::Duration;
 
+#[cfg(windows)]
+use tauri::{AppHandle, Manager};
 use zip::ZipArchive;
+
+/// Whether the app is on a drive people take along, a USB stick or disk or a memory card, which Windows ejects only once nothing
+/// on it runs: closing the window quits it there.
+#[cfg(windows)]
+pub fn on_usb() -> bool {
+    static USB: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        crate::dirs::beside().is_some_and(|data| {
+            plugged_in(data).unwrap_or_else(|e| {
+                tracing::info!("the app's drive doesn't say what it is: {e}");
+                false
+            })
+        })
+    });
+    *USB
+}
+
+/// What the portable app runs from, as its pages and the log are told: `usb`, or `disk`, one of the computer's own; none installed.
+#[cfg(windows)]
+pub fn runs_from() -> Option<&'static str> {
+    crate::dirs::beside().map(|_| if on_usb() { "usb" } else { "disk" })
+}
+
+/// Whether the drive `path` is on is plugged in from outside, as it says of itself; one on the network says nothing.
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one asks a drive opened here what it is")]
+fn plugged_in(path: &Path) -> io::Result<bool> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use std::path::{Component, Prefix};
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::BusTypeUsb;
+    use windows::Win32::System::IO::DeviceIoControl;
+    use windows::Win32::System::Ioctl::{
+        IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY, StorageDeviceProperty,
+    };
+
+    let Some(Component::Prefix(prefix)) = path.components().next() else { return Ok(false) };
+    let Prefix::Disk(letter) = prefix.kind() else { return Ok(false) };
+    // Without the right to read it, which takes an administrator.
+    let drive = std::fs::OpenOptions::new().access_mode(0).open(format!(r"\\.\{}:", char::from(letter)))?;
+    let query = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceProperty, QueryType: PropertyStandardQuery, ..Default::default() };
+    let (mut told, mut length) = (STORAGE_DEVICE_DESCRIPTOR::default(), 0);
+    // SAFETY: the drive is open; what is asked and told are of the sizes said, and outlive the call.
+    unsafe {
+        DeviceIoControl(
+            HANDLE(drive.as_raw_handle()),
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            Some((&raw const query).cast()),
+            size_of_val(&query) as u32,
+            Some((&raw mut told).cast()),
+            size_of_val(&told) as u32,
+            Some(&mut length),
+            None,
+        )?;
+    }
+    // Sticks and cards say the first, but for a few; disks the second.
+    Ok(told.RemovableMedia || told.BusType == BusTypeUsb)
+}
+
+/// The main window was closed: on a USB drive the app quits, as the page says that what was changed is saved and sent
+/// (`quit_closed`), or once it has had a while to: what is left goes from the next start.
+#[cfg(windows)]
+pub fn closed(app: &AppHandle) {
+    const PATIENCE: Duration = Duration::from_secs(5);
+    if !on_usb() {
+        return;
+    }
+    tracing::info!("quitting with the main window, on a USB drive");
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(PATIENCE);
+        quit_closed(app);
+    });
+}
+
+/// Quits, unless the main window has been opened again since it was closed, as it may be while an update is put in place.
+#[cfg(windows)]
+#[tauri::command(async)]
+pub fn quit_closed(app: AppHandle) {
+    crate::updates::placed(&app);
+    if app.get_webview_window("main").is_some_and(|window| !window.is_visible().unwrap_or(false)) {
+        app.exit(0);
+    }
+}
 
 /// Quits `app` once `data`, its folder, is gone, with the drive it is on. It would run on from memory, saving nothing, and be what
 /// shows again when it is opened from the drive put back. First, what its updates left there goes: not at once, as the version
 /// before may just be quitting.
 #[cfg(windows)]
-pub fn watch(app: tauri::AppHandle, data: &'static Path) {
-    const LOOK: std::time::Duration = std::time::Duration::from_secs(2);
+pub fn watch(app: AppHandle, data: &'static Path) {
+    const LOOK: Duration = Duration::from_secs(2);
     std::thread::spawn(move || {
         std::thread::sleep(LOOK);
         crate::updates::tidy(&app, data);

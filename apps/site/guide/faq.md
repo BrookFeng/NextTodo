@@ -75,7 +75,7 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 ### Windows 上能不安装、放在 U 盘里带着走吗？ {#portable}
 
-能，用便携版（1.9 起）：下载 [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip)，把解压出来的文件夹放到 U 盘里，双击里面的 `NextTodo` 就能用。数据也存在这个文件夹里，插到别的电脑上接着用，不在那台电脑上留下数据；新版本自动更新。要注意的几点见[便携版](./install#windows-portable)。
+能，用便携版（1.9 起）：下载 [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip)，把解压出来的文件夹放到 U 盘里，双击里面的 `NextTodo` 就能用。数据也存在这个文件夹里，插到别的电脑上接着用，不在那台电脑上留下数据；用完关掉窗口，就可以弹出 U 盘。新版本自动更新。要注意的几点见[便携版](./install#windows-portable)。
 
 ### macOS 13 或更早的系统能用吗？ {#old-macos}
 
@@ -316,7 +316,7 @@ macOS App 要 macOS 14 或更新的版本。系统升不上去的 Mac，用较�
 
 ### 电脑上没收到提醒 {#desktop-reminders}
 
-电脑上的 App 要在运行。关掉窗口没关系，它还在菜单栏或托盘里；右键图标选“退出”后就不提醒了。要开机自动运行，在“设置 → 系统”里开启“登录时启动”。网页版不弹提醒，可以用[邮件提醒](./basics#email)。
+电脑上的 App 要在运行。关掉窗口没关系，它还在菜单栏或托盘里；右键图标选“退出”后就不提醒了。从 U 盘上打开的[便携版](./install#windows-portable)关掉窗口就退出，要最小化才会接着提醒。要开机自动运行，在“设置 → 系统”里开启“登录时启动”。网页版不弹提醒，可以用[邮件提醒](./basics#email)。
 
 ### 手表上能收到提醒吗？ {#watch}
 

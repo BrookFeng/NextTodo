@@ -75,7 +75,7 @@ Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for AR
 
 ### On Windows, can I use it without installing, from a USB drive? {#portable}
 
-Yes, with the portable version (from 1.9): download [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip), put the folder that comes out of it on the USB drive and double-click `NextTodo` in it. Its data is kept in that folder too, so it goes on where you left off on another computer and leaves none of your data there; new versions install themselves. For what to mind, see [Portable version](./install#windows-portable).
+Yes, with the portable version (from 1.9): download [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip), put the folder that comes out of it on the USB drive and double-click `NextTodo` in it. Its data is kept in that folder too, so it goes on where you left off on another computer and leaves none of your data there; close its window when you are done, and the drive can be ejected. New versions install themselves. For what to mind, see [Portable version](./install#windows-portable).
 
 ### Does it work on macOS 13 or earlier? {#old-macos}
 
@@ -316,7 +316,7 @@ When the server you're connected to can send email, you can also turn on [email 
 
 ### No reminders on the computer {#desktop-reminders}
 
-The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
+The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. The [portable version](./install#windows-portable) opened from a USB drive quits with its window: minimize it to keep the reminders coming. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
 
 ### Can I get reminders on my watch? {#watch}
 

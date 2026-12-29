@@ -85,11 +85,12 @@ fn webview(window: &tauri::Window) -> Option<tauri::WebviewWindow> {
 /// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, pages reaching a
 /// server on the local network without the user being asked (docs/desktop.md#连接服务器), timers going on in a hidden
 /// window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
-/// Its page is told of Windows 10, and of being the portable app's, whose folder has the pages' data too.
+/// Its page is told of Windows 10, and what the portable app runs from, whose folder has the pages' data too.
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     let builder = if windows_10() { builder.initialization_script("window.nexttodoWindows10 = true;") } else { builder };
-    let builder = match dirs::beside() {
-        Some(dir) => builder.data_directory(dir.to_owned()).initialization_script("window.nexttodoPortable = true;"),
+    #[cfg(windows)]
+    let builder = match dirs::beside().zip(portable::runs_from()) {
+        Some((dir, from)) => builder.data_directory(dir.to_owned()).initialization_script(format!("window.nexttodoPortable = \"{from}\";")),
         None => builder,
     };
     builder
@@ -374,14 +375,19 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn run() {
+    log::start();
     let mut context = tauri::generate_context!();
     let mut autostart = tauri_plugin_autostart::Builder::new().arg(HIDDEN);
     // The portable app runs beside the one installed on the computer, should there be one, as another app.
     if dirs::beside().is_some() {
         context.config_mut().identifier.push_str(".portable");
         autostart = autostart.app_name("NextTodo.portable");
+        // Not in its folder, as opened there: programs it opens links and files in start where it is, and would hold its drive,
+        // the app quit, for as long as they run.
+        if let Err(e) = std::env::set_current_dir(std::env::temp_dir()) {
+            tracing::warn!("the app's folder not left: {e}");
+        }
     }
-    log::start();
     #[cfg(windows)]
     if !start::ready() {
         return;
@@ -470,6 +476,8 @@ pub fn run() {
             language::set_language,
             updates::update,
             updates::restart,
+            #[cfg(windows)]
+            portable::quit_closed,
             #[cfg(target_os = "linux")]
             proxy::desktop_proxy,
             certificate::certificate_invalid,
@@ -645,6 +653,8 @@ pub fn run() {
                     if window.label() == "main" {
                         // The page locks, unless set not to: opening the window again is opening the app (docs/design.md#隐私锁).
                         let _ = window.emit_to("main", "closed", ());
+                        #[cfg(windows)]
+                        portable::closed(window.app_handle());
                         // Out of the Dock with the window, till `show` has both back.
                         #[cfg(target_os = "macos")]
                         let _ = window.app_handle().set_activation_policy(ActivationPolicy::Accessory);
@@ -687,6 +697,7 @@ pub fn run() {
             // Clicking the Dock icon brings the window back.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show(app),
+            RunEvent::ExitRequested { api, .. } => updates::finish(app, &api),
             // Unless something else has the server just then, which a goodbye is not worth waiting for.
             RunEvent::Exit => {
                 if let Ok(mut running) = app.state::<local::Server>().0.try_lock() {

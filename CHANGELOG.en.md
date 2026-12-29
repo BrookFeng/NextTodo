@@ -8,7 +8,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Apps
 
-- A portable version for Windows: extract it and double-click, with nothing to install. Its data is kept in the same folder, to carry on a USB drive to other computers, and it updates itself too.
+- A portable version for Windows: extract it and double-click, with nothing to install. Its data is kept in the same folder, to carry on a USB drive to other computers: close the window, and the drive can be ejected. It updates itself too.
 
 ### Improvements
 
