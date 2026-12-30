@@ -133,7 +133,7 @@ function spanFrom(d: DatesDraft, to: Partial<StartAt>): DatesDraft {
   const fresh = startOf(freshFrom(now.time));
   const was = d.from.on ? startOf(d.from) : fresh;
   const { set, long: kept } = d.picked && same(d.picked.due, now) ? d.picked : { set: { due: now, from: was }, long: till(fresh, now) };
-  const before = till({ ...was, ...(to.date === undefined ? { time: set.from.time } : { date: set.from.date }) }, set.due);
+  const before = till({ ...was, ...(to.date === undefined ? { time: set.from.time } : to.time === undefined ? { date: set.from.date } : set.from) }, set.due);
   const long = before > 0 ? before : kept;
   const from = { ...was, ...to };
   const end = minutes(from.time) + long;
@@ -149,6 +149,13 @@ export const fromOn = (d: DatesDraft, date: string) => spanFrom(d, { date });
 
 /** Its span starting at `time`. */
 export const withFrom = (d: DatesDraft, time: string) => spanFrom(d, { time });
+
+/** Its span starting at `time` on the day it is due, or with none, "", no span: set beside the time it is due. */
+export const withFromThatDay = (d: DatesDraft, time: string) =>
+  !time ? withSide({ ...d, picked: null }, "from", null) : spanFrom(d, d.from.on && d.from.days === 0 ? { time } : { date: d.repeat.date, time });
+
+/** Where a span set on the day it is due starts first: an hour before, or as that day does. */
+export const freshThatDay = (d: DatesDraft) => (d.due.time < "01:00" ? "00:00" : freshFrom(d.due.time).time);
 
 /** To be done from `date`, picked as a day. */
 export const startOn = (d: DatesDraft, date: string): DatesDraft => set({ ...d, start: { ...d.start, date, back: false } }, "start");

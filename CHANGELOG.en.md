@@ -24,6 +24,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A time typed in the add box with neither am nor pm is taken as the one still to come today: "today 5:00", typed at 3 pm, is due at 17:00. A stretch of time going on now is today's too.
 - Links to other apps written as they are in a description, such as siyuan:// and obsidian://, can be clicked too, without writing them as Markdown links.
+- When setting a due time, the start can be set right below it: no more switching to "Start" for things that start and end on the same day.
 
 #### Calendar
 

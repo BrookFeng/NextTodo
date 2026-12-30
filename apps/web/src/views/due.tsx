@@ -2,6 +2,7 @@
 // start of its span, and when it can be done from, each with a month to pick the day in and a row for the time
 // (day-time.tsx). What each change comes to is worked out in domain/dates-draft.ts.
 
+import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Repeat } from "../api/types/Repeat";
 import type { TaskFields } from "../domain/apply";
@@ -18,6 +19,7 @@ import {
   dueAfter,
   dueOn,
   fieldsOf,
+  freshThatDay,
   fromOn,
   hasSpan,
   problemOf,
@@ -28,6 +30,7 @@ import {
   timingOf,
   withDue,
   withFrom,
+  withFromThatDay,
   withReminders,
   withStart,
   without,
@@ -144,6 +147,7 @@ function Dates(props: EditorProps & { anew: boolean }) {
           endedAs={endedAs}
           // A day most dues are set to, saved at once with whatever else the dialog has.
           onSettle={(on) => (change(dueOn(d, on)), void save(dueOn(d, on)))}
+          onFrom={() => setTab("from")}
         />
       ) : tab === "from" ? (
         <FromPane {...pane} onDue={() => setTab("due")} />
@@ -186,12 +190,12 @@ interface PaneProps {
   change(f: (d: DatesDraft) => DatesDraft): void;
 }
 
-type DuePaneProps = PaneProps & { pickTime: PaneProps["change"]; prereqs: boolean; endedAs: string | null; onSettle(on: string): void };
+type DuePaneProps = PaneProps & { pickTime: PaneProps["change"]; prereqs: boolean; endedAs: string | null; onSettle(on: string): void; onFrom(): void };
 
-function DuePane({ d, t, now, reminders, change, pickTime, prereqs, endedAs, onSettle }: DuePaneProps) {
+function DuePane({ d, t, now, reminders, change, pickTime, prereqs, endedAs, onSettle, onFrom }: DuePaneProps) {
   const today = isoDate(now);
   const quickDays = useQuickDays(today);
-  const { due, start } = d;
+  const { due, from, start } = d;
   const rule = ruleOf(d.repeat, t.due, today);
   // By the day only: a repeat, and the start of a span, go by it.
   const byDay = due.on && (rule.repeat !== null || hasSpan(d));
@@ -249,12 +253,30 @@ function DuePane({ d, t, now, reminders, change, pickTime, prereqs, endedAs, onS
       )}
       <div className="group settings">
         {due.on && <TimeRow value={due.time} extra={(t.due_after ?? t.due)?.time} min={earliest} onChange={(to) => pickTime((d) => withDue(d, to))} optional />}
+        {due.on && !due.after && due.time && <FromRow d={d} t={t} now={now} elsewhere={from.on ? from.days > 0 : due.time === "00:00"} onChange={(to) => change((d) => withFromThatDay(d, to))} onFrom={onFrom} />}
         {reminders}
         {due.on && !due.after && (
           <RepeatRows draft={d.repeat} rule={rule} was={t.due?.repeat} endedAs={endedAs} onChange={(f) => change((d) => ({ ...d, repeat: f(d.repeat) }))} />
         )}
       </div>
     </>
+  );
+}
+
+/** Beside the time it is due, when the span starts that day; one on a day before is set, its day too, on a side of its own, which
+ * `onFrom` turns to. */
+function FromRow({ d, t, now, elsewhere, onChange, onFrom }: Pick<PaneProps, "d" | "t" | "now"> & { elsewhere: boolean; onChange(time: string): void; onFrom(): void }) {
+  const { from } = d;
+  const none = tr("不设开始");
+  if (!elsewhere) return <TimeRow label={tr("开始")} value={from.on ? from.time : ""} extra={t.due?.from?.time} none={none} first={freshThatDay(d)} onChange={onChange} optional />;
+  return (
+    <button type="button" className="row pick" onClick={onFrom}>
+      <div className="row-inner">
+        {tr("开始")}
+        <span className="row-value">{from.on ? formatDue({ date: plus(d.repeat.date, -from.days), ...(from.time && { time: from.time }) }, now) : none}</span>
+        <Icon of={ChevronRight} size={16} />
+      </div>
+    </button>
   );
 }
 

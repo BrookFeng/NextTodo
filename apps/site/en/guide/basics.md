@@ -290,7 +290,7 @@ A Webhook gets some JSON by default: `{"title": …, "text": …, "time": …, "
 
 ## Spans {#span}
 
-Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the panel that opens, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
+Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, set the time it's due, pick when it starts in "Start" below it, and tap "Save"; for one that starts on another day, tap "Start" at the top of the panel and pick the day and the hour. Set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
 
 - The details and lists write it as "Dec 21 14:00–15:00"; before the start it says "starts in 3 days", after it "Under way · 40 min left".
 - The calendar draws spans: a block from start to end in the timeline, and a bar across the days in the month view; what goes into the system calendar and calendar subscriptions is the span too.

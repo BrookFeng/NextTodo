@@ -174,13 +174,15 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const FIVES = Array.from({ length: 12 }, (_, i) => i * 5);
 
-/** The time of day, `HH:MM`, in a row: picked in a `TimeMenu`. `optional`, it can be none, "": opened then, it starts at
- * the next five minutes, not before `min` nor after `max`, to take as it is or change. */
+/** The time of day, `HH:MM`, in a row: picked in a `TimeMenu`. `optional`, it can be none, "", said as `none`: opened then, it starts
+ * at `first`, or the next five minutes, not before `min` nor after `max`, to take as it is or change. */
 export function TimeRow({
   label = tr("时间"),
   value,
   extra,
   optional = false,
+  none = tr("不设时间"),
+  first,
   min,
   max,
   onChange,
@@ -189,6 +191,8 @@ export function TimeRow({
   value: string;
   extra?: string;
   optional?: boolean;
+  none?: string;
+  first?: string;
   min?: string;
   max?: string;
   onChange(time: string): void;
@@ -199,11 +203,12 @@ export function TimeRow({
       value={value}
       extra={extra}
       optional={optional}
+      none={none}
       open={open}
       onOpenChange={(o) => {
         // In the same render as opening, so that the menu finds the hour picked to focus.
         if (o && !value) {
-          const next = nextFive(new Date());
+          const next = first ?? nextFive(new Date());
           onChange(min && next < min ? min : max && next > max ? max : next);
         }
         setOpen(o);
@@ -213,7 +218,7 @@ export function TimeRow({
       <Popover.Trigger className="row pick">
         <div className="row-inner">
           {label}
-          <span className="row-value">{value || tr("不设时间")}</span>
+          <span className="row-value">{value || none}</span>
           <Icon of={ChevronsUpDown} size={16} />
         </div>
       </Popover.Trigger>
@@ -228,6 +233,7 @@ export function TimeMenu({
   value,
   extra,
   optional,
+  none = tr("不设时间"),
   open,
   onOpenChange,
   onChange,
@@ -237,6 +243,7 @@ export function TimeMenu({
   value: string;
   extra?: string;
   optional: boolean;
+  none?: string;
   open: boolean;
   onOpenChange(open: boolean): void;
   onChange(time: string): void;
@@ -277,7 +284,7 @@ export function TimeMenu({
           </div>
           {optional && (
             <button className="menu-item" onClick={() => (onChange(""), onOpenChange(false))}>
-              {tr("不设时间")}
+              {none}
             </button>
           )}
         </Popover.Content>
