@@ -577,11 +577,21 @@ interface Clock {
   late?: true;
 }
 
-/** One written up to `to`, in the part of the day `period`; of a span, the time it ends at, and that it `starts` at. */
+/** One written up to `to`, in the part of the day `period`; of a span, the time it ends at, and that it `starts` at. Of no part of
+ * the day, as 5点, it may be of `either` half: on `any` day, or, written as on a clock of 24 hours or being noon, as 9:30, only
+ * where it is said to be of today. */
 interface Timed extends Clock {
   to: number;
   period?: Period;
   starts?: string;
+  either?: "any" | "today";
+}
+
+/** `t`, of either half of the day, in the later one: 5点 as 17:00. None past the end of the day. */
+function afterNoon(t: Timed): Timed | null {
+  const later = (time: string) => clock(Number(time.slice(0, 2)) + 12, Number(time.slice(3)))?.time;
+  const [starts, time] = [t.starts && later(t.starts), later(t.time)];
+  return time && (!t.starts || (starts && starts < time)) ? { ...t, time, starts } : null;
 }
 
 /** `h:m`, in the part of the day `period`; none if it is no time of it. Midnight at the end of a day, 今晚12点 or 24:00, is its
@@ -654,8 +664,10 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period, spann
   // of it, and not 一点点 or 一点儿 even then.
   const whole = !/\d/.test(h) && !colon && !oclock && !quarter && !mins && !mm;
   if (whole && ((!p && !dated && !spanning) || /[点儿]/.test(text[zh[1]] ?? ""))) return null;
-  const time = clock(num(h), quarter ? QUARTERS[quarter] : num(colon ?? dot ?? mins ?? mm ?? "0"), period);
-  return time && { ...time, to: zh[1], period };
+  const hour = num(h);
+  const time = clock(hour, quarter ? QUARTERS[quarter] : num(colon ?? dot ?? mins ?? mm ?? "0"), period);
+  const either = period || hour < 1 || hour > 12 || /^[0零]/.test(h) ? undefined : hour === 12 || ((colon || dot) && hour > 6) ? "today" : "any";
+  return time && { ...time, to: zh[1], period, either };
 }
 
 /** The time written at `i` in `text`, as timeAt reads it, or the span, the second of its times in the part of the day the first
@@ -669,7 +681,8 @@ function timesAt(text: string, i: number, dated: boolean, implied?: Period): Tim
   if (!a || !b) return timeAt(text, i, dated, implied);
   // One from midnight on is of the day after too, as 今晚12点到2点.
   if (b.late && a.time === "23:59") a = { ...a, time: "00:00", late: true };
-  return b.time > a.time && (a.late || !b.late) ? { ...b, starts: a.time, late: a.late, period: a.period } : { time: null, to: b.to };
+  const either = a.either && b.either && (a.either === "today" ? a.either : b.either);
+  return b.time > a.time && (a.late || !b.late) ? { ...b, starts: a.time, late: a.late, period: a.period, either } : { time: null, to: b.to };
 }
 
 /** A time written at `i` in `text` that goes on to another day's, as 22:00到次日6:00 does: of no one day. */
@@ -880,11 +893,18 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     const on = again ? { ...again, date: day(again.first) } : after && /[a-z\d]/i.test(text[after[1]] ?? "") ? dayAt(text, after[1], today, weekStart) : null;
     const said = d ?? on;
     // In the part of the day said after it, as in 1am tonight.
-    const t = on?.period ? timesAt(text, j, true, on.period) : read;
-    if (t?.time === null) {
-      i = t.to - 1;
+    const written = on?.period ? timesAt(text, j, true, on.period) : read;
+    if (written?.time === null) {
+      i = written.to - 1;
       continue;
     }
+    // A span once it is over: 3点到5点 at four is the one going on.
+    const gone = (t: Timed) => !before(now, now.today, t.time);
+    // Of today and of no part of it, the later one, once the first has gone by: 今天5点 at three in the afternoon is 17:00. So is 5点
+    // alone, unless that is gone too: tomorrow's then.
+    const ofToday = !(often ?? again) && (said?.date ? isoDate(said.date) === now.today && written?.either : !said && written?.either === "any");
+    const evening = written && ofToday && gone(written) ? afterNoon(written) : null;
+    const t = evening && (said || !gone(evening)) ? evening : written;
     const time = t?.time ?? d?.time;
     const repeat = (often ?? again)?.repeat;
     // With no day to come, all of it is passed over: its time is none of today.
@@ -897,7 +917,7 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
       i = ((each || begins ? timesAt(text, then, true, each?.period)?.to : undefined) ?? each?.to ?? to) - 1;
       continue;
     }
-    const passed = t !== null && !before(now, now.today, t.starts ?? t.time);
+    const passed = t !== null && gone(t);
     // The small hours of the night of `said` are of the day after, unless they are still to come today, as are those of 今天凌晨 once
     // gone; for what repeats on several days, those stay as written.
     const late = !!t && !!said && !repeat?.days && (passed ? t.late || (said.today && t.period === "small") : t.late && said.date > today);

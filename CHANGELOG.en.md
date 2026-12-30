@@ -15,6 +15,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Links to other apps written as they are in a description, such as siyuan:// and obsidian://, can be clicked too, without writing them as Markdown links.
+- A time typed in the add box with neither am nor pm is taken as the one still to come today: "today 5:00", typed at 3 pm, is due at 17:00. A stretch of time going on now is today's too.
 
 #### Calendar
 
