@@ -123,6 +123,10 @@ This drive overwrites files that are already there. When several devices sync at
 - An Alibaba Cloud OSS bucket with versioning enabled or suspended does the same.
 - Otherwise, switch to a drive that has been tested: Nutstore, Qiniu or MinIO, see [Sync through a cloud drive](./local#drive). You can also [let other devices connect](./local#lan) to this computer, or deploy a [server](./server).
 
+### OpenList gives "Drive error (HTTP 500)", though other apps work {#openlist-500}
+
+Most likely OpenList runs in an unprivileged LXC container on Proxmox VE with its "Local" storage. There it fails to replace a file that exists, a [bug of its own](https://github.com/OpenListTeam/OpenList/issues/2168) still in 4.2.10. NextTodo writes each file aside and puts it in place once whole, so that a power cut leaves no half a file, and so runs into it; apps that write straight over the file don't. Run OpenList in a virtual machine or a privileged container instead, or use another drive.
+
 ### What happens to a second device's data when it turns on cloud drive sync? {#second-device}
 
 When the drive already has data, the device turning it on later asks first, then replaces all its data with the drive's; the two aren't merged: tasks depend on each other, and two copies changed apart can't be made into one. So turn it on first on the device with the most data, then have the others join.
@@ -192,7 +196,7 @@ The port is 7878 by default. When another program is using it as you turn this o
 
 ### After scanning, the phone says it can't reach the computer {#lan-firewall}
 
-- The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other.
+- The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other; so do some phones' hotspots, where a phone and a computer on the same hotspot can't reach each other: use a router, or connect the computer to a hotspot of the phone's own.
 - The computer's firewall must allow NextTodo. The system asks the first time "Let other devices connect" is turned on; if you clicked "Cancel", Windows doesn't ask again, not even after reinstalling: open "Windows Security → Firewall & network protection → Allow an app through firewall", click "Change settings" and tick "Private" for NextTodo. On macOS, in "System Settings → Network → Firewall → Options", set NextTodo to allow incoming connections.
 
 ### With the phone connected to a computer, where are Backup, Restore and Import backup? {#lan-backup}
@@ -238,6 +242,10 @@ Pick only a date for Available from, no time: from midnight that day it is in Ne
 Done, a repeating task is listed in Next at once with its next due date. To see it only from the next day on, turn off "List a repeating task's next time at once" in "Settings → Lists and adding". The Next widget has what is left to do today, so it lists it from the next day on either way. To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
+
+### How do I set up something done every month, on no set day? {#monthly}
+
+Something that waits on when others are free, say. Make it repeat "Every month on the last day", then tap "+", "Available from", choose "Before due" and set "Days before" to 30: it enters Next as each month starts, to do on any day of it, and once done comes back the next month. When a day is agreed on for one month, move the due date there and choose "This time only" when asked; later ones stay at the month's end.
 
 ### How do I set up a meeting, with a start and an end? {#meetings}
 
@@ -505,6 +513,10 @@ Yes. Turn on "Countdown" in "Settings → Plugins", then "Count down for every t
 
 Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". HarmonyOS has no opacity: its home screen puts a ground of its own under a card, so no wallpaper shows through. On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
 
+### Are there widgets on iPhone? {#ios-widgets}
+
+Not yet: Android, HarmonyOS, Windows and macOS have them. Connected to a server, you can [subscribe to your tasks](#calendar-apps) in the iPhone's calendar and use its widget.
+
 ### Can a widget be 2×2? {#widget-size}
 
 Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
@@ -623,9 +635,9 @@ Whether another plugin has cards is up to its author: ask them with "Report an i
 
 Plugins are turned on and off per device: off on your phone is off on that phone only, still on on your tablet and computer, as some plugins suit only some devices. To turn it off elsewhere too, change it under "Enabled" on the plugin's page, or turn it off on that device. A plugin's settings and data are the same on every device, and sync as you change them.
 
-### Can a description link to an Obsidian note? {#app-links}
+### Can a description link to a note in Obsidian or SiYuan? {#app-links}
 
-Yes. Copy the note's link in Obsidian (it starts with `obsidian://`) and paste it into the description, or write `[note name](obsidian://…)`. Tapping it asks "Open this link in another app?" first, then hands it to Obsidian. Links to other apps work the same way. Files and folders on a computer: in the desktop app, tap "Link files on this computer" in a task's details; those picked are written into the description as paths, and clicking one shows it in Explorer or the Finder.
+Yes. Copy the note's link in Obsidian (it starts with `obsidian://`) and paste it into the description, or write `[note name](obsidian://…)`. Tapping it asks "Open this link in another app?" first, then hands it to Obsidian. In SiYuan, copy the block's hyperlink from its menu, `siyuan://blocks/…`, which opens that block in SiYuan on computers and phones; an `http://` address copied from the browser opens the web page. Links to other apps work the same way. Files and folders on a computer: in the desktop app, tap "Link files on this computer" in a task's details; those picked are written into the description as paths, and clicking one shows it in Explorer or the Finder.
 
 ### Can I keep notes and memos? {#notes}
 
