@@ -60,6 +60,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Back in front after a while, or back online, the app at once gets what changed elsewhere.
 
+#### Server
+
+- The log at startup says whether the encryption key was read, a place to start when AI settings still can't sync to the server with a key set.
+
 ### Fixes
 
 #### Tasks

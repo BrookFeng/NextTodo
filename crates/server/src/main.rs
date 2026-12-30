@@ -67,6 +67,7 @@ async fn main() -> anyhow::Result<()> {
     // From the environment alone, not an argument, which anyone on the machine could read.
     // Compose passes an empty one when `.env` has none.
     let secret = std::env::var("NEXTTODO_SECRET_KEY").ok().filter(|s| !s.is_empty()).map(|s| SecretKey::from_base64(&s)).transpose()?;
+    let secret_key = secret.is_some();
     let db = cli.data.join("nexttodo.db");
     let own = upgrade::own();
     let installed = own.map(|v| upgrade::installed(&cli.data, v)).transpose()?.flatten();
@@ -128,7 +129,7 @@ async fn main() -> anyhow::Result<()> {
                 Some(dir) => with_web(app(state), dir),
                 None => app(state),
             };
-            tracing::info!(%listen, version = VERSION, mails, "listening");
+            tracing::info!(%listen, version = VERSION, mails, secret_key, "listening");
             let stop = ready(upgrade.clone());
             let serving = started.serve(router).with_graceful_shutdown(async {
                 tokio::select! {
