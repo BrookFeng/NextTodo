@@ -1,5 +1,5 @@
-// “页面” in the settings (docs/ui/pages.md#排列): the pages, in which part, in what order, which are shown; and saved
-// filters made pages, common ones or the user's own.
+// “页面” in the settings (docs/ui/pages.md#排列): the pages of the sidebar, and of a phone's tab bar, in which part, in what
+// order, which are shown; and saved filters made pages, common ones or the user's own.
 
 import { Pencil } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
@@ -9,7 +9,7 @@ import type { Filter } from "../api/types/Filter";
 import { cutFilterName } from "../domain/text";
 import { ALL, type NextFilter, type PagedFilter, filterName, keptFilter, pickedBy, sameFilter, savedFilter } from "../next-filter";
 import { useBuiltIn, usePrefs, useView } from "../session";
-import { Action, Switch } from "../ui/controls";
+import { Action, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Ellipsis, Icon } from "../ui/icons";
@@ -17,8 +17,8 @@ import { moved, nearest, useRowDrag } from "./drag";
 import { EditFilter, FilterPanel, checkNew } from "./filter";
 import { NameInput } from "./name-field";
 import { addPluginUrl } from "./nav";
-import { MAX, MORE, TAB, arrangedAs, isPanelKey, placesOf } from "./page-order";
-import { type Entry, PageIcon, STARRED, isPanel, ownFilter, isPlugins, pageKey, pageTitle, useAddPage, usePages } from "./pages";
+import { MAX, MORE, type Place, arrangedAs, placesOf } from "./page-order";
+import { type Entry, PageIcon, STARRED, isPanel, ownFilter, isPlugins, pageKey, pageTitle, useAddPage, useSidebarPages, useTabPages } from "./pages";
 import { PluginIcon, named } from "./PluginPages";
 import { useKeptPanels } from "./PluginPanels";
 import { installedName, said, useTurn } from "./plugin-switches";
@@ -26,13 +26,26 @@ import { tr } from "../i18n";
 
 export function PageSettings() {
   const wide = useWide();
+  const [picked, pick] = useState<Place>("tabs");
+  const place = wide ? "sidebar" : picked;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [, navigate] = useLocation();
   return (
     <>
-      <PageRows onEdit={(f) => setEditing(f.name)} />
-      <p className="group-note">{wide ? tr("拖动可调整顺序。仅对这台设备生效") : tr("长按拖动：拖到上面就放进底部栏。左栏里有全部页面，按这里的顺序。仅对这台设备生效")}</p>
+      {!wide && (
+        <div className="view-seg">
+          <Seg<Place> label={tr("页面")} items={[["tabs", tr("底部栏")], ["sidebar", tr("左栏")]]} value={place} onChange={pick} />
+        </div>
+      )}
+      <PageRows key={place} place={place} onEdit={(f) => setEditing(f.name)} />
+      <p className="group-note">
+        {place === "tabs"
+          ? tr("长按拖动可调整顺序，拖到上面就放进底部栏。仅对这台设备生效")
+          : wide
+            ? tr("拖动可调整顺序，在左栏里也能直接拖。仅对这台设备生效")
+            : tr("长按拖动可调整顺序，在左栏里也能直接拖。仅对这台设备生效")}
+      </p>
       <div className="group settings">
         <Action label={tr("添加筛选页面")} onClick={() => setAdding(true)} />
         <Action label={tr("添加插件")} sub={tr("四象限、看板、习惯打卡等页面由插件提供")} onClick={() => navigate(addPluginUrl)} />
@@ -43,38 +56,59 @@ export function PageSettings() {
   );
 }
 
-function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
+function PageRows({ place, onEdit }: { place: Place; onEdit(f: PagedFilter): void }) {
   const { board } = useView();
-  const wide = useWide();
-  const { bar, more, tab, kept, change, here } = usePages();
+  const [side, tabs] = [useSidebarPages(), useTabPages()];
+  const onTabs = place === "tabs";
+  const { first, more, kept, here, shows, change } = onTabs ? tabs : side;
+  const other = onTabs ? side : tabs;
+  const fits = (key: string) => !onTabs || tabs.fits(key);
+  // Behind 更多 there; with that off, nowhere.
+  const behind = !onTabs || tabs.on;
   const [{ hidden: off }, keepPanels] = useKeptPanels();
   const { snack } = useFeedback();
-  const [next, calendar] = [useBuiltIn("next"), useBuiltIn("calendar")];
-  const [turnNext, turnCalendar] = [useTurn("next"), useTurn("calendar")];
+  const builtIn: Partial<Record<string, boolean>> = { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") };
+  const turn: Partial<Record<string, (on: boolean) => void>> = { next: useTurn("next"), calendar: useTurn("calendar") };
   const list = useRef<HTMLDivElement>(null);
-  const barKeys = bar.map(pageKey);
-  const moreKeys = more.map(pageKey);
+  const parts = { first: first.map(pageKey), more: more.map(pageKey) };
   // The headings are the rows without keys.
-  const rows = [null, ...barKeys, null, ...moreKeys];
-  const placesFor = (from: number) => placesOf(barKeys, moreKeys, from, wide, tab).map((at) => ({ at, rows: () => moved(rows.length, from, Math.max(at, 1)) }));
+  const rows = [null, ...parts.first, null, ...parts.more];
+  const isFull = () => snack(tr("底部栏最多 {{MAX}} 项，请先拖出或关闭一项", { MAX }));
+  const placesFor = (from: number) => placesOf(place, parts, from, fits(rows[from]!)).map((at) => ({ at, rows: () => moved(rows.length, from, Math.max(at, 1)) }));
+  /** What to keep for page `key` to be shown here: with its plugin off on this device, that turned on, for this place alone. */
+  const shown = (key: string) => {
+    if (builtIn[key] === false) {
+      turn[key]!(true);
+      other.change({ hidden: [...other.kept.hidden.filter((k) => k !== key), key] });
+    }
+    return { hidden: kept.hidden.filter((k) => k !== key) };
+  };
   useRowDrag(list, ".row", {
     places: placesFor,
     drop(from, to) {
       const places = placesFor(from);
-      // Up on the tab bar, which takes no panel, or is full.
-      if (to < places[0].at) return void snack(isPanelKey(rows[from]!) ? tr("面板只能放在左栏") : tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
+      if (to < places[0].at) return void isFull();
       if (to > places.at(-1)!.at) return;
       const now = nearest(places, to).rows().map((i) => rows[i]);
       const heading = now.indexOf(null, 1);
-      change(arrangedAs(kept, here, { bar: now.slice(1, heading) as string[], more: now.slice(heading + 1) as string[] }));
+      const key = rows[from]!;
+      // Put on the tab bar, it is shown there.
+      const joins = onTabs && parts.more.includes(key) && now.indexOf(key) < heading;
+      change({ ...arrangedAs(kept, here, { first: now.slice(1, heading) as string[], more: now.slice(heading + 1) as string[] }), ...(joins && shown(key)) });
     },
     canInto: () => false,
     into() {},
   });
-  const show = (key: string, on: boolean) => change({ hidden: on ? kept.hidden.filter((k) => k !== key) : [...kept.hidden, key] });
+  const show = (key: string, on: boolean) => {
+    if (on && parts.first.includes(key) && !fits(key)) return void isFull();
+    change(on ? shown(key) : { hidden: [...kept.hidden, key] });
+  };
   const row = (e: Entry) => {
-    if (e === MORE) return <Plain key={MORE} icon={<Icon of={Ellipsis} size={20} />} label={tr("更多")} />;
-    if (e === TAB) return <Switch key={TAB} icon={<Icon of={Ellipsis} size={20} />} label={tr("更多")} sub={tr("上次打开的页面，再点弹出其余的")} on={tab} onChange={(on) => change({ tab: on })} />;
+    if (e === MORE) {
+      const it = { icon: <Icon of={Ellipsis} size={20} />, label: tr("更多") };
+      if (!onTabs) return <Plain key={MORE} {...it} />;
+      return <Switch key={MORE} {...it} sub={tr("上次打开的页面，再点弹出其余的")} on={tabs.on} onChange={(on) => tabs.change({ more: on })} />;
+    }
     if (isPanel(e)) {
       const { manifest } = e.plugin.package!;
       return (
@@ -88,27 +122,29 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
         />
       );
     }
-    const icon = <PageIcon p={e} size={20} />;
-    if (e === "next") return <Switch key={e} icon={icon} label={pageTitle(e)} on={next} onChange={turnNext} />;
-    if (e === "calendar") return <Switch key={e} icon={icon} label={pageTitle(e)} on={calendar} onChange={turnCalendar} />;
-    if (typeof e === "string") return <Plain key={e} icon={icon} label={pageTitle(e)} />;
     const key = pageKey(e);
-    const shown = { on: !kept.hidden.includes(key), onChange: (on: boolean) => show(key, on) };
-    if (!isPlugins(e)) return <FilterRow key={key} icon={icon} f={e} sub={pickedBy(board, e)} {...shown} onEdit={() => onEdit(e)} />;
-    const { title, name } = named(e);
-    return <Switch key={key} icon={icon} label={title} sub={name === title ? undefined : name} {...shown} />;
+    const own = typeof e === "string";
+    const theirs = !own && isPlugins(e) ? named(e) : undefined;
+    const it = {
+      icon: <PageIcon p={e} size={20} />,
+      label: theirs?.title ?? pageTitle(e),
+      sub: theirs ? (theirs.name === theirs.title ? undefined : theirs.name) : own || isPlugins(e) ? undefined : pickedBy(board, e),
+    };
+    const turned = behind || parts.first.includes(key) ? { on: shows(key), onChange: (on: boolean) => show(key, on) } : undefined;
+    if (!own && !isPlugins(e)) return <FilterRow key={key} {...it} f={e} shown={turned} onEdit={() => onEdit(e)} />;
+    return turned ? <Switch key={key} {...it} {...turned} /> : <Plain key={key} {...it} />;
   };
   const empty = <p className="part-empty">{tr("暂无页面，可拖到此处")}</p>;
   return (
     <div className="group settings reorderable" ref={list}>
       <div className="row part" data-fixed="">
-        {wide ? tr("左栏") : tr("底部栏")}
-        {!wide && <small>{tr("最多 {{MAX}} 项", { MAX })}</small>}
+        {onTabs ? tr("底部栏") : tr("左栏")}
+        {onTabs && <small>{tr("最多 {{MAX}} 项", { MAX })}</small>}
       </div>
-      {bar.map(row)}
-      {bar.length === 0 && empty}
+      {first.map(row)}
+      {first.length === 0 && empty}
       <div className="row part" data-fixed="">
-        {wide || tab ? tr("更多") : tr("只在左栏")}
+        {behind ? tr("更多") : tr("不在底部栏")}
       </div>
       {more.map(row)}
       {more.length === 0 && empty}
@@ -116,29 +152,30 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   );
 }
 
-/** A row without a switch: a page that is always there. */
-function Plain({ icon, label }: { icon: ReactNode; label: string }) {
+/** A row without a switch. */
+function Plain({ icon, label, sub }: { icon: ReactNode; label: string; sub?: string }) {
   return (
     <div className="row">
       <div className="row-inner">
         {icon}
         <span className="folder-main">
           <span>{label}</span>
+          {sub && <span className="folder-sub full">{sub}</span>}
         </span>
       </div>
     </div>
   );
 }
 
-/** The row of filter `f`'s page: its name turns it as the other rows do, the button beside the switch edits it. */
-function FilterRow({ icon, f, sub, on, onChange, onEdit }: { icon: ReactNode; f: PagedFilter; sub?: string; on: boolean; onChange(on: boolean): void; onEdit(): void }) {
+/** The row of filter `f`'s page: its name turns it as the other rows do, where it can be `shown` or not; the button edits it. */
+function FilterRow({ icon, label, f, sub, shown, onEdit }: { icon: ReactNode; label: string; f: PagedFilter; sub?: string; shown?: { on: boolean; onChange(on: boolean): void }; onEdit(): void }) {
   const id = useId();
   return (
     <div className="row">
       <div className="row-inner">
         {icon}
         <label className="folder-main" htmlFor={id}>
-          <span>{pageTitle(f)}</span>
+          <span>{label}</span>
           {sub && <span className="folder-sub">{sub}</span>}
         </label>
         <Tip label={tr("编辑“{{name}}”", { name: f.name })}>
@@ -146,9 +183,11 @@ function FilterRow({ icon, f, sub, on, onChange, onEdit }: { icon: ReactNode; f:
             <Icon of={Pencil} size={18} />
           </button>
         </Tip>
-        <Toggle.Root id={id} className="switch" checked={on} onCheckedChange={onChange}>
-          <Toggle.Thumb />
-        </Toggle.Root>
+        {shown && (
+          <Toggle.Root id={id} className="switch" checked={shown.on} onCheckedChange={shown.onChange}>
+            <Toggle.Thumb />
+          </Toggle.Root>
+        )}
       </div>
     </div>
   );

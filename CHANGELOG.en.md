@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### New features
 
+#### Appearance
+
+- A phone's bottom bar and sidebar can be set separately: choose the pages and their order for each in "Settings → Pages"; "Done" can go on the bottom bar too.
+
 #### Apps
 
 - A portable version for Windows: extract it and double-click, with nothing to install. Its data is kept in the same folder, to carry on a USB drive to other computers: close the window, and the drive can be ejected. It updates itself too.
@@ -14,8 +18,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Tasks
 
-- Links to other apps written as they are in a description, such as siyuan:// and obsidian://, can be clicked too, without writing them as Markdown links.
 - A time typed in the add box with neither am nor pm is taken as the one still to come today: "today 5:00", typed at 3 pm, is due at 17:00. A stretch of time going on now is today's too.
+- Links to other apps written as they are in a description, such as siyuan:// and obsidian://, can be clicked too, without writing them as Markdown links.
 
 #### Calendar
 
@@ -31,6 +35,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
+
+#### Appearance
+
+- The switches in "Settings → Pages" now only decide where a page is shown: turning off "Next" or "Calendar" there no longer disables it; do that in "Settings → Plugins".
 
 #### AI and agents
 

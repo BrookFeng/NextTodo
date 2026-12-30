@@ -43,8 +43,8 @@ import * as local from "../local";
 import { tr } from "../i18n";
 import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { MoreTab } from "./MoreGrid";
-import { TAB, keyAt } from "./page-order";
-import { NextGone, type Page, PageIcon, isPage, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
+import { MORE, keyAt } from "./page-order";
+import { NextGone, type Page, PageIcon, isPage, pageKey, pageTitle, pageUrl, useFilterPageAt, useHome, useTabPages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/shown";
 import { said } from "./plugin-switches";
@@ -76,18 +76,20 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
   const next = useBuiltIn("next");
-  const pages = usePages();
+  const pages = useTabPages();
+  const home = useHome();
   const pluginPage = usePluginPageAt(location);
   const filterPage = useFilterPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
   const names = levelNames(pluginPage ? said(pluginPage.page.title) : "", levels);
   const added = addedAt(location);
-  const key = keyAt(location, { next, calendar });
-  const tab = key === "next" || key === "calendar" || key === "folders" || key === "settings" ? key : filterPage === undefined ? "plugins" : "filter";
+  const on = { next, calendar, done: pages.done };
+  const key = keyAt(location, on);
+  const tab = key === "next" || key === "done" || key === "calendar" || key === "folders" || key === "settings" ? key : filterPage === undefined ? "plugins" : "filter";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    location === "/done" || added !== undefined ? 1 : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "done" ? 0 : location === "/done" || added !== undefined ? 1 : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
   // Each tab opens again at the page it was left at, as it was; one gone back from opens at its top the next time.
   const places = useRef(new Map<string, Place>());
   const left = useRef(new Map<string, { location: string; depth: number; item: string | null }>());
@@ -114,11 +116,11 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     else if (opened && opened.location !== location && depth <= opened.depth) setFromSide({ ...fromSide, opened: Object.fromEntries(Object.entries(fromSide.opened).filter(([k]) => k !== key)) });
   }
   const anim = page.anim;
-  // Where 已完成 and the tasks just added are gone into from.
+  // Where 已完成, no page of its own on the tab bar, and the tasks just added are gone into from.
   const list: Up = next ? { to: "/", label: tr("接下来") } : { to: folderUrl(null), label: rootTitle(board) };
 
   let screen: ReactNode;
-  if (location === "/done") screen = <DoneScreen key="done" up={list} anim={anim} now={now} />;
+  if (location === "/done") screen = <DoneScreen key="done" up={tab === "done" ? undefined : list} anim={anim} now={now} />;
   else if (added !== undefined) {
     screen = (
       <Screen key={location} title={tr("新添加的事项")} up={list} anim={anim}>
@@ -143,10 +145,10 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <PluginPageBody of={pluginPage} onLevels={setLevels} />
       </Screen>
     ) : (
-      <Redirect to={pages.home} replace />
+      <Redirect to={home} replace />
     );
   }
-  else if (tab === "filter") screen = filterPage ? <FilterScreen key={filterPage.page} of={filterPage} anim={anim} now={now} /> : <Redirect to={pages.home} replace />;
+  else if (tab === "filter") screen = filterPage ? <FilterScreen key={filterPage.page} of={filterPage} anim={anim} now={now} /> : <Redirect to={home} replace />;
   else if (tab === "settings") {
     screen =
       settings === undefined ? (
@@ -164,7 +166,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (folder && !board.known(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
-  const bar = pages.shown.bar.filter((e) => e === TAB || isPage(e));
+  const bar = pages.shown.first.filter((e) => e === MORE || isPage(e));
   // The page here behind 更多, hidden or not: the one opened there last from now on. “接下来” off here goes home.
   const behind = pages.more.filter(isPage).find((p) => pageKey(p) === key && (p !== "next" || next));
   const { change } = pages;
@@ -186,7 +188,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   };
   const open = (p: Page) => {
     const was = left.current.get(pageKey(p));
-    navigate(was ? byItem(was.location, was.item) : pageUrl(p));
+    // 已完成 may have been gone into from another tab, and be one of its own since.
+    navigate(was && keyAt(was.location, on) === pageKey(p) ? byItem(was.location, was.item) : pageUrl(p));
   };
   // The sidebar over the page goes as the page goes elsewhere or is asked for something, as by a folder's menu in it.
   const [side, setSide] = useState(false);
@@ -214,7 +217,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // The keyboard up, or a search going on, has the bottom of the page to itself, as with no page on the tab bar: what
   // sat on it, the snackbar too, goes down to it.
   const away = !batch.on && (keyboard || searching || !bar.length);
-  const at = bar.findIndex((e) => (e === TAB ? isBehind : pageKey(e) === key));
+  const at = bar.findIndex((e) => (e === MORE ? isBehind : pageKey(e) === key));
   useLayoutEffect(() => {
     if (!root || !away) return;
     root.style.setProperty("--tabbar-h", "var(--safe-bottom)");
@@ -229,7 +232,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <BatchBar />
       ) : away ? null : (
         <nav className={`tabbar${at < 0 ? " unpicked" : ""}`} ref={lens} style={{ "--n": bar.length, "--i": at }}>
-          {bar.map((e) => (e === TAB ? <MoreTab key={TAB} of={shows} others={pages.shown.more.some((p) => isPage(p) && p !== shows)} on={isBehind} onOpen={open} onAgain={again} /> : tabButton(e)))}
+          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={shows} others={pages.shown.more.some((p) => isPage(p) && p !== shows)} on={isBehind} onOpen={open} onAgain={again} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (
@@ -451,7 +454,7 @@ function SettingsScreen({ at, anim, onSignOut }: { at: SettingsAt; anim: string;
   );
 }
 
-function DoneScreen({ up, anim, now }: { up: Up; anim: string; now: Date }) {
+function DoneScreen({ up, anim, now }: { up?: Up; anim: string; now: Date }) {
   const { board } = useView();
   const batch = useBatch();
   const [view] = useDoneView();
