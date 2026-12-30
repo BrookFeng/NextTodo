@@ -17,6 +17,7 @@ import { composing } from "../ui/keys";
 import { still } from "../ui/motion";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
+import { useMarked } from "./tags";
 import { tr } from "../i18n";
 
 const monthOf = (d: Date) => ({ year: d.getFullYear(), month: d.getMonth() });
@@ -59,6 +60,7 @@ export function Calendar({
   const out = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);
   const start = useWeekStart();
   const weeks = monthGrid(shown.year, shown.month, start);
+  const marked = useMarked(isoDate(weeks[0]), isoDate(weeks.at(-1)!));
   // Tab comes to the day picked, or with none there to the first of the month that can be.
   const tabStop =
     weeks.some((d) => isoDate(d) === value) && !out(value) ? value : isoDate(weeks.find((d) => d.getMonth() === shown.month && !out(isoDate(d))) ?? new Date(shown.year, shown.month, 1));
@@ -150,13 +152,13 @@ export function Calendar({
                   aria-pressed={iso === value}
                   aria-current={iso === today ? "date" : undefined}
                   disabled={out(iso)}
-                  aria-label={`${monthDay(d)}${daySpoken(iso, noted)}`}
+                  aria-label={`${monthDay(d)}${daySpoken(iso, noted, marked.get(iso))}`}
                   onClick={() => (pick(d), onPicked?.(iso))}
                   onKeyDown={(e) => move(e, d)}
                 >
                   <span>
                     <time dateTime={iso}>{d.getDate()}</time>
-                    <DayNote date={iso} shown={noted} />
+                    <DayNote date={iso} shown={noted} mark={marked.get(iso)} />
                   </span>
                 </button>
               );

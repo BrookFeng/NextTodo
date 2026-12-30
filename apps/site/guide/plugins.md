@@ -87,7 +87,7 @@
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |
 | 对话框 | `dialogs: [{id, file}]`（1.2 起） | 插件用 `nt.ui.dialog` 打开，盖住整个窗口，同 NextTodo 的对话框（手机上是底部面板）；表单这类放进来，不放在页面的一半里 |
 | 小标签 | `nt.badges.set(事项 ID, {text, color, place?, html?})` | 事项的行上和详情里，最多 8 个字，由 NextTodo 画；给了 `html` 的画插件自己的样子 |
-| 日历上的标记 | `nt.marks.set(日子, {text, color})` | 日历里这一天的日期下面，最多 4 个字，由 NextTodo 画（接口 1.2 起） |
+| 日历上的标记 | `nt.marks.set(日子, {text, color})` | 日历和选日期的弹窗里，这一天的日期下面，最多 4 个字，由 NextTodo 画（接口 1.2 起） |
 | 卡片 | `nt.cards.set(名字, {title, text, value?, progress?, html?})` | 别的插件的页面里（主页、仪表盘这类），用 `<nt-plugin-card>` 放进去，由 NextTodo 画（1.5 起） |
 | 左栏里的内容 | `nt.sidebar.set(页面 ID, {value?, items?})` | [左栏](#sidebar)里这个页面的那一项：右边一个数，下面几条直达，由 NextTodo 画（1.6 起） |
 | 快捷入口 | `shortcuts: [{id, title, icon, file}]` | 长按 App 图标、右键点托盘图标的菜单里，和卡片的按钮上：不打开 NextTodo 的一个小窗口，见[快捷入口](#shortcuts)（1.10 起） |

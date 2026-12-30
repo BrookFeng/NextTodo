@@ -87,7 +87,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
 | Dialog | `dialogs: [{id, file}]` (since 1.2) | Opened by the plugin with `nt.ui.dialog`, over the whole window as NextTodo's dialogs are (a sheet from the bottom on phones); put forms here, not in half of the page |
 | Badge | `nt.badges.set(task ID, {text, color, place?, html?})` | On a task's row and in its details, up to 8 characters, drawn by NextTodo; with `html`, drawn as the plugin gives it |
-| Mark in the calendar | `nt.marks.set(day, {text, color})` | Under the day's date in the calendar, up to 4 characters, drawn by NextTodo (from API 1.2) |
+| Mark in the calendar | `nt.marks.set(day, {text, color})` | Under the day's date in the calendar and in date pickers, up to 4 characters, drawn by NextTodo (from API 1.2) |
 | Card | `nt.cards.set(name, {title, text, value?, progress?, html?})` | On other plugins' pages (a home page, a dashboard), put there with `<nt-plugin-card>` and drawn by NextTodo (since 1.5) |
 | Content in the sidebar | `nt.sidebar.set(page ID, {value?, items?})` | On the page's item in the [sidebar](#sidebar): a value at its right and shortcuts under it, drawn by NextTodo (since 1.6) |
 | Shortcuts | `shortcuts: [{id, title, icon, file}]` | In the menu of the app's icon when long-pressed, or of the tray icon, and on cards' buttons: a small window for one thing, without opening NextTodo, see [Shortcuts](#shortcuts) (since 1.10) |
