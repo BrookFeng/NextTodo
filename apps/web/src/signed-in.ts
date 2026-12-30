@@ -365,10 +365,12 @@ export class Session {
    * proxy say, passes no WebSocket on. Not after the first, which a network just back may have missed. */
   syncBarred = () => this.connection === "offline" && this.barred > 1;
 
-  /** Tries again now to get to the server what it has not got, as asked by the user. */
-  retry() {
-    if (this.connection === "offline") this.socket.reconnect();
+  /** Syncs through the drive now, as asked by the user, and what has not got to the server goes again (docs/local/drive.md#立即同步):
+   * how it went, once the page has what was read in. Over a connection made anew: one may have died without a word. */
+  async syncNow(): Promise<DriveSync> {
     this.files.retryNow();
+    await this.catchUp();
+    return this.throughDrive();
   }
 
   /** Connects anew: once the copy here has all the server has by then, or the server is found out of reach. */
@@ -379,12 +381,21 @@ export class Session {
 
   /** Once caught up with the server, or found it can't be for now. The app's own server syncing through a
    * drive catches up with the other devices after the page does with it: then once it has read in what
-   * the drive has (docs/local/drive.md#立即同步), and the page has what it read. */
+   * the drive has, and the page has what it read. */
   private settled = async () => {
     await this.until(() => this.connection !== "connecting");
-    if (!connectedLocally() || this.connection !== "online") return;
-    const { drive } = await api<DriveSync>("POST", "/local/sync/now");
-    if (!drive) return;
+    if (connectedLocally() && this.connection === "online") await this.throughDrive();
+  };
+
+  /** Has the app's own server sync through its drive, if it does: how that went, once the page has all it read in. */
+  private async throughDrive() {
+    const went = await api<DriveSync>("POST", "/local/sync/now");
+    if (went.drive) await this.upToDate();
+    return went;
+  }
+
+  /** Once the copy here has all the server has now, or the server is out of reach. */
+  private async upToDate() {
     // Where the server is now. Read in as a snapshot, the copy here is downloaded again first; what the
     // server read in after it, the page gets as it reconnects. Offline, the copy here does.
     const offline = () => this.connection === "offline";
@@ -401,7 +412,7 @@ export class Session {
       await this.until(() => this.store.since > since || offline());
       if (offline()) return;
     }
-  };
+  }
 
   /** Whether the server has the changes made here: once they are saved, and it has them or can't be reached for now. */
   private sent = async () => {

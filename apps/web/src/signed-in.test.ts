@@ -567,3 +567,23 @@ test("the desktop app in local mode whose server read more in after a snapshot h
   sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 9, changes: [] }) });
   await vi.waitFor(() => expect(handing.now).toBe(true));
 });
+
+test("syncing now ends once the page has what the app's server read in, over a connection made anew: the one before may be dead", async () => {
+  const Class = await tab();
+  (await import("./api/http")).connectLocal("", "local-test-session");
+  const s = await Class.open(as(user(50)));
+  sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
+  server.drive = 7;
+  let done = false;
+  const before = sockets.length;
+  const syncing = s.syncNow().then(() => (done = true));
+  await vi.waitFor(() => expect(sockets.length).toBe(before + 1));
+  expect(server.asked).not.toContain("/local/sync/now");
+  // Caught up with the app's server, which then reads the drive in.
+  sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
+  await vi.waitFor(() => expect(server.asked).toContain("/changes?since=3"));
+  expect(done).toBe(false);
+  sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 7, changes: [] }) });
+  await syncing;
+  expect(s.store.since).toBe(7);
+});

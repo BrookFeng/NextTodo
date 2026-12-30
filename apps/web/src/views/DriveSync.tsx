@@ -21,6 +21,7 @@ const LOOK_MS = 5000;
 /** How syncing goes, as the app's server says, looked at again every few seconds when `watch`, while the
  * page is in front. */
 export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<void>, () => Promise<void>] {
+  const session = useSession();
   const { snack } = useFeedback();
   const [sync, setSync] = useState<DriveSync | null>(null);
   /** Whether it failed the last time, which is told once, not at every look till it goes well again. */
@@ -40,7 +41,7 @@ export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<v
     [snack],
   );
   /** Syncs now, and has how it went then (docs/local/drive.md#立即同步). */
-  const now = useCallback(() => api<DriveSync>("POST", "/local/sync/now").then(setSync), []);
+  const now = useCallback(() => session.syncNow().then(setSync), [session]);
   useEffect(() => {
     // The app page syncs through no drive (docs/local/web.md#不做).
     if (webLocal) return;
@@ -60,7 +61,6 @@ export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<v
 /** How syncing through a drive goes, in a few words, kept in view, and syncing now (docs/ui.md#同步状态);
  * null without a drive. `stopped` when syncing stopped by itself: the reason is in the settings. */
 export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stopped: boolean; sync(): Promise<void> } | null {
-  const session = useSession();
   const { snack } = useFeedback();
   const [state, , now] = useDriveSync(true);
   const [busy, setBusy] = useState(false);
@@ -74,7 +74,6 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
   const sync = async () => {
     if (busy) return;
     setBusy(true);
-    session.retry();
     try {
       await now();
     } catch (e) {

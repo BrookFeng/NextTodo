@@ -26,6 +26,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
 
+#### Accounts and sync
+
+- Back in front after a while, or back online, the app at once gets what changed elsewhere.
+
 ### Fixes
 
 #### Tasks
@@ -44,6 +48,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - Fixed the lines between rows showing at the edges of the row under the pointer and of those selected.
+
+#### Accounts and sync
+
+- Fixed the page at times still showing old contents after syncing through a cloud drive, until the app was opened again.
 
 #### Apps
 
