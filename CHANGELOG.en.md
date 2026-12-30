@@ -47,6 +47,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
+- When GitHub is out of reach, the community list, installing and updating plugins turn to a mirror by themselves, no longer stuck at "Checking"; for plugins the mirror doesn't have, a slow check offers to download in the browser.
 
 #### Appearance
 

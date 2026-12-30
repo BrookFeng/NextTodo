@@ -147,8 +147,11 @@ impl Counts {
 }
 
 /// Counts in the background those of `listed`, the list as read now, not counted within a day: from now on, those
-/// already being counted.
+/// already being counted. Not while GitHub is out of reach, which alone tells.
 pub fn refresh(st: &AppState, listed: Vec<PluginId>) {
+    if st.github.away() {
+        return;
+    }
     let mut wanted = st.counts.wanted();
     (wanted.listed, wanted.read) = (listed, st.clock.now());
     if std::mem::replace(&mut wanted.counting, true) {

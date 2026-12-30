@@ -16,4 +16,8 @@ file: FileId, size: FileSize,
 /**
  * Downloaded from GitHub, the release it is.
  */
-release?: Release, };
+release?: Release, 
+/**
+ * A version before the one the user has: of the mirror, behind GitHub, or of a release taken back since.
+ */
+older?: boolean, };

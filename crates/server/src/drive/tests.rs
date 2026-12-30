@@ -1274,7 +1274,7 @@ async fn the_versions_a_plugin_keeps_go_with_it_through_the_drive() {
         )
     };
     let latest = Arc::new(Mutex::new(package("1.0.0", "[]")));
-    let st = a.st.clone().with_github(&github(latest.clone()).await);
+    let st = a.st.clone().with_github(&github(latest.clone()).await, None);
     let v1 = crate::plugins::checked(&st, &a.user, crate::plugins::Source::GitHub("o/habit".into())).await.unwrap();
     a.made(json!([{ "op": "plugin.install", "plugin": v1.plugin, "manifest": v1.manifest, "file": v1.file, "size": v1.size }]))
         .await

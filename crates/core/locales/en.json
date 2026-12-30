@@ -1305,6 +1305,7 @@
   "最多列出多少项，默认 50，最多 500": "How many to list at most: 50 by default, up to 500",
   "最多可放 {{count}} 个桌面小组件_one": "Up to {{count}} desktop widget",
   "最多可放 {{count}} 个桌面小组件_other": "Up to {{count}} desktop widgets",
+  "最新的版本 {{version}} 比已安装的旧，不更新": "The latest version, {{version}}, is older than the one installed: not updated",
   "最近的完成记录：": "Latest completions:",
   "最近的改动批次，或一个批次的全部改动": "Recent batches of changes, or all the changes of one batch",
   "有 {{count}} 项提醒_one": "You have {{count}} reminder",

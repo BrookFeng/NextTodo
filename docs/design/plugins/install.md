@@ -56,9 +56,13 @@ NextTodo 自己也做插件（番茄钟、习惯打卡、导入日历……）�
 
 ## 镜像
 
-国内的服务器多半连得上 GitHub 的 API，却常常下载不了 Release 的附件，插件装不上、更新不了。所以包在 AtomGit 上另有一份：
+国内的服务器有的连不上 GitHub，有的连得上 API、却下载不了 Release 的附件，插件装不上、更新不了。所以包在 AtomGit 上另有一份，社区列表、停用名单和各插件最新的版本写在一份签过名的索引里：
 
 - 复制的任务在维护者的服务器上跑，不在 GitHub 上，也不用谁的 GitHub 账号：`deploy/mirror/mirror.py`（Python 标准库），systemd 的 `nexttodo-mirror.timer` 每 6 小时跑一次。读社区列表，每个插件先看 `github.com/<仓库>/releases/latest` 跳转到的标签（不占 API 次数），AtomGit 的仓库 `JunieXD/nexttodo-plugins` 里没有这个版本的，才问一次 API，下载 `plugin.zip`、按 GitHub 给的 SHA-256（附件的 `digest`）核对，传到标签为 `<插件 ID 的 / 换成 -->--<Release 的标签>`、名字为 `<插件 ID> <标签>` 的 Release 里。每个插件留最新的两个版本，移出列表的删掉。API 每小时剩不到 32 次（留给同一台机器上的 NextTodo），或 GitHub 限流、出错（5xx）、连不上时停下，下一次接着，所以第一次要跑几轮才齐。GitHub 没给 SHA-256 的（它开始记录之前上传的附件）、超过 20 MB 的不复制。
+- 每次跑完写一份索引：社区列表和停用名单的原文，每个插件最新的版本（标签、发布时间、更新说明、包在 GitHub 上的地址和 SHA-256，只写镜像里已经有包的），和写它的时间。AtomGit 上传过的文件不能换，所以每 6 小时一个 Release，标签是这一段开始的时间（UTC，`index-2026-12-30T06`），留 3 天的。索引用 minisign 签名（同[升级包](../updates.md)的签名），签名在前 4 行，后面是 JSON。私钥第一次部署时在维护者的服务器上生成（`/etc/nexttodo-mirror/key`，只有 root 读得到），不离开那里；公钥写在服务端的代码里（`INDEX_KEY`），`deploy/mirror.sh` 每次核对两边是一对。AtomGit 上的东西被人换了，签名对不上，服务端不用。
+- 问过 GitHub 的记在这台服务器上（`StateDirectory`），不重复问。
 - 部署和更新这个任务用 `deploy/mirror.sh <服务器>`：第一次问 AtomGit 的访问令牌，存在服务器的 `/etc/nexttodo-mirror/token`，只有 root 读得到，运行时由 systemd 交给一个临时的用户（`DynamicUser`、`LoadCredential`）；装好先跑一次。换令牌加 `token` 再跑。出错的写进日志，看 `journalctl -u nexttodo-mirror`，下一次照样重试。
+- 服务端问 GitHub，10 秒没连上或没回应（回应到一半没了动静的等 20 秒），或者它出错、限流时，社区列表、停用名单和最新的版本改从镜像的索引取：从现在这一段的开始往前找，最多找到 3 天前的，再旧的不用，免得漏掉新停用的版本。连不上的，以后 10 分钟都先问镜像，镜像里没有的才问 GitHub，不用每次等。镜像可能落后几小时：手动检查更新和 agent 安装时，取到的版本比装着的旧就不装，手动检查的显示“已是最新版本”。
 - 服务端从 GitHub 下载包失败（连不上、出错、找不到，或 20 秒收不到数据）时，改从镜像下载同一个版本（`https://atomgit.com/JunieXD/nexttodo-plugins/releases/download/<标签>/plugin.zip`），下完按 API 给的 SHA-256 核对，对不上的不装，报“镜像中的插件包与 GitHub 上的不一致”，镜像被换了也装不上；镜像里还没有这个版本的（新版本发布后半天内）照旧报 GitHub 的错误。没有 SHA-256 可比的不用镜像：API 次数用完、从网站取到版本的时候，和 GitHub 没给 SHA-256 的附件。
-- 版本、更新说明和停用名单仍从 GitHub 取；下载量只数 GitHub 的：AtomGit 的匿名接口限得紧，不去数。列表上的图标（统计时取的）仍只从 GitHub 下载。
+- 星标数、下载量、列表上的图标和详情页上仓库的信息只有 GitHub 有：连不上时空着。不在社区列表上的插件，镜像里没有。
+- App 里等了 12 秒还没查完的，提示“连接 GitHub 较慢，仍在检查”，点“用浏览器下载”弹出同“无法安装”一样的弹窗，查完了提示和弹窗都自动收起。在弹窗里点“从文件安装”，就不再等这次检查。

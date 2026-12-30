@@ -978,8 +978,13 @@ const RECENTLY_MS = 10 * 60_000;
  * (`PluginId::repository` in crates/core). */
 const repoIn = (said: string) => /^(?:https?:\/\/)?(?:www\.)?(?:github\.com\/)?([\w-]+\/[\w.-]+?)(?:\.git)?(?:[/?#].*)?$/.exec(said.trim())?.[1];
 
-/** A plugin that can't be had, GitHub being out of reach, as `why` says: by its name, or its repository's. */
-type OutOfReach = { repo: string; name: string; why: string };
+/** A plugin that can't be had, GitHub being out of reach, or not soon (`slow`), as `why` says: by its name, or its
+ * repository's. */
+type OutOfReach = { repo: string; name: string; why: string; slow?: boolean };
+
+/** How long a check of a repository's package goes on before another way is offered: longer than the server waits for GitHub
+ * before it goes to the mirror. */
+const SLOW_MS = 12_000;
 
 /** Installing from a package the user picks or from GitHub: `pick` opens the picker, `fromRepo` downloads a
  * repository's latest release, of the plugin by `name` if known, `offer` asks to install one checked already;
@@ -994,22 +999,37 @@ function useInstall(id?: PluginId) {
   const [busy, setBusy] = useState<string | null>(null);
   const [checked, setChecked] = useState<CheckedPackage | null>(null);
   const [away, setAway] = useState<OutOfReach | null>(null);
+  /** Ends the check going on: given up for a file, or with its page gone, it says nothing more. */
+  const end = useRef(() => {});
+  useEffect(() => () => end.current(), []);
   const installed = (plugin: PluginId) => board.snapshot.plugins.find((p) => p.id === plugin)?.package;
   const check = async (key: string, asked: () => Promise<CheckedPackage>, from?: { repo: string; name?: string }) => {
+    const going = new AbortController();
+    const over = going.signal;
+    end.current = () => going.abort();
     setBusy(key);
+    const wanted = from && !id && repoIn(from.repo);
+    const slow = wanted && { repo: wanted, name: from.name ?? wanted, why: tr("连接 GitHub 较慢，仍在检查"), slow: true };
+    const slowly = slow && setTimeout(() => snack({ text: slow.why, action: tr("用浏览器下载"), onAction: () => setAway(slow), until: over }), SLOW_MS);
+    over.addEventListener("abort", () => {
+      if (slowly) clearTimeout(slowly);
+      setAway(null);
+      setBusy(null);
+    });
     try {
       const c = await asked();
+      if (over.aborted) return;
+      going.abort();
       const had = installed(c.plugin);
       if (id && c.plugin !== id) return snack(tr("这不是“{{name}}”的插件包", { name: installedName(installed(id)!.manifest) }));
-      if (had && !c.plugin.startsWith("file/") && had.manifest.version === c.manifest.version) return snack(tr("已是最新版本"));
+      if (had && !c.plugin.startsWith("file/") && (c.older || had.manifest.version === c.manifest.version)) return snack(tr("已是最新版本"));
       setChecked(c);
     } catch (e) {
+      if (over.aborted) return;
+      going.abort();
       const [help, why] = [helpWith(e), forUser(tr("检查插件包"), e)];
-      const repo = help && !id && from && repoIn(from.repo);
-      if (repo) return setAway({ repo, name: from.name ?? repo, why });
+      if (help && slow) return setAway({ ...slow, why, slow: false });
       snack({ text: why, ...(help && { action: tr("查看办法"), onAction: () => openHelp(help) }) });
-    } finally {
-      setBusy(null);
     }
   };
   const chosen = (zip: File) =>
@@ -1030,7 +1050,10 @@ function useInstall(id?: PluginId) {
         return c;
       }, { repo, name })
     );
-  const pick = () => busy === null && input.current!.click();
+  const pick = () => {
+    end.current();
+    input.current!.click();
+  };
   const install = (c: CheckedPackage, on: Enabled | undefined, scope: FolderId[] | null) => {
     setChecked(null);
     // Installed, its package is the plugin's: those checked under another address too.
@@ -1075,7 +1098,7 @@ function ByBrowser({ of, onPick, onClose }: { of: OutOfReach; onPick(): void; on
   const at = `https://github.com/${of.repo}`;
   const open = (url: string) => void window.open(url, "_blank", "noopener");
   return (
-    <Modal title={tr("无法安装“{{name}}”", { name: of.name })} onClose={onClose}>
+    <Modal title={of.slow ? tr("用浏览器下载“{{name}}”", { name: of.name }) : tr("无法安装“{{name}}”", { name: of.name })} onClose={onClose}>
       <p className="group-note">
         {of.why}
         <br />
