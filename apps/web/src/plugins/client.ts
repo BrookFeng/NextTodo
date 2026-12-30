@@ -4,11 +4,13 @@
 
 import type { Events, Nt } from "./api";
 import { goBy } from "../zoned-date";
+import { holdZoom } from "../hold-zoom";
 import { takeOver } from "./own-sounds";
 import type { Backdrop, Call, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 if (start.zone !== null) goBy(start.zone);
+if (start.held) holdZoom();
 
 /** How long the text waits for the phone's own fonts, which every frame reads anew: unseen, rather than change before
  * the user's eyes. */

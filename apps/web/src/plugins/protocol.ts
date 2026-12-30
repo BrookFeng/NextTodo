@@ -127,4 +127,6 @@ export interface Start {
   redirect: string;
   /** How loud what it plays itself is to be, as `loud` says later. */
   level: number;
+  /** Not to be zoomed by Ctrl with the wheel, as NextTodo's own page isn't (hold-zoom.ts). */
+  held: boolean;
 }

@@ -910,8 +910,9 @@ function Rail({ layout, rows, indent }: { layout: NonNullable<ReturnType<typeof 
   const [drawn, setDrawn] = useState<RailRow[]>([]);
   const measure = useCallback(() => {
     const list = svg.current!.parentElement!;
-    // Not while one done folds away, the rail out of sight till the rows settle.
-    if (list.querySelector(":scope > .leaving")) return;
+    // Not while one done folds away, the rail out of sight till the rows settle; nor while the list is hidden, as what a folder has
+    // unfolded is while folders are dragged: nothing in it has a place then.
+    if (!list.offsetParent || list.querySelector(":scope > .leaving")) return;
     const now = [...list.querySelectorAll<HTMLElement>(":scope > .row.task")].map(railRow);
     setDrawn((was) => (was.length === now.length && was.every((r, i) => r.mid === now[i].mid && r.bottom === now[i].bottom) ? was : now));
   }, []);

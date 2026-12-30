@@ -31,6 +31,23 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Fixed what was being written in a title or description being lost as the privacy lock came on, when it had been changed elsewhere meanwhile.
+- Fixed a title in the details not taking a click or tap to the right of its words.
+
+#### Folders and tags
+
+- Fixed an error coming up when a folder was dragged while unfolded, with tasks in it that depend on each other.
+
+#### Plugins
+
+- Fixed the keyboard not coming up by itself on Android when a plugin's page was opened by a button on its card.
+
+#### Appearance
+
+- Fixed the lines between rows showing at the edges of the row under the pointer and of those selected.
+
+#### Apps
+
+- Fixed the whole app being zoomed on HarmonyOS computers when the wheel was turned with Ctrl held.
 
 ## 1.8.1491 · 2026-12-29
 

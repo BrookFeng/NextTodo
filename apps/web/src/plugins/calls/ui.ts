@@ -137,7 +137,14 @@ export const uiCalls = {
     const with_ = how?.args === undefined ? undefined : given(how.args);
     return ask<Json>((done) => ({ kind: "dialog", id, title, args: with_, done }));
   },
-  "ui.showKeyboard": ({ frame }) => (app === "android" && document.activeElement === frame ? NextTodo.showKeyboard() : undefined),
+  "ui.showKeyboard": ({ frame, at }) => {
+    if (app !== "android") return;
+    // The page the user went to has the keyboard with nothing else typed in, though a script giving a field the focus in a frame
+    // gives the frame none here. Not a panel, which comes with NextTodo's own page.
+    const free = document.activeElement === null || document.activeElement === document.body;
+    if (free && !["panel", "settings", "background"].includes(at.place)) frame.focus({ preventScroll: true });
+    if (document.activeElement === frame) return NextTodo.showKeyboard();
+  },
   "ui.openUrl": async ({ m, at, signal, confirm, live }, args) => {
     const url = text(args[0], 2000);
     if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("仅可打开 http 和 https 网址"));

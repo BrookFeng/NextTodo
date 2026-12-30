@@ -421,8 +421,9 @@ export interface Nt {
      * `optional`. `null` when it is closed on the `value` it started from. Since 1.2. */
     pickTime(how: { at: Element; value?: string; optional?: boolean }): Promise<string | null>;
     /** Brings the phone's keyboard up for the field the plugin has just focused, as a shortcut or an editor opens: a page can do
-     * so only as it is tapped. For Android, and nothing while the focus is not in the plugin. On iOS and macOS a script can't
-     * focus a field before the user has tapped or typed in the plugin: they tap it first. Since 1.10. */
+     * so only as it is tapped. For Android; nothing while something of NextTodo's own is typed in, nor in a panel the user has not
+     * tapped. On iOS and macOS a script can't focus a field before the user has tapped or typed in the plugin: they tap it first.
+     * Since 1.10. */
     showKeyboard(): Promise<void>;
     /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view, a menu item's dialog, a
      * shortcut's window or one of the plugin's own (docs/design/plugins/runtime.md): going back calls `back` of the latest level and drops it; `title` is shown while
