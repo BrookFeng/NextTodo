@@ -85,8 +85,8 @@ export interface TaskRow {
   meta: string;
   /** `晚于后续`, in the colour of today. */
   late?: string;
-  /** What completing it takes, as the app's `complete` call has it. */
-  complete: string;
+  /** What completing it takes, as the app's `complete` call has it; none where that can't be. */
+  complete?: string;
   badges: BadgeView[];
   light: RowTone;
   dark: RowTone;

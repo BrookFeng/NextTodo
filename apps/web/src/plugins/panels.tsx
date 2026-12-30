@@ -16,7 +16,8 @@ import type { Json } from "./api";
 
 /** What a plugin's frame waits on, `done` told what the user gave, `null` when nothing. */
 export type Panel =
-  | { kind: "task" | "folder" | "date"; done(picked: string | null): void }
+  | { kind: "task" | "folder"; done(picked: string | null): void }
+  | { kind: "date"; value?: string; done(picked: string | null): void }
   | { kind: "look"; name: string; look: Look; done(look: Look | null): void }
   | ({ kind: "choice" } & Choosing)
   | ({ kind: "time" } & Timing)
@@ -72,7 +73,7 @@ export function PanelShown({ panel, reached }: { panel: Exclude<Panel, { kind: "
     case "folder":
       return <FolderPicker mode="plugin" only={reached} onPick={panel.done} onClose={() => panel.done(null)} />;
     case "date":
-      return <DatePicker onPick={panel.done} onClose={() => panel.done(null)} />;
+      return <DatePicker value={panel.value} onPick={panel.done} onClose={() => panel.done(null)} />;
     case "look":
       return <LookDialog name={panel.name} look={panel.look} onSave={panel.done} onClose={() => panel.done(null)} />;
     case "choice":

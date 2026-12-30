@@ -14,9 +14,9 @@ use http_body_util::BodyExt;
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, CallState, Change, Completion, Date, Dependency, Description, Effect, Enabled, FileId,
-    Folder, FolderId, ForPlugins, Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginCall, PluginId,
-    Prefs, RunId, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, CallState, CardTasks, Change, Completion, Date, Dependency, Description, Effect, Enabled,
+    FileId, Folder, FolderId, ForPlugins, Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginCall,
+    PluginCard, PluginId, Prefs, RunId, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::{i18n, tr};
@@ -298,7 +298,10 @@ fn remap(Backup { user, data, notes }: Backup, me: &str, files: &HashMap<FileId,
     let imported = |id: &PluginId| plugins.iter().any(|p| p.id == *id);
     let plugin_data = plugin_data.into_iter().filter(|d| imported(&d.plugin)).map(|d| with_ids(d, &renewed)).collect();
     let plugin_marks = plugin_marks.into_iter().filter(|m| imported(&m.plugin)).collect();
-    let plugin_cards = plugin_cards.into_iter().filter(|k| imported(&k.plugin)).collect();
+    let mut plugin_cards: Vec<PluginCard> = plugin_cards.into_iter().filter(|k| imported(&k.plugin)).collect();
+    for CardTasks(of) in plugin_cards.iter_mut().filter_map(|k| k.card.tasks.as_mut()) {
+        *of = of.iter().filter_map(|t| task_ids.get(t).copied()).collect();
+    }
     let plugin_badges = plugin_badges
         .into_iter()
         .filter(|b| imported(&b.plugin))

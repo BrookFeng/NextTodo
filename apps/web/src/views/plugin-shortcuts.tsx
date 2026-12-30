@@ -43,7 +43,7 @@ export function PluginShortcut({ of, onClose }: { of: ShortcutOf; onClose(): voi
   const { plugin, shortcut } = found;
   return (
     <Modal title={levelNames(said(shortcut.title), levels).at(-1)!} onClose={onClose} onBack={levels ? () => levels.back() : undefined}>
-      <PluginBlock plugin={plugin} at={{ place: "shortcut", id: shortcut.id }} onClose={onClose} fit onLevels={setLevels} />
+      <PluginBlock plugin={plugin} at={{ place: "shortcut", id: shortcut.id }} on={{ item: of.item }} onClose={onClose} fit onLevels={setLevels} />
     </Modal>
   );
 }

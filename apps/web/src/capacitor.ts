@@ -15,7 +15,7 @@ declare global {
     CapacitorWebFetch: typeof fetch;
     /** The HarmonyOS app's object in the page: runs `plugin.method` with the JSON `args`, and answers call
      * `id` through `nextTodoHarmony.settle`. */
-    NextTodoHarmony?: { call(id: number, plugin: string, method: string, args: string): void };
+    NextTodoHarmony?: { call(id: number, plugin: string, method: string, args: string): void; addsCards(): boolean };
     /** Where the HarmonyOS app answers calls and tells of its events. */
     nextTodoHarmony?: { settle(id: number, answer: Answer): void; emit(event: string, data: unknown): void };
     /** The object in Android's page with no window: takes calls, and sends their answers and its events, as JSON. */

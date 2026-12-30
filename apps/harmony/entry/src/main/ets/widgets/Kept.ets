@@ -30,7 +30,8 @@ export interface DueBy extends Dated {
   tags?: string[];
 }
 
-/** A task as the `next` tool's data has it, and the page's `widgetTasks`, one that can't be done yet `waiting`. */
+/** A task as the `next` tool's data has it, and the page's `widgetTasks`, one that can't be done yet `waiting`; not `editable` on a
+ * card's list, only to view. */
 export interface Task {
   id: string;
   title: string;
@@ -44,6 +45,7 @@ export interface Task {
   tags?: string[];
   badges?: TitleBadge[];
   waiting?: boolean;
+  editable?: boolean;
   /** Done today, a repeating one is listed again from this day on, as the app gives it (docs/design.md#接下来). */
   back_on?: string;
 }
@@ -208,10 +210,11 @@ export interface Chosen {
   page?: FilterPage;
 }
 
-/** The page of a filter a “接下来” card shows (docs/android/widgets.md#显示页面), by its `name`, none once it is gone, with
- * whether what is added from the card can show there. */
+/** The page a “接下来” card shows (docs/android/widgets.md#显示内容), a filter's, or the tasks of the card of a `plugin` called `id`: by
+ * its `name`, none once it is gone, with whether what is added from the card can show there. */
 export interface FilterPage {
   id: string;
+  plugin?: string;
   name?: string;
   adds?: boolean;
 }
@@ -237,11 +240,8 @@ export interface Turned {
   at: number;
 }
 
-/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it, with how it draws it
- * itself, `html`, should it. */
-export interface PluginCard {
-  plugin: string;
-  name: string;
+/** What a plugin's card says, with how the plugin draws it itself, `html`, should it. */
+export interface CardFace {
   title: string;
   text: string;
   value?: string;
@@ -249,25 +249,45 @@ export interface PluginCard {
   html?: string;
 }
 
-/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` on `item` of it, or the window of its
- * shortcut, none where an earlier version of the app drew it: what it is read out as, and its left, top, right and bottom, as
- * shares of the card's sides (`PictureButton` in `apps/web/src/mobile/card-picture.ts`). */
+/** What it says from `at` on, in milliseconds since 1970. */
+export interface LaterCard extends CardFace {
+  at: number;
+}
+
+/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it, with what it says later, the first
+ * first. */
+export interface PluginCard extends CardFace {
+  plugin: string;
+  name: string;
+  later?: LaterCard[];
+}
+
+/** What `c` says at `now`: the last of what it says later whose time has come, or as it was put up. */
+export function faceAt(c: PluginCard, now: number): CardFace {
+  const come = (c.later ?? []).filter((l) => l.at <= now);
+  return come.length > 0 ? come[come.length - 1] : c;
+}
+
+/** A button on a plugin's card as the page drew it, that opens the plugin's page `page` or the window of its `shortcut`, on `item` of it,
+ * or a `task`: what it is read out as, and its left, top, right and bottom, as shares of the card's sides (`PictureButton` in
+ * `apps/web/src/mobile/card-picture.ts`). */
 export interface PictureButton {
   page: string | null;
   item: string | null;
-  shortcut?: string | null;
+  shortcut: string | null;
+  task: string | null;
   label: string;
   at: number[];
 }
 
-/** A card's `html`, its `plugin`'s, as the page drew it for one “插件卡片” card, by day and by night: the names of the
- * pictures (`Files.picture`); and the buttons on them, none where an earlier version of the app drew it. */
+/** What a card says, its `html`, its `plugin`'s, as the page drew it for one “插件卡片” card, by day and by night: the names of the
+ * pictures (`Files.picture`); and the buttons on them. */
 export interface Pictured {
   plugin: string;
   html: string;
   day: string;
   night: string;
-  buttons?: PictureButton[];
+  buttons: PictureButton[];
 }
 
 /** The card a “插件卡片” card shows: the plugin's ID, and the card's name. */
@@ -310,8 +330,8 @@ export interface AppKept {
   ended?: Record<string, boolean>;
   /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
   picked?: Record<string, Picked>;
-  /** What each of them last had drawn, by its id. */
-  pictured?: Record<string, Pictured>;
+  /** What each of them last had drawn, by its id: all its card says, now and later. */
+  pictures?: Record<string, Pictured[]>;
   /** Whether the server gives the cards with their HTML. */
   cardsHtml?: boolean;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from

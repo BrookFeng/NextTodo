@@ -1011,10 +1011,10 @@ open class NextTodoPlugin : Plugin() {
         super.handleOnDestroy()
     }
 
-    /** The page is done with call `id` of a plugin's card (`CardCalls`). */
+    /** The page is done with call `id` of a plugin's card (`CardCalls`), or `error` says why it isn't done. */
     @PluginMethod
     fun cardCalled(call: PluginCall) {
-        CardCalls.done(call.getInt("id")!!)
+        CardCalls.done(call.getInt("id")!!, call.getString("error"))
         call.resolve()
     }
 

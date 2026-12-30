@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { pathLink } from "../attach";
 import { USER_SECTIONS } from "../plugins/readme";
 import { Description } from "./Markdown";
+import { scheme } from "./schemes";
 
 // Where elements were written is said for placing the cursor, not looked at here.
 const shown = (source: string) =>
@@ -79,6 +80,10 @@ test("links to other apps open once asked, with no address to open past it; thos
   for (const href of ["javascript:alert(1)", "java&#9;script:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "ms-msdt:/id", "search-ms:query=a"]) {
     expect(shown(`[坏的](${href})`)).toBe("<p><span>坏的</span></p>");
   }
+});
+
+test("the drive a path on a computer starts with is no link's scheme", () => {
+  expect(["C:\\Windows\\a.exe", "c:/a.exe", "C:a.exe", "file:///C:/a.exe", "obsidian://open"].map(scheme)).toEqual([null, null, null, "file:", "obsidian:"]);
 });
 
 test("a link to another app written bare is one, to where the link ends", () => {

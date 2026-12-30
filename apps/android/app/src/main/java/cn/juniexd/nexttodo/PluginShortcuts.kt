@@ -24,8 +24,9 @@ import kotlin.math.roundToInt
 /** The plugins' shortcuts in the menu of the app's icon, after “快速添加” (docs/android.md#插件的快捷入口): each opens a small window of
  * the plugin's over the app in use, `QuickAddActivity`. */
 object PluginShortcuts {
-    /** Of their links, `nexttodo://shortcut/<plugin>/<id>`. */
+    /** Of their links, `nexttodo://shortcut/<plugin>/<id>`, on an item of the plugin's own with `?item=`. */
     const val HOST = "shortcut"
+    const val ITEM = "item"
 
     /** The plugin and the shortcut `link` is of: a plugin's ID has slashes of its own. */
     fun of(link: Uri): Pair<String, String> {
@@ -33,9 +34,11 @@ object PluginShortcuts {
         return path.substringBeforeLast('/', "") to path.substringAfterLast('/')
     }
 
-    /** Opens shortcut `id` of `plugin`. */
-    fun intent(context: Context, plugin: String, id: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.Builder().scheme("nexttodo").authority(HOST).path("$plugin/$id").build(), context, QuickAddActivity::class.java)
+    /** Opens shortcut `id` of `plugin`, on `item`. */
+    fun intent(context: Context, plugin: String, id: String, item: String? = null): Intent {
+        val link = Uri.Builder().scheme("nexttodo").authority(HOST).path("$plugin/$id").apply { item?.let { appendQueryParameter(ITEM, it) } }
+        return Intent(Intent.ACTION_VIEW, link.build(), context, QuickAddActivity::class.java)
+    }
 
     /** Puts `shortcuts`, `{plugin, id, title, of?, icon?}` as the page has them, in the menu: as many of the first as the system takes.
      * Those the user has on the home screen are greyed there once gone, and back again as they are. */

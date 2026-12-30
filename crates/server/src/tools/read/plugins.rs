@@ -27,13 +27,18 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for (p, k) in installed {
         for card in cards.iter().filter(|card| card.plugin == p.id) {
-            lines.push(text::card(k.manifest.name.of(i18n::speaking()), card));
-            let mut row = json!(PluginCard { html: None, ..card.clone() });
-            if args.html
-                && let Some(html) = &card.html
-            {
-                row["html"] = json!(html);
-                row["package"] = json!(k.file);
+            lines.push(text::card(k.manifest.name.of(i18n::speaking()), &card.card.face));
+            let mut row = json!(card);
+            if args.html {
+                let mut later = card.card.later.iter().flat_map(|l| &l.0);
+                if card.card.face.html.is_some() || later.any(|l| l.face.html.is_some()) {
+                    row["package"] = json!(k.file);
+                }
+            } else {
+                row.as_object_mut().expect("a card").remove("html");
+                for later in row.get_mut("later").and_then(Value::as_array_mut).into_iter().flatten() {
+                    later.as_object_mut().expect("a card later").remove("html");
+                }
             }
             data.push(row);
         }

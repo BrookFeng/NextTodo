@@ -59,10 +59,12 @@ interface Shows {
   ended?: boolean;
 }
 
+/** Whether the system has a page to add cards from (`addWidget`): from HarmonyOS 5.1 (API 18) on. */
+export const addsCards: boolean = deviceInfo.sdkApiVersion >= 18;
+
 class PlacedWidgets {
   widgets: PlacedWidget[];
-  /** Whether the system has a page to add cards from (`addWidget`): from HarmonyOS 5.1 (API 18) on. */
-  adds: boolean = deviceInfo.sdkApiVersion >= 18;
+  adds: boolean = addsCards;
 
   constructor(widgets: PlacedWidget[]) {
     this.widgets = widgets;
@@ -254,7 +256,7 @@ const taskOf = (t: PageTask): Task => ({
   waiting: t.waiting,
 });
 
-/** A card's `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses, with the
+/** What a card says, its `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses, with the
  * buttons on it (`CardPicture` in `apps/web/src/mobile/widgets.ts`). */
 interface PagePicture {
   id: string;
@@ -266,22 +268,25 @@ interface PagePicture {
 }
 
 /** The pictures of the cards `ids`: those `given`, written for them to show; of the others, the ones they `had`. */
-function pictures(ids: string[], given: PagePicture[], had: Record<string, Pictured>): Record<string, Pictured> {
+function pictures(ids: string[], given: PagePicture[], had: Record<string, Pictured[]>): Record<string, Pictured[]> {
   const at = Date.now();
   const png = (url: string): string => url.slice(url.indexOf(',') + 1);
-  const pictured: Record<string, Pictured> = {};
+  const drawn: Record<string, Pictured[]> = {};
   for (const id of ids) {
-    const p = given.find((g) => g.id === id);
-    if (p !== undefined) {
+    const written = given.filter((g) => g.id === id).map((p, i): Pictured => {
       // Another name each time, which the system goes by to read a picture again.
-      pictured[id] = { plugin: p.plugin, html: p.html, day: `picture-${id}-${at}-day`, night: `picture-${id}-${at}-night`, buttons: p.buttons };
-      writePicture(pictured[id].day, png(p.day));
-      writePicture(pictured[id].night, png(p.night));
+      const name = `picture-${id}-${at}-${i}`;
+      writePicture(`${name}-day`, png(p.day));
+      writePicture(`${name}-night`, png(p.night));
+      return { plugin: p.plugin, html: p.html, day: `${name}-day`, night: `${name}-night`, buttons: p.buttons };
+    });
+    if (written.length > 0) {
+      drawn[id] = written;
     } else if (had[id] !== undefined) {
-      pictured[id] = had[id];
+      drawn[id] = had[id];
     }
   }
-  return pictured;
+  return drawn;
 }
 
 /** The page's lists, `lists` as JSON, as of the change `seq` its copy has, and when the next task starts:
@@ -336,7 +341,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     k.titled = titled;
     k.ended = ended;
     k.since = since;
-    k.pictured = pictures(ids, JSON.parse(args['cardPictures'] as string | undefined ?? '[]') as PagePicture[], k.pictured ?? {});
+    k.pictures = pictures(ids, JSON.parse(args['cardPictures'] as string | undefined ?? '[]') as PagePicture[], k.pictures ?? {});
     const listing = ids.filter((id) => card(id)?.kind !== 'card');
     for (const id of listing) {
       const chosen = k.filters[id];
@@ -389,7 +394,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     keepCards({ data: dataOf(now), seq: seq, at: Date.now(), cards: JSON.parse(args['cards'] as string) as PluginCard[] });
   }
   await draw();
-  removePictures(Object.values(app().pictured ?? {}).flatMap((p) => [p.day, p.night]));
+  removePictures(Object.values(app().pictures ?? {}).flat().flatMap((p) => [p.day, p.night]));
   return undefined;
 }
 
@@ -402,7 +407,7 @@ export async function clearWidgets(): Promise<undefined> {
     k.cardPlugins = undefined;
     k.switches = undefined;
     unswitch(k, cards());
-    k.pictured = undefined;
+    k.pictures = undefined;
   });
   named('list-app-').forEach((id) => remove(`list-app-${id}`));
   forgetCards();

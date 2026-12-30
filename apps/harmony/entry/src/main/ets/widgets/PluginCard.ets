@@ -1,7 +1,7 @@
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { scaleOf, signedIn, toneOf } from './Frame';
-import { AppKept, Card, cardsOf, PictureButton, PluginCard } from './Kept';
+import { AppKept, Card, CardFace, cardsOf, faceAt, PictureButton, PluginCard } from './Kept';
 import { CardView, PluginCardButton, PluginCardView } from './View';
 
 /** The “插件卡片” card (docs/android/widgets.md#插件卡片, docs/harmonyos.md#小组件): the card of a plugin's that was
@@ -22,7 +22,7 @@ const PROGRESS = 16;
 
 /** As much of `p` as fits a card `height` vp high, its text `scale` times standard: the value, the progress, the title,
  * then lines of text; less padding where even the first don't fit. */
-function fitted(p: PluginCard, height: number, scale: number): PluginCardView {
+function fitted(p: CardFace, height: number, scale: number): PluginCardView {
   const value = p.value !== undefined ? VALUE * scale : 0;
   // Where it doesn't fit under the value, as on a 1×2, the progress goes: the value tells more.
   const bar = value === 0 || height - PADDING * 2 >= value + PROGRESS ? p.progress : undefined;
@@ -41,9 +41,17 @@ function fitted(p: PluginCard, height: number, scale: number): PluginCardView {
   };
 }
 
-/** What `b`, on a card of `plugin`'s, opens, as links do (`apps/web/src/mobile/links.ts`). */
-const opened = (plugin: string, b: PictureButton): string => b.page === null ? `nexttodo://shortcut/${plugin}/${b.shortcut}` :
-  `nexttodo://plugin/${plugin}?page=${encodeURIComponent(b.page)}${b.item === null ? '' : `&item=${encodeURIComponent(b.item)}`}`;
+/** What `b`, on a card of `plugin`'s, opens, as links do (`apps/web/src/mobile/links.ts`): the plugin for what can't be done here. */
+function opened(plugin: string, b: PictureButton): string {
+  const item = b.item === null ? undefined : `item=${encodeURIComponent(b.item)}`;
+  if (b.page !== null) {
+    return `nexttodo://plugin/${plugin}?page=${encodeURIComponent(b.page)}${item === undefined ? '' : `&${item}`}`;
+  }
+  if (b.shortcut !== null) {
+    return `nexttodo://shortcut/${plugin}/${b.shortcut}${item === undefined ? '' : `?${item}`}`;
+  }
+  return b.task !== null ? `nexttodo://task/${b.task}` : `nexttodo://plugin/${plugin}`;
+}
 
 const buttonOf = (plugin: string, b: PictureButton): PluginCardButton => ({
   opens: opened(plugin, b),
@@ -54,29 +62,38 @@ const buttonOf = (plugin: string, b: PictureButton): PluginCardButton => ({
   height: b.at[3] - b.at[1],
 });
 
+/** The card of a plugin's picked for the card `id`, should there be one still. */
+function pickedFor(id: string, kept: AppKept): PluginCard | undefined {
+  const picked = kept.picked?.[id];
+  return picked === undefined ? undefined : cardsOf(kept).find((p) => p.plugin === picked.plugin && p.name === picked.name);
+}
+
+/** When what the card `id` shows says something else next, in milliseconds since 1970, should it. */
+export const cardChangesAt = (id: string, kept: AppKept): number | undefined => pickedFor(id, kept)?.later?.map((l) => l.at).find((at) => at > Date.now());
+
 /** What the card `id`, of `c`, shows: the card picked, opening its plugin; or how to pick one, opening the app's page
  * to, as none is or the one picked is gone; or that the app is signed out. */
 export function cardView(id: string, c: Card, kept: AppKept, say: resourceManager.ResourceManager, told?: string): CardView {
   const look = kept.look;
-  const picked = kept.picked?.[id];
-  const shown = picked === undefined ? undefined : cardsOf(kept).find((p) => p.plugin === picked.plugin && p.name === picked.name);
-  const drawn = kept.pictured?.[id];
+  const shown = pickedFor(id, kept);
+  const face = shown === undefined ? undefined : faceAt(shown, Date.now());
   let note: string | undefined = undefined;
   let opens = 'nexttodo://home';
   if (!signedIn(kept)) {
     note = say.getStringSync($r('app.string.open_to_sign_in').id);
   } else if (shown === undefined) {
-    note = say.getStringSync(picked === undefined ? $r('app.string.pick_card').id : $r('app.string.card_gone').id);
+    note = say.getStringSync(kept.picked?.[id] === undefined ? $r('app.string.pick_card').id : $r('app.string.card_gone').id);
     opens = `nexttodo://page/settings/widget?widget=${id}`;
   } else {
     opens = `nexttodo://plugin/${shown.plugin}`;
   }
-  const plugin = note === undefined && shown !== undefined ? fitted(shown, c.height, scaleOf(look)) : undefined;
-  // Not one drawn before the card changed, as on another device with the app closed here, or before another was picked.
-  if (plugin !== undefined && drawn !== undefined && drawn.plugin === shown?.plugin && drawn.html === shown?.html) {
+  const plugin = note === undefined && face !== undefined ? fitted(face, c.height, scaleOf(look)) : undefined;
+  // None as the card changed since, on another device with the app closed here, or another was picked.
+  const drawn = kept.pictures?.[id]?.find((p) => p.plugin === shown?.plugin && p.html === face?.html);
+  if (plugin !== undefined && drawn !== undefined) {
     plugin.day = drawn.day;
     plugin.night = drawn.night;
-    plugin.buttons = drawn.buttons?.map((b) => buttonOf(drawn.plugin, b));
+    plugin.buttons = drawn.buttons.map((b) => buttonOf(drawn.plugin, b));
   }
   return {
     kind: 'card',

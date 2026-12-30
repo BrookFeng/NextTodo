@@ -11,7 +11,7 @@ import { session } from "./session";
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
  * does, `nexttodo://plugin/<id>`, or a button of it a page of the plugin's, `?page=<id>&item=<item>`; the window of a plugin's
- * shortcut over the page shown, `nexttodo://shortcut/<plugin>/<id>`;
+ * shortcut over the page shown, `nexttodo://shortcut/<plugin>/<id>`, on an item of its own with `?item=<item>`;
  * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
  * with the add box focused to add to it, at an hour of the time grid too,
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
@@ -24,8 +24,9 @@ function open(url: string) {
   else if (kind === "task") navigate(`/?open=${id}`);
   else if (kind === "plugin") navigate(`/?plugin=${id.replace("?", "&")}`);
   else if (kind === "shortcut") {
-    const [, plugin, shortcut] = /^(.+)\/([^/]+)$/.exec(id) ?? [];
-    if (plugin) navigate(shortcutUrl(window.location.pathname, { plugin, shortcut }), { replace: true });
+    const [, plugin, shortcut, on] = /^(.+)\/([^/?]+)(\?.*)?$/.exec(id) ?? [];
+    const item = new URLSearchParams(on).get("item") ?? undefined;
+    if (plugin) navigate(shortcutUrl(window.location.pathname, { plugin, shortcut, item }), { replace: true });
   } else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {

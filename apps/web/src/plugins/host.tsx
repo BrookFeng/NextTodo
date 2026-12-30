@@ -384,7 +384,7 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
         if (going) inRun.current = going.run;
         return;
       }
-      if (m?.nt === "heard") return tells.current?.heard(m.id);
+      if (m?.nt === "heard") return tells.current?.heard(m.id, typeof m.error === "string" ? m.error.slice(0, 200) : undefined);
       if (m?.nt === "ran") {
         const going = runs.current.answering.get(m.id);
         if (!going) return;

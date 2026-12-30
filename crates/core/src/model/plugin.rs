@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, Manifest, MediaType, PluginVersion, TaskId};
+use super::{
+    Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, MAX_UNTIL, Manifest, MediaType, PluginVersion, TaskId,
+};
 use crate::{i18n, tr};
 
 text_enum!(
@@ -474,6 +476,30 @@ pub struct Badge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rank: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub times: Option<BadgeTimes>,
+}
+
+impl Badge {
+    /// What it says of the task's time due on `due`: how the plugin draws it says the time `text` does.
+    pub fn text_on(&self, due: Option<&Date>) -> &BadgeText {
+        due.and_then(|due| self.times.as_ref()?.0.get(due)).unwrap_or(&self.text)
+    }
+}
+
+/// What a badge says, instead of its text, of the times of a repeating task due on some days, 今年 79 岁 and 明年 80 岁: up to 60.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "BTreeMap<Date, BadgeText>")]
+#[ts(export)]
+pub struct BadgeTimes(BTreeMap<Date, BadgeText>);
+
+impl TryFrom<BTreeMap<Date, BadgeText>> for BadgeTimes {
+    type Error = String;
+
+    fn try_from(times: BTreeMap<Date, BadgeText>) -> Result<Self, String> {
+        if (1..=60).contains(&times.len()) { Ok(Self(times)) } else { Err(tr!("小标签的 times 应写 1 到 60 天")) }
+    }
 }
 
 /// A plugin's badge on a task, the user's: one for each plugin and task.
@@ -482,17 +508,8 @@ pub struct Badge {
 pub struct PluginBadge {
     pub plugin: PluginId,
     pub task: TaskId,
-    pub text: BadgeText,
-    pub color: BadgeColor,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub place: Option<BadgePlace>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub html: Option<BadgeHtml>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub rank: Option<i32>,
+    #[serde(flatten)]
+    pub badge: Badge,
 }
 
 text_type!(
@@ -621,10 +638,10 @@ impl schemars::JsonSchema for Progress {
     }
 }
 
-/// What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片).
+/// What a card says; with `html`, how the plugin draws it in place of the rest.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
-pub struct Card {
+pub struct CardFace {
     pub title: CardTitle,
     pub text: CardText,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -638,23 +655,72 @@ pub struct Card {
     pub html: Option<CardHtml>,
 }
 
+/// The user's tasks a card is of, in the order given, for phones' “接下来” widgets to list: up to 40.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "Vec<TaskId>")]
+#[ts(export)]
+pub struct CardTasks(pub Vec<TaskId>);
+
+impl TryFrom<Vec<TaskId>> for CardTasks {
+    type Error = String;
+
+    fn try_from(tasks: Vec<TaskId>) -> Result<Self, String> {
+        if tasks.len() <= 40 { Ok(Self(tasks)) } else { Err(tr!("卡片的 tasks 最多 40 个事项")) }
+    }
+}
+
+/// What a card says from `at` on, in milliseconds since 1970.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct LaterCard {
+    #[ts(type = "number")]
+    pub at: i64,
+    #[serde(flatten)]
+    pub face: CardFace,
+}
+
+/// What a card says later: up to 12 times, the first first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "Vec<LaterCard>")]
+#[ts(export)]
+pub struct LaterCards(pub Vec<LaterCard>);
+
+impl TryFrom<Vec<LaterCard>> for LaterCards {
+    type Error = String;
+
+    fn try_from(later: Vec<LaterCard>) -> Result<Self, String> {
+        let sorted = later.windows(2).all(|two| two[0].at < two[1].at);
+        if (1..=12).contains(&later.len()) && sorted && later.iter().all(|l| (0..=MAX_UNTIL).contains(&l.at)) {
+            Ok(Self(later))
+        } else {
+            Err(tr!("卡片的 later 应写 1 到 12 个时刻，从早到晚"))
+        }
+    }
+}
+
+/// What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片), and of
+/// how it will be; and the tasks it is of.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct Card {
+    #[serde(flatten)]
+    pub face: CardFace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub later: Option<LaterCards>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tasks: Option<CardTasks>,
+}
+
 /// A plugin's card, the user's: one for each plugin and name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginCard {
     pub plugin: PluginId,
     pub name: CardName,
-    pub title: CardTitle,
-    pub text: CardText,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub value: Option<CardValue>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub progress: Option<Progress>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub html: Option<CardHtml>,
+    #[serde(flatten)]
+    pub card: Card,
 }
 
 /// The most cards a plugin has.

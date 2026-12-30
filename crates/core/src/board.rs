@@ -464,6 +464,11 @@ impl<'a> Board<'a> {
         self.viewed.get(&f?).copied()
     }
 
+    /// Whether the user can change what is in folder `f`: not in one shared to view, nor in a plugin's view-only one.
+    pub fn editable(&self, f: Option<FolderId>) -> bool {
+        self.viewed(f).is_none() && self.share(f).is_none_or(|s| s.edits(self.me))
+    }
+
     /// Whether what is in folder `f` shows in `place`: anywhere but in a plugin's folder that leaves it out
     /// (docs/design/plugins/folders.md).
     pub fn shows(&self, f: Option<FolderId>, place: Show) -> bool {

@@ -261,9 +261,12 @@ export class Board {
     return this.handles.get(t);
   }
 
-  /** The plugins' badges on task `t`, in the order the plugins were installed. */
-  badges(t: TaskId): PluginBadge[] {
-    return this.badged.get(t) ?? [];
+  /** The plugins' badges on task `t`, in the order the plugins were installed: as they are of its time due on `due`, the one now
+   * without, which some say another text of (`times`), without what they are drawn as, which is of the text they have. */
+  badges(t: TaskId, due: string | undefined = this.task(t)?.due?.date): PluginBadge[] {
+    const badges = this.badged.get(t) ?? [];
+    if (due === undefined || !badges.some((b) => b.times?.[due])) return badges;
+    return badges.map((b) => (b.times?.[due] ? { ...b, text: b.times[due], html: undefined } : b));
   }
 
   /** The records of the times repeating task `t` was done, the latest first. */

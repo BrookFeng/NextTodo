@@ -189,13 +189,8 @@ enum Seen {
 /// Of the tasks a job is of alone, those still to do where they were, for it to change; all of them in the place its folder is in.
 pub fn left<'a>(job: &AiJob, board: &Board<'a>) -> Vec<&'a Task> {
     let place = |f| board.share(f).map(|s| s.folder_id);
-    let there = |t: &&'a Task| t.done_at.is_none() && editable(board, t.folder_id) && place(t.folder_id) == place(job.folder_id);
+    let there = |t: &&'a Task| t.done_at.is_none() && board.editable(t.folder_id) && place(t.folder_id) == place(job.folder_id);
     job.tasks.iter().filter_map(|&t| board.task(t)).filter(there).collect()
-}
-
-/// Whether the user can change what is in folder `f`.
-fn editable(board: &Board, f: Option<FolderId>) -> bool {
-    board.share(f).is_none_or(|s| s.edits(board.me())) && board.viewed(f).is_none()
 }
 
 /// The chat for `job`, a tidying of its folder in `snap`, or of tasks in it alone, with the user's `notes` along the way to it;
@@ -210,7 +205,7 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>, vision
     let here = |f: Option<FolderId>| board.share(f).map(|s| s.folder_id) == place;
     let tree = board.folder_tree();
     let inside: Vec<Option<FolderId>> = if alone {
-        tree.into_iter().filter(|&f| f != job.folder_id && here(f) && editable(&board, f)).collect()
+        tree.into_iter().filter(|&f| f != job.folder_id && here(f) && board.editable(f)).collect()
     } else {
         tree.into_iter().filter(|&f| f != job.folder_id && board.in_subtree(f, job.folder_id)).collect()
     };

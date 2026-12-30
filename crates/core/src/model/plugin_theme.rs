@@ -149,6 +149,16 @@ pub struct ThemeChoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub folders: Option<BTreeMap<ColorPreset, String>>,
+    /// Since 1.11, as the two after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub empty: Option<ThemeImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub header: Option<ThemeImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icons: Option<BTreeMap<IconName, PackagePath>>,
 }
 
 /// What an option changes of a theme's values, written as the theme writes them.
@@ -171,7 +181,21 @@ pub struct ThemeValues {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub folders: Option<BTreeMap<ColorPreset, String>>,
+    /// Since 1.11, as the two after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub empty: Option<ThemeImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub header: Option<ThemeImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icons: Option<BTreeMap<IconName, PackagePath>>,
 }
+
+/// The pictures for a list with nothing in it and above the titles, and the icons, of a theme or given by an option.
+#[derive(Clone, Copy)]
+struct Art<'a>(&'a Option<ThemeImages>, &'a Option<ThemeImages>, &'a Option<BTreeMap<IconName, PackagePath>>);
 
 impl ThemeOption {
     /// The ways it can be, a switch's off and on: what each changes, and what `PluginTheme::picked` calls it.
@@ -185,8 +209,8 @@ impl ThemeOption {
 
 impl ThemeChoice {
     fn values(&self) -> ThemeValues {
-        let ThemeChoice { light, dark, style, images, folders, .. } = self.clone();
-        ThemeValues { light, dark, style, images, folders }
+        let ThemeChoice { light, dark, style, images, folders, empty, header, icons, .. } = self.clone();
+        ThemeValues { light, dark, style, images, folders, empty, header, icons }
     }
 }
 
@@ -714,14 +738,28 @@ impl PluginTheme {
         self.icons.as_ref().is_some_and(|icons| icons.contains_key(&IconName::From))
     }
 
+    /// Whether it needs 1.11: options changing its pictures but the backgrounds, or its icons.
+    pub(super) fn since_1_11(&self) -> bool {
+        self.given_art().next().is_some()
+    }
+
+    /// The pictures but the backgrounds, and the icons, its options give in place of its own.
+    fn given_art(&self) -> impl Iterator<Item = Art<'_>> + Clone {
+        let options = self.options.iter().flatten();
+        let on = options.clone().flat_map(|o| &o.on).map(|v| Art(&v.empty, &v.header, &v.icons));
+        let choices = options.flat_map(|o| o.choices.iter().flatten()).map(|c| Art(&c.empty, &c.header, &c.icons));
+        on.chain(choices).filter(|Art(empty, header, icons)| empty.is_some() || header.is_some() || icons.is_some())
+    }
+
     /// Every file it names, for the package to have.
     pub fn files(&self) -> impl Iterator<Item = &PackagePath> {
+        let art = std::iter::once(Art(&self.empty, &self.header, &self.icons)).chain(self.given_art());
         self.backgrounds()
-            .chain([&self.empty, &self.header].into_iter().flatten())
+            .chain(art.clone().flat_map(|Art(empty, header, _)| empty.iter().chain(header)))
             .flat_map(|i| [&i.light, &i.dark])
             .chain(self.fonts.iter().flatten().map(|f| &f.file))
             .chain(self.sound_files())
-            .chain(self.icons.iter().flat_map(BTreeMap::values))
+            .chain(art.flat_map(|Art(_, _, icons)| icons.iter().flat_map(BTreeMap::values)))
     }
 
     /// The pictures behind the page it gives, its own and its options'.
@@ -1256,6 +1294,24 @@ mod tests {
         assert!(serde_json::from_value::<PluginTheme>(t.clone()).unwrap().since_1_4());
         t["icons"] = json!({ "home": "home.svg" });
         assert!(serde_json::from_value::<PluginTheme>(t).is_err());
+    }
+
+    #[test]
+    fn an_option_gives_pictures_and_icons_of_its_own_since_1_11() {
+        let mut t = forest();
+        t["header"] = json!({ "light": "h.webp", "dark": "h.webp" });
+        let choice = |id: &str| json!({ "id": id, "name": { "zh": id } });
+        t["options"] = json!([{ "id": "season", "name": { "zh": "季节" }, "choices": [choice("spring"), choice("winter")] }]);
+        assert!(!serde_json::from_value::<PluginTheme>(t.clone()).unwrap().since_1_11());
+        t["options"][0]["choices"][1]["header"] = json!({ "light": "snow.webp", "dark": "snow.webp" });
+        t["options"][0]["choices"][1]["icons"] = json!({ "add": "flake.svg" });
+        assert_eq!(checked(t.clone()), Ok(()));
+        let theme = serde_json::from_value::<PluginTheme>(t).unwrap();
+        assert!(theme.since_1_11());
+        let files: BTreeSet<_> = theme.files().map(PackagePath::as_str).collect();
+        assert_eq!(files, BTreeSet::from(["flake.svg", "h.webp", "snow.webp"]));
+        let winter = theme.picked(&BTreeMap::from([("season".to_owned(), "winter".to_owned())]));
+        assert_eq!(winter.header.unwrap().light.as_str(), "snow.webp");
     }
 
     #[test]

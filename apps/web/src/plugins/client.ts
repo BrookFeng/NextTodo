@@ -115,6 +115,9 @@ const MOST_LEVELS = 20;
 const told = () => send({ nt: "levels", titles: levels.map((l) => l.title) });
 const handlers = new Map<string, (args: never) => unknown>();
 
+/** What `e`, thrown by the plugin, says. */
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 async function run(id: number, action: string, args: unknown) {
   const handler = handlers.get(action);
   if (!handler) return send({ nt: "ran", id, unhandled: true });
@@ -122,16 +125,18 @@ async function run(id: number, action: string, args: unknown) {
   try {
     send({ nt: "ran", id, ok: (await handler(args as never)) ?? null });
   } catch (e) {
-    send({ nt: "ran", id, error: e instanceof Error ? e.message : String(e) });
+    send({ nt: "ran", id, error: why(e) });
   }
 }
 
-/** Calls `heard` with `value`, and says so once all they do is done. What goes wrong in one is reported as anywhere else. */
+/** Calls `heard` with `value`, and says so once all they do is done, or what went wrong in one, which is reported as anywhere else too. */
 async function hear(id: number, heard: ((value: unknown) => unknown)[], value: unknown) {
   try {
     await Promise.all(heard.map((listener) => listener(value)));
-  } finally {
     send({ nt: "heard", id });
+  } catch (e) {
+    send({ nt: "heard", id, error: why(e) });
+    throw e;
   }
 }
 
@@ -215,7 +220,7 @@ const nt: Nt = {
   },
   badges: { set: (...args: unknown[]) => call("badges.set", ...args), list: () => call("badges.list") },
   marks: { set: (...args: unknown[]) => call("marks.set", ...args), list: (from: string, to: string) => call("marks.list", from, to) },
-  cards: { set: (...args: unknown[]) => call("cards.set", ...args), list: () => call("cards.list") },
+  cards: { set: (...args: unknown[]) => call("cards.set", ...args), list: () => call("cards.list"), pin: (name) => call("cards.pin", name) },
   sidebar: { set: (page, content) => call("sidebar.set", page, content), get: (page) => call("sidebar.get", page) },
   notify: {
     schedule: (n) => call("notify.schedule", n),
@@ -228,7 +233,7 @@ const nt: Nt = {
     confirm: (text) => call("ui.confirm", text),
     pickTask: () => call("ui.pickTask"),
     pickFolder: () => call("ui.pickFolder"),
-    pickDate: () => call("ui.pickDate"),
+    pickDate: (options) => call("ui.pickDate", options),
     pickLook: (look) => call("ui.pickLook", look),
     choose: (options, { at, value }) => {
       const { x, y, width, height } = at.getBoundingClientRect();
@@ -346,7 +351,7 @@ addEventListener("keydown", (e) => {
 // One without an error is only a notice, as ui/failures.tsx has it: the ResizeObserver's, which fitting what is on the
 // page to its width often brings on, says some sizes are told in the next frame.
 addEventListener("error", (e) => e.error != null && send({ nt: "error", message: String(e.message) }));
-addEventListener("unhandledrejection", (e) => send({ nt: "error", message: String(e.reason instanceof Error ? e.reason.message : e.reason) }));
+addEventListener("unhandledrejection", (e) => send({ nt: "error", message: why(e.reason) }));
 
 addEventListener("load", () => {
   // Nothing shown, none of the room around it either.

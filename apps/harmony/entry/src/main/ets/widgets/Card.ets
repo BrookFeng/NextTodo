@@ -553,7 +553,7 @@ struct Card {
   }
 
   /** A task the “接下来” card lists, the `i`th; one ticked off shown done while it is being completed. The
-   * circle completes it, but one that can't be done yet; the rest of the row opens it. */
+   * circle completes it, but one that can't be done yet or is only to view; the rest of the row opens it. */
   @Builder
   task(v: CardView, t: Tone, r: RowTone, row: TaskRow, i: number, dark: boolean) {
     Column() {
@@ -569,7 +569,7 @@ struct Card {
         .padding({ left: EDGE })
         .align(Alignment.Start)
         .onClick(() => {
-          if (row.waiting) {
+          if (row.complete === undefined) {
             this.open(`nexttodo://task/${row.task}`);
           } else if (!row.ticked) {
             this.complete(row.complete);

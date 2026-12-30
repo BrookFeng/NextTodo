@@ -5,7 +5,7 @@ import { clock } from './Clock';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
-import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, MOST_LISTED, PluginCard, Session, Task, writtenDays } from './Kept';
+import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, MOST_LISTED, Picked, PluginCard, Session, Task, writtenDays } from './Kept';
 import { languageOf, speaking } from './Say';
 import { failed } from './RunLog';
 
@@ -114,9 +114,10 @@ class NextArgs extends ToolArgs {
   within?: number;
   due?: string;
   undated?: boolean;
-  /** The page of a filter, by its name, with what can't be done yet, as it lists. */
+  /** The page of a filter, by its name, with what can't be done yet, as it lists; or a plugin's card. */
   filter?: string;
   waiting?: boolean;
+  card?: Picked;
   limit: number;
 
   constructor(filter: Chosen, now: Date, limit: number, plugins: string[]) {
@@ -124,8 +125,13 @@ class NextArgs extends ToolArgs {
     this.within = filter.within;
     this.due = filter.due;
     this.undated = filter.undated;
-    this.filter = filter.page?.name;
-    this.waiting = filter.page === undefined ? undefined : true;
+    const page = filter.page;
+    if (page?.plugin !== undefined) {
+      this.card = { plugin: page.plugin, name: page.id };
+    } else if (page !== undefined) {
+      this.filter = page.name;
+      this.waiting = true;
+    }
     this.limit = limit;
   }
 }
@@ -159,21 +165,21 @@ interface Read<T> {
   seq: number;
 }
 
-/** Done today, back tomorrow, then at `index` in the list. */
-interface Resting extends Task {
-  index: number;
-}
-
-/** One that can't be done yet, `status` why. */
-interface Waiting extends Task {
+/** One, `status` whether it can be done now, or why not. */
+interface Listing extends Task {
   status: string;
 }
 
+/** Done today, back tomorrow, then at `index` in the list. */
+interface Resting extends Listing {
+  index: number;
+}
+
 interface NextData {
-  tasks: Task[];
+  tasks: Listing[];
   total: number;
   resting?: Resting[];
-  waiting?: Waiting[];
+  waiting?: Listing[];
   waiting_total?: number;
   next_start?: string;
 }
@@ -187,12 +193,14 @@ function tasksOf(data: NextData): Task[] {
   }
   for (const t of data.waiting ?? []) {
     t.waiting = true;
+    tasks.push(t);
+  }
+  for (const t of tasks) {
     if (t.status === 'paused') {
       // It has no deadline to make for as long.
       t.due = undefined;
       t.due_by = undefined;
     }
-    tasks.push(t);
   }
   return tasks;
 }

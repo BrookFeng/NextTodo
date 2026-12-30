@@ -1933,6 +1933,9 @@
         },
         "text": {
           "$ref": "#/$defs/BadgeText"
+        },
+        "times": {
+          "$ref": "#/$defs/BadgeTimes"
         }
       },
       "required": [
@@ -1966,6 +1969,13 @@
     "BadgeText": {
       "type": "string",
       "format": "BadgeText"
+    },
+    "BadgeTimes": {
+      "description": "What a badge says, instead of its text, of the times of a repeating task due on some days, 今年 79 岁 and 明年 80 岁: up to 60.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/BadgeText"
+      }
     },
     "BadgeUse": {
       "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu; and how their HTML looks.",
@@ -2030,14 +2040,20 @@
       ]
     },
     "Card": {
-      "description": "What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片).",
+      "description": "What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片), and of\nhow it will be; and the tasks it is of.",
       "type": "object",
       "properties": {
         "html": {
           "$ref": "#/$defs/CardHtml"
         },
+        "later": {
+          "$ref": "#/$defs/LaterCards"
+        },
         "progress": {
           "$ref": "#/$defs/Progress"
+        },
+        "tasks": {
+          "$ref": "#/$defs/CardTasks"
         },
         "text": {
           "$ref": "#/$defs/CardText"
@@ -2061,6 +2077,13 @@
     "CardName": {
       "type": "string",
       "format": "CardName"
+    },
+    "CardTasks": {
+      "description": "The user's tasks a card is of, in the order given, for phones' “接下来” widgets to list: up to 40.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/TaskId"
+      }
     },
     "CardText": {
       "type": "string",
@@ -2729,6 +2752,43 @@
         "zh",
         "en"
       ]
+    },
+    "LaterCard": {
+      "description": "What a card says from `at` on, in milliseconds since 1970.",
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "html": {
+          "$ref": "#/$defs/CardHtml"
+        },
+        "progress": {
+          "$ref": "#/$defs/Progress"
+        },
+        "text": {
+          "$ref": "#/$defs/CardText"
+        },
+        "title": {
+          "$ref": "#/$defs/CardTitle"
+        },
+        "value": {
+          "$ref": "#/$defs/CardValue"
+        }
+      },
+      "required": [
+        "at",
+        "title",
+        "text"
+      ]
+    },
+    "LaterCards": {
+      "description": "What a card says later: up to 12 times, the first first.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/LaterCard"
+      }
     },
     "Leading": {
       "type": "string",
@@ -4130,6 +4190,10 @@
             "type": "string"
           }
         },
+        "empty": {
+          "description": "Since 1.11, as the two after it.",
+          "$ref": "#/$defs/ThemeImages"
+        },
         "folders": {
           "type": "object",
           "properties": {
@@ -4174,6 +4238,87 @@
             },
             "yellow": {
               "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "header": {
+          "$ref": "#/$defs/ThemeImages"
+        },
+        "icons": {
+          "type": "object",
+          "properties": {
+            "add": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "attachment": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "back": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "calendar": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "close": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "delete": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "done": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "due": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "filter": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "folder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "from": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "graph": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "list": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "more": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "next": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "people": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "plugins": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "reminder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "repeat": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "search": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "settings": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "start": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "tag": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "undo": {
+              "$ref": "#/$defs/PackagePath"
             }
           },
           "additionalProperties": false
@@ -4377,6 +4522,10 @@
             "type": "string"
           }
         },
+        "empty": {
+          "description": "Since 1.11, as the two after it.",
+          "$ref": "#/$defs/ThemeImages"
+        },
         "folders": {
           "type": "object",
           "properties": {
@@ -4421,6 +4570,87 @@
             },
             "yellow": {
               "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "header": {
+          "$ref": "#/$defs/ThemeImages"
+        },
+        "icons": {
+          "type": "object",
+          "properties": {
+            "add": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "attachment": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "back": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "calendar": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "close": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "delete": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "done": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "due": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "filter": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "folder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "from": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "graph": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "list": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "more": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "next": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "people": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "plugins": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "reminder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "repeat": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "search": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "settings": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "start": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "tag": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "undo": {
+              "$ref": "#/$defs/PackagePath"
             }
           },
           "additionalProperties": false

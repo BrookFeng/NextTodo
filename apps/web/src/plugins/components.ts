@@ -5,6 +5,7 @@
 import { type Editing, type Toggle, editing, fit, isFormat, keysOf, reveal, sideways } from "../ui/md-edit";
 import { toggleTick } from "../ui/md-lists";
 import { still } from "../ui/motion";
+import { faceAt } from "../domain/card-face";
 import type { Data, Nt, PluginCard, SwipeAction } from "./api";
 import type { Start, ToFrame } from "./protocol";
 
@@ -200,8 +201,9 @@ function define(name: string, watched: string[], draw: (host: HTMLElement) => st
         this.redraw();
         setUp?.(this, root);
       }
-      attributeChangedCallback() {
-        this.redraw();
+      // Said again as it is, it stays: drawn anew while it is pressed, it would get no click.
+      attributeChangedCallback(_: string, was: string | null, now: string | null) {
+        if (was !== now) this.redraw();
       }
       redraw() {
         const inner = roots.get(this)?.querySelector(".in");
@@ -242,11 +244,12 @@ define(
 
 define(
   "nt-button",
-  ["variant", "disabled"],
+  ["variant", "disabled", "aria-label"],
   (h) => {
     const variant = h.getAttribute("variant");
     const look = variant === "tonal" ? "tonal" : variant === "text" || variant === "danger" ? "" : "filled";
-    return `<button class="press ${look}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`;
+    const label = h.getAttribute("aria-label");
+    return `<button class="press ${look}" ${h.hasAttribute("disabled") ? "disabled" : ""} ${label === null ? "" : `aria-label="${text(label)}"`}><slot></slot></button>`;
   },
   `:host { display: inline-flex; } .in { display: contents; }
    button { position: relative; flex: auto; min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
@@ -989,13 +992,17 @@ nt.on("data", () => {
   for (const card of shownCards) void card.draw();
 });
 
-/** Card `name` of plugin `plugin`, as NextTodo draws one (docs/ui/plugins.md#卡片): its HTML, if any, in a shadow root
+/** How often a card that says something else later looks at the time, at least: a timer stands still while a computer sleeps. */
+const LOOK_MS = 60_000;
+
+/** Card `name` of plugin `plugin`, as NextTodo draws one (docs/ui/plugins.md#卡片), as it is now: its HTML, if any, in a shadow root
  * of its own with that plugin's style sheet, which reaches nothing else; nothing where there is no such card. Opens that
  * plugin when clicked. With `read`. */
 class NtPluginCard extends HTMLElement {
   static observedAttributes = ["plugin", "name"];
   #root: ShadowRoot | undefined;
   #asked = 0;
+  #changing: ReturnType<typeof setTimeout> | undefined;
   connectedCallback() {
     shownCards.add(this);
     if (!this.#root) {
@@ -1014,17 +1021,25 @@ class NtPluginCard extends HTMLElement {
   }
   disconnectedCallback() {
     shownCards.delete(this);
+    clearTimeout(this.#changing);
   }
   attributeChangedCallback() {
     void this.draw();
+  }
+  /** Draws it again `at` then, while it shows. */
+  #changes(at: number) {
+    clearTimeout(this.#changing);
+    this.#changing = setTimeout(() => (Date.now() < at ? this.#changes(at) : void this.draw()), Math.min(at - Date.now(), LOOK_MS));
   }
   async draw() {
     if (!this.#root) return;
     const asked = ++this.#asked;
     const [plugin, name] = [this.getAttribute("plugin"), this.getAttribute("name")];
-    const c = (await (cards ??= nt.plugins.cards())).find((c) => c.plugin === plugin && c.name === name);
+    const card = (await (cards ??= nt.plugins.cards())).find((c) => c.plugin === plugin && c.name === name);
     // What later attributes asked for is on its way.
     if (asked !== this.#asked) return;
+    const { face: c, until } = card ? faceAt(card, Date.now()) : {};
+    if (until !== undefined && this.isConnected) this.#changes(until);
     const drawn = !c
       ? ""
       : `<div class="card" role="button" tabindex="0" aria-label="${text([c.title, c.value, c.text].filter(Boolean).join(nt.context.language === "en" ? ", " : "，"))}">${
@@ -1049,26 +1064,34 @@ class NtPluginCard extends HTMLElement {
       .text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
       nt-progress { margin-top: 10px; }
     </style>${drawn}`;
-    if (!c?.html) return;
+    if (!card || !c?.html) return;
     const own = this.#root.querySelector(".own")!.attachShadow({ mode: "closed" });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(c.css ?? "");
+    sheet.replaceSync(card.css ?? "");
     own.adoptedStyleSheets = [sheet];
     own.innerHTML = c.html;
-    // Its buttons that open a page or a shortcut of its plugin's: what one doing something would do is its plugin's alone to be told of.
-    for (const on of own.querySelectorAll("[data-open], [data-shortcut]")) {
+    // Its buttons that open something: what one doing something would do is for its plugin and the user alone.
+    const opens = "[data-open], [data-shortcut], [data-task]";
+    for (const on of own.querySelectorAll(opens)) {
       on.setAttribute("role", "button");
       on.setAttribute("tabindex", "0");
     }
     const open = (e: Event) => {
-      const on = e.target instanceof Element ? e.target.closest("[data-open], [data-shortcut]") : null;
+      const on = e.target instanceof Element ? e.target.closest<HTMLElement | SVGElement>(opens) : null;
       if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
       e.stopPropagation();
-      const [page, item] = [on.getAttribute("data-open"), on.getAttribute("data-item")];
+      const { open: page, shortcut, task, item } = on.dataset;
+      const { plugin } = card;
       const opened =
-        page === null ? nt.ui.go("shortcut", { plugin: c.plugin, id: on.getAttribute("data-shortcut")! }) : nt.ui.go("page", { plugin: c.plugin, id: page, ...(item !== null && { item }) });
-      opened.catch(() => nt.ui.go("plugin", { id: c.plugin }));
+        page !== undefined
+          ? nt.ui.go("page", { plugin, id: page, ...(item !== undefined && { item }) })
+          : shortcut !== undefined
+            ? nt.ui.go("shortcut", { plugin, id: shortcut, ...(item !== undefined && { item }) })
+            : nt.ui.open(task!);
+      // Gone since: a task, as NextTodo says; a page or a shortcut, to its plugin all the same.
+      const only = page === undefined && shortcut === undefined;
+      opened.catch((e: Error) => (only ? nt.ui.toast(e.message) : nt.ui.go("plugin", { id: plugin })));
     };
     own.addEventListener("click", open);
     own.addEventListener("keydown", open);

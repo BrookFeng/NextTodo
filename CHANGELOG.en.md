@@ -43,11 +43,14 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - The Next widget no longer lists repeating tasks already done today; their next time is listed from the next day on. Widgets showing "Tomorrow" or "Next 7 days" still list them.
 - The Month widget can leave out done tasks, and calendar widgets such as Month and Week the later times of repeating ones: tap the widget in "Settings → Widgets" and turn these off under "Show"; widgets on a computer's desktop have them too.
 - The Week and Timeline widgets on phones can go to the previous and next weeks: tap the ‹ › beside the title, and "Today" to come back.
+- The Next widget can list the tasks a plugin has lined up instead, the day's plan say, scrolling and ticking off as ever: open it under "Settings → Widgets" and pick the plugin's card in "What it shows".
 
 #### Plugins
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
 - When GitHub is out of reach, the community list, installing and updating plugins turn to a mirror by themselves, no longer stuck at "Checking"; for plugins the mirror doesn't have, a slow check offers to download in the browser.
+- Plugins' cards can change by themselves when the time comes, to the next class say; tasks can be completed and opened right on them; and a plugin can put its card on your phone's home screen or your desktop. These come as plugins update.
+- The plugin API is now 1.11.
 
 #### Appearance
 

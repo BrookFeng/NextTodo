@@ -476,11 +476,11 @@ function AllRow<T>({ label, ticks, set }: { label: string; ticks: Ticks<T>; set(
 function BadgeSection({ plugin, ticks, set }: { plugin: Plugin; ticks: Ticks<string>; set(to: Ticks<string>): void }) {
   const { board } = useView();
   const first = new Map<string, PluginBadge>();
-  for (const b of board.snapshot.plugin_badges)
-    if (b.plugin === plugin.id && board.task(b.task)) {
-      const was = first.get(b.text);
-      if (!was || (b.rank ?? Infinity) < (was.rank ?? Infinity)) first.set(b.text, b);
-    }
+  for (const { task } of board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id && board.task(b.task))) {
+    const b = board.badges(task).find((b) => b.plugin === plugin.id)!;
+    const was = first.get(b.text);
+    if (!was || (b.rank ?? Infinity) < (was.rank ?? Infinity)) first.set(b.text, b);
+  }
   const listed = [...first.values()].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || cmp(a.text, b.text));
   const gone = [...(ticks?.only ?? []), ...(ticks?.except ?? [])].filter((text) => !first.has(text));
   const row = (text: string, badge?: PluginBadge) => {

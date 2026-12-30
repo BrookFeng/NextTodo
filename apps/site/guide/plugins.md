@@ -102,16 +102,16 @@
 
 | 接口 | 做什么 |
 |---|---|
-| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.notifyActions`、`can.notifyWindow`、`can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`，1.3 起还有 `can.location`，1.8 起还有 `can.record`，1.10 起还有 `can.fetch`），对话框里打开时给的参数（`args`，1.2 起），页面从左栏的哪一条点开（`item`，1.6 起，见[左栏](#sidebar)），“接下来”和日历的面板所在的视图（`view`，1.5 起：“接下来”是 `{byFolder}`，日历是 `{view, date}`，`view` 是 `month`、`week`、`year`、`time`，`date` 是选中的日子），这台设备上往左、往右滑事项行做什么（`swipe`，1.5 起：`{left, right}`，各是 `done`、`reschedule`、`move`、`star`、`copy`（1.6 起）、`more`、`delete`，没设的和这个插件做不了的是 `null`）；变了时收到 `context` 事件 |
+| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.notifyActions`、`can.notifyWindow`、`can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`，1.3 起还有 `can.location`，1.8 起还有 `can.record`，1.10 起还有 `can.fetch`，1.11 起还有 `can.pin`），对话框里打开时给的参数（`args`，1.2 起），页面从左栏的哪一条点开（`item`，1.6 起，见[左栏](#sidebar)），“接下来”和日历的面板所在的视图（`view`，1.5 起：“接下来”是 `{byFolder}`，日历是 `{view, date}`，`view` 是 `month`、`week`、`year`、`time`，`date` 是选中的日子），这台设备上往左、往右滑事项行做什么（`swipe`，1.5 起：`{left, right}`，各是 `done`、`reschedule`、`move`、`star`、`copy`（1.6 起）、`more`、`delete`，没设的和这个插件做不了的是 `null`）；变了时收到 `context` 事件 |
 | `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs`、插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）和 AI 整理的请求 `ai_jobs`；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；新建的 ID 不是 `nt.id()` 那样的当场报错；往归档的文件夹（`archived_at`，上级归档了的也算）里添加、移入的报错，先在同一组里恢复它的可以；要 `write`，只改自己的文件夹的不要。1.2 起还能改附件（`attachment.update`、`attachment.delete`，要 `attach`）、账号的设置（`prefs.set`，要 `settings`）、共享（`share.*`，要 `share`）和 AI 整理的请求（`ai_job.*`，要 `ai` 和 `write`，还要这台设备上开着 AI 整理），在自己的文件夹里也要这些权限；`share.*` 要单独提交，直接交给服务端，要联网，等服务端存下才返回，这台设备上的数据随后同步过来，还没同步上去的改动服务端还不知道（比如刚建的文件夹）。重复里的 `cycle_from`、`weeks`、`nth` 和 `legal` 时的 `days` 1.5 起 |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
-| `nt.badges` | `set(事项 ID, {text, color, place?, html?, rank?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），`"end"` 放在行的最右边，`"below"` 是行下面整宽的一条（1.5 起），不给是同标签一起；`html` 是插件自己画的样子，最多 1024 字节，见[事项上的内容](#事项上的内容)（1.5 起）；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
+| `nt.badges` | `set(事项 ID, {text, color, place?, html?, rank?, times?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），`"end"` 放在行的最右边，`"below"` 是行下面整宽的一条（1.5 起），不给是同标签一起；`html` 是插件自己画的样子，最多 1024 字节，见[事项上的内容](#事项上的内容)（1.5 起）；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`times` 是重复事项的每一次写的字，见[事项上的内容](#事项上的内容)（1.11 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，日子是 `YYYY-MM-DD`，`color` 同小标签；`null` 去掉；`set({日子: 标记或 null, …})` 一次给多天，最多 1000 天；`list(从, 到)` 列出这几天加过的。每个插件最多 2000 天；一天有标签的日历标记或几个插件的标记时只写一个，标签的在前，再按插件装上的先后（接口 1.2 起） |
-| `nt.notify` | `schedule({id, at, title, body, actions, card, window})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
-| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin, item}`，不写 `plugin` 是自己的，`item` 是[左栏](#sidebar)里的哪一条，1.6 起）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），1.10 起还有[快捷入口](#shortcuts)（`"shortcut"`，`{id, plugin}`），`showKeyboard()` 给输入框焦点以后在 Android 上叫出键盘（1.10 起），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`swipe(事项 ID, "left" 或 "right", {at})` 做这台设备上往这边滑事项行做的事，“以后再做”“更多”的菜单挂在元素 `at` 下面，除了复制标题和“更多”都要 `write`，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题，1.9 起还能播插件自己的[声音](#sounds)（这四个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
+| `nt.notify` | `schedule({id, at, title, body, actions, card, window, open})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
+| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板（`pickDate({value})` 从这一天开始选，1.11 起），`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，1.11 起也能打开别的应用的链接（`obsidian://…`），`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin, item}`，不写 `plugin` 是自己的，`item` 是[左栏](#sidebar)里的哪一条，1.6 起）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），1.10 起还有[快捷入口](#shortcuts)（`"shortcut"`，`{id, plugin, item}`，`item` 1.11 起），`showKeyboard()` 给输入框焦点以后在 Android 上叫出键盘（1.10 起），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`swipe(事项 ID, "left" 或 "right", {at})` 做这台设备上往这边滑事项行做的事，“以后再做”“更多”的菜单挂在元素 `at` 下面，除了复制标题和“更多”都要 `write`，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题，1.9 起还能播插件自己的[声音](#sounds)（这四个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
 | `nt.filter` | 这台设备上“接下来”和日历的筛选：`get("next")`、`get("calendar")` 得到它，`set(页面, 筛选)` 换掉它，同用户在筛选弹窗里选；格式同保存的筛选，只是没有 `name`：`{folders, except_folders, starred, tags, except_tags, badges, except_badges}`，1.6 起还有 `due`（`today` 已逾期和今天截止的，`tomorrow` 明天，`week` 7 天内，`none` 没有截止的；日历不按它筛选）和 `direct`（`true` 时不含子文件夹），1.10 起还有 `days`（`week` 是几天内，不写是 7）和 `undated`（`true` 时没有截止的也列），都可以不写，`{}` 是全部；变了时收到 `filter` 事件。比如在“接下来”顶部的面板里画一排标签，点了筛选。要 `read`，选了范围的不能用。1.5 起 |
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”，1.4 起截止带时段的写成“12月21日 14:00–15:00”；`markdown(文字)` 按事项描述的写法转成 HTML |
@@ -172,13 +172,21 @@ await nt.badges.set(badges);
 
 - 每个小标签画在自己的 shadow root 里，只管得到里面；行上的最高一行字，`below` 的最高三行字，超出的截掉。
 - 只留排版的标签（`span`、`div`、`b`、`i`、`img`、`progress`、`meter` 这类）和 `class`、`style`、`data-action`，脚本和别的去掉；图片只能是 `data:image/` 的。1.6 起也能直接写 `<svg>` 画图：形状、文字和渐变，不能有链接、动画和别处的内容。样式里不能从网上加载东西：带 `url(` 的只留 `data:` 的，`@import`、`@font-face` 和 `:host` 的规则去掉。能用主题变量里的颜色和字体，如 `var(--nt-primary)`。
-- 点：带 `data-action` 的元素能点，后台收到 `badge.action` 事件 `{task, action}`，点别处照旧打开事项。要有后台。
+- 点：带 `data-action` 的元素能点，后台收到 `badge.action` 事件 `{task, action}`，点别处照旧打开事项。要有后台。没做成时抛出错误，1.11 起会提示用户，同[卡片上的按钮](#card-buttons)。
+- 重复事项每一次写的不一样时（1.11 起），用 `times` 按每一次的截止日期写：生日今年 79 岁、明年 80 岁，日历里翻到明年就是 80 岁，这一次做完了也接着对。最多 60 天，没写到的日子用 `text`；写到的只画这几个字，不画 `html`。
 
 ```ts
 // 后台：点行上的 ▶ 开始这个事项的番茄钟
 nt.on("badge.action", ({ task, action }) => {
   if (action === "start") void start(task);
 });
+```
+
+```ts
+// 每年重复的生日，往后写 20 年；`nt.dates.times` 按重复规则算出每一次，农历的也对
+const last = `${Number(t.due.date.slice(0, 4)) + 20}${t.due.date.slice(4)}`;
+const times = Object.fromEntries((await nt.dates.times(t.due, t.due.date, last)).slice(0, 60).map((d) => [d, `${Number(d.slice(0, 4)) - born} 岁`]));
+await nt.badges.set(t.id, { text: "生日", color: "primary", place: "title", times });
 ```
 
 ### 卡片
@@ -201,12 +209,12 @@ for (const { plugin, name } of chosen) {
 }
 ```
 
-- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 16 KB，1.5 是 4 KB），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
+- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 16 KB，1.5 是 4 KB），1.11 起还有 `later`（[之后的样子](#card-later)）和 `tasks`（[带着的事项](#card-tasks)），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
 - `<nt-plugin-card>` 按当前的主题画：一块同 `<nt-card>` 的底，上面是标题、值、说明和进度条；宽度跟着所在的地方，高度跟着内容，可以给它定高度。点了打开发布它的插件。没有这张卡片的（没装、停用了、去掉了）什么都不画。
-- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件，见[自己设计卡片](#card-design)。带 `data-action`（1.7 起）、`data-open`（1.9 起）的元素是按钮，见[卡片上的按钮](#card-buttons)。
+- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件，见[自己设计卡片](#card-design)。带 `data-action`（1.7 起）、`data-open`（1.9 起）、`data-task` 和 `data-done`（1.11 起）这些的元素是按钮，见[卡片上的按钮](#card-buttons)。
 - 要自己画的用 `nt.plugins.cards()` 的数据：`html` 和 `css` 已经净化过，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时收到 `data`。
 - 卡片要同步，写入算进每分钟 60 次里：不要每秒去改它，倒计时写成几点结束。几台设备都在记的，后台里要定时重算，见[数据怎么设计](#数据怎么设计)的“几台设备同时写”。
-- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，电脑的菜单栏小窗和桌面小组件的“插件卡片”视图默认显示全部，用户可以去掉几张。agent 用 `cards` 读到它们。
+- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，电脑的菜单栏小窗和桌面小组件的“插件卡片”视图默认显示全部，用户可以去掉几张。1.11 起，用户点了你页面里的按钮，`await nt.cards.pin("today")` 就能把一张放到桌面上，返回放上了没有：手机由桌面问用户，电脑由 NextTodo 问。iPhone、网页和 Linux 上没有，先看 `nt.context.can.pin`，是 `false` 的不显示这个按钮。agent 用 `cards` 读到它们。
 
 #### 自己设计卡片 {#card-design}
 
@@ -260,7 +268,7 @@ await nt.cards.set("week", { title: "本周专注", value: `${today} 分钟`, te
 
 #### 卡片上的按钮 {#card-buttons}
 
-按钮有三种：点了打开你的某一页，点了弹出一个小窗口，和点了直接做。
+按钮有几种：点了打开你的某一页、弹出一个小窗口、打开一个事项，和点了直接做：勾掉一个事项，或者交给你的后台。
 
 **打开某一页**：1.9 起，在 `html` 里给元素写上 `data-open`，值是 `plugin.json` 里一个页面的 `id`（没有的，`nt.cards.set` 报错），点了直接打开这一页，不用先打开插件再点一次。再写上 `data-item`（最多 64 个字），页面从 `nt.context.item` 读到，同[左栏](#sidebar)里的一条。比如一张便签卡片，“＋”是新建，每条打开那一条：
 
@@ -279,7 +287,15 @@ nt.on("context", (c) => show(c.item)); // 页面已经开着时，从卡片再�
 
 不要后台；小组件（鸿蒙的也行）、菜单栏小窗和别的插件的页面里都能点。更早的 NextTodo 不认识它，点了同点卡片，打开你的第一个页面，所以只为它不用把 `api` 提到 1.9。
 
-**弹出小窗口**：1.10 起，元素写上 `data-shortcut`，值是 `plugin.json` 里一个[快捷入口](#shortcuts)的 `id`，点了弹出它：要打几个字、选一下的用它，Android 上不离开桌面。能点的地方同上。
+**弹出小窗口**：1.10 起，元素写上 `data-shortcut`，值是 `plugin.json` 里一个[快捷入口](#shortcuts)的 `id`，点了弹出它：要打几个字、选一下的用它，Android 上不离开桌面。能点的地方同上。1.11 起也能写 `data-item`，窗口从 `nt.context.item` 读到：几个习惯各有一个“＋”，弹出同一个窗口，记的是点的那一个。
+
+**打开、勾掉一个事项**：1.11 起，元素写上 `data-task`，值是事项的 ID，点了打开它的详情，能点的地方同 `data-open`。写上 `data-done` 的，点了把它标为完成，同点事项的圆圈，不用你的后台，要 `write`；能点的地方同下面的 `data-action`。重复的事项一定要写上 `data-due`，值是画卡片时这一次的截止日期，没写的点了不勾：卡片旧了，这一次早就做完了，也不会把下一次勾掉。用户给你的插件选定了文件夹的，不在里面的事项也不勾。
+
+```ts
+const row = (t) => `<div class="row"><i data-done="${t.id}"${t.due ? ` data-due="${t.due.date}"` : ""} aria-label="完成"></i><span data-task="${t.id}">${safe(t.title)}</span></div>`;
+```
+
+勾掉以后，电脑上你的后台照常收到 `changed`；Android 上 App 没开着时，会为这一下把你的后台加载起来，发一次 `card.refresh`：两处都重新画一遍卡片。
 
 **不打开 App 就做**：1.7 起，元素写上 `data-action`，它在 Android 的小组件、电脑的菜单栏小窗和桌面小组件里就是按钮，打一次卡、开始和暂停番茄钟。谁来做：插件的后台，它收到 `card.action`。比如一张数喝了几杯水的卡片：
 
@@ -318,11 +334,30 @@ await putCard();
 - 改完数据，自己用 `nt.cards.set` 换上新的卡片，换了用户才看得到变化。处理函数返回 Promise，做完才算完：手机上 App 可能没开着，后台是为这一下临时加载的，返回以后随时会停下，别把事情留到 `setTimeout` 里做。最多 8 秒。
 - 在一台设备上连着点几下，一个做完才给下一个，读了再写不会少算。几台设备各点各的（有的还没联网），要靠一件事记一个键，见[数据怎么设计](#数据怎么设计)的“几台设备同时写”。
 - 按钮写它做什么，不写“切换”：没打卡的写 `check …`，打了的写 `clear …`。卡片可能是几分钟前画的，照它写的做，用户点两下也不会又取消。
+- 做不成时抛出错误，把原因写给用户看：`throw new Error("已有正在进行的专注，先结束它")`。1.11 起，点的那个地方会提示“番茄钟：已有正在进行的专注，先结束它”；什么也不说，用户只看到点了没反应。
 - 临时加载的后台没有界面，`nt.ui.confirm` 这类弹不出来：不能反悔的、要用户选的，用 `data-open` 打开你的页面去做。
 - 按钮要手指点得准：宽、高至少 32，之间留空。只有符号的写 `aria-label`，读屏读它。
 - 鸿蒙的小组件里不起作用，点了打开插件：那里没有界面时运行不了网页。别的插件的页面里也是：那里的点击可能是那个插件自己发出的。
 
-**跟着时间变**：App 没开着时，你的后台没在运行，卡片停在上次的样子。Android 的小组件上放着你的卡片时，过了零点、你的插件的[通知](#通知)弹出时，后台会收到 `card.refresh`（1.7 起；App 没开着时也是临时加载）：把卡片换成现在的，同上面的例子。别的时候没有人叫，所以倒计时写成“到 15:25”，不写还剩几分钟；电脑上后台一直开着，每分钟看一次就行。
+#### 跟着时间变 {#card-later}
+
+App 没开着时，你的后台没在运行，卡片停在上次的样子。Android 的小组件上放着你的卡片时，过了零点、你的插件的[通知](#通知)弹出时，后台会收到 `card.refresh`（1.7 起；App 没开着时也是临时加载）：把卡片换成现在的，同上面的例子。别的时候没有人叫，所以倒计时写成“到 15:25”，不写还剩几分钟；电脑上后台一直开着，每分钟看一次就行。
+
+几点换成什么早就知道的，1.11 起一次写好，`later` 里 1 到 12 个，按 `at`（Unix 毫秒）从早到晚，到点由 NextTodo 换上，App 不用开着。比如课表：
+
+```ts
+const says = (c) => ({ title: "课表", value: c.time, text: `${c.name}，${c.room}`, html: draw(c) });
+await nt.cards.set("next", {
+  ...says(today[0]),
+  later: [...today.slice(1).map((c, i) => ({ at: today[i].end, ...says(c) })), { at: today.at(-1).end, title: "课表", text: "今天的课上完了" }],
+});
+```
+
+Android 上没允许精确闹钟的最多晚十分钟，鸿蒙上最多晚五分钟。
+
+#### 带着事项 {#card-tasks}
+
+手机的小组件里卡片是一张图，不能滚动。一长串事项写进 `tasks`（最多 40 个 ID，1.11 起），用户就能在“接下来”小组件的“显示内容”里选你的这张卡片，照你给的先后列出它们，滚动、勾选、打开都是现成的，鸿蒙的卡片上也能勾。没做完的才列，做完的不用你去掉。
 
 ### 左栏 {#sidebar}
 
@@ -377,7 +412,7 @@ nt.on("context", show);
 - Android：长按 App 图标的菜单，也能拖到桌面上单独成一个图标。窗口从底部升起，盖在正在用的 App 上面。
 - iPhone 和 iPad：长按 App 图标的菜单，先打开 NextTodo 再弹出它。
 - 电脑：右键点菜单栏（托盘）图标的菜单，在小窗里弹出。
-- 哪里都有的：卡片上的[按钮](#card-buttons)，和你自己的页面里 `nt.ui.go("shortcut", { id: "add" })`。鸿蒙和网页上只有这两种。
+- 哪里都有的：卡片上的[按钮](#card-buttons)，和你自己的页面里 `nt.ui.go("shortcut", { id: "add" })`。鸿蒙和网页上只有这两种。1.11 起，这两种都能带上是哪一项（`data-item`、`item`），窗口从 `nt.context.item` 读到。
 
 里面就是你的 HTML，标题和关闭按钮是 NextTodo 的：
 
@@ -423,7 +458,7 @@ saveButton.onclick = async () => {
 
 ### 通知
 
-`nt.notify.schedule({id, at, title, body, actions, card, window})`：`id` 是你定的，同一个 `id` 再排一次就换掉前一条；`at` 是 Unix 毫秒，最晚 30 天后，早于现在的（比如 `Date.now()`）现在就发；`title` 最多 100 字，`body` 最多 500 字，纯文本。每个插件在一台设备上最多排着 20 条。`nt.notify.list()` 列出这台设备上还排着的，后台重新启动时用它对照：之前排的有哪些已经不要了。通知写明是哪个插件的，点开打开插件的第一个页面；用户打开了“隐藏通知内容”时只写插件的名字。
+`nt.notify.schedule({id, at, title, body, actions, card, window, open})`：`id` 是你定的，同一个 `id` 再排一次就换掉前一条；`at` 是 Unix 毫秒，最晚 30 天后，早于现在的（比如 `Date.now()`）现在就发；`title` 最多 100 字，`body` 最多 500 字，纯文本。每个插件在一台设备上最多排着 20 条。`nt.notify.list()` 列出这台设备上还排着的，后台重新启动时用它对照：之前排的有哪些已经不要了。通知写明是哪个插件的，点开打开插件的第一个页面，1.11 起能用 `open: {page, item}` 指定是哪一页、哪一条，页面从 `nt.context.item` 读到；用户打开了“隐藏通知内容”时只写插件的名字。
 
 `actions` 是通知上的按钮（1.2 起），最多两个 `{action, title}`：`action` 是你定的，1 到 32 字，同一条里不重复；`title` 1 到 20 字；两个都只写一行，不能全是空白。点按钮打开 NextTodo（电脑的卡片上不打开），后台收到 `notification` 事件 `{id, action}`；点通知本身打开插件的页面，后台也收到，`action` 是 `null`。点过的通知收起，不再在这台设备上弹出。后台没在运行时，等它加载好再交给它；那条通知已经取消或换成了新的一条时不再交。带按钮的插件要有后台。按钮在 Android、iOS 的通知和电脑的弹窗提醒卡片上有，先看 `nt.context.can.notifyActions`，没有的地方通知照常发、不带按钮；“隐藏通知内容”打开时也不带。
 
@@ -792,7 +827,7 @@ nt.actions.handle("books", async () =>
   | 组件 | 用途 | 属性、插槽和事件 |
   |---|---|---|
   | `<nt-card>` | 一组（1.2 起）：上面一行小标题，一张卡片，下面的小字；里面放 `<nt-row>`；只放 `<nt-task>` 时，主题的事项行是一项一张小卡片的，这里也是（1.3 起） | `label`；插槽 `note` |
-  | `<nt-button>` | 按钮 | `variant`：`tonal`、`text`、`danger` |
+  | `<nt-button>` | 按钮 | `variant`：`tonal`、`text`、`danger`；只有图标的写 `aria-label`（1.11 起），读屏读它 |
   | `<nt-row>` | 列表的一行 | `clickable`、`chevron`；插槽 `sub`、`end` |
   | `<nt-switch>` | 开关 | `checked`；`change` |
   | `<nt-segmented>` | 分段选择，其中放 `<option>` | `value`；`change` |
@@ -1004,7 +1039,7 @@ npm run build
 ]
 ```
 
-最多 8 个，每个是开关或几选一：开关写 `on`，是打开时改的值，默认关；几选一写 `choices`，2 到 8 项，第一项是默认。改的值可以写 `light`、`dark`、`style`、`images`、`folders`，写法同主题本身，选了就盖在主题的值上：对象逐项合并（上面的“紧凑”只改 `density`，`look` 照主题的），别的整个换掉；几个选项改了同一项的，按 `options` 里写的顺序盖，后面的为准。各项合起来最多 256 种组合，主题本身和每种组合都要看得清、成组给全，`npm run check` 每种都查，不合的写明是哪几个选项。
+最多 8 个，每个是开关或几选一：开关写 `on`，是打开时改的值，默认关；几选一写 `choices`，2 到 8 项，第一项是默认。改的值可以写 `light`、`dark`、`style`、`images`、`folders`，1.11 起还有 `header`、`empty`、`icons`，写法同主题本身，选了就盖在主题的值上：对象逐项合并（上面的“紧凑”只改 `density`，`look` 照主题的），别的整个换掉；几个选项改了同一项的，按 `options` 里写的顺序盖，后面的为准。各项合起来最多 256 种组合，主题本身和每种组合都要看得清、成组给全，`npm run check` 每种都查，不合的写明是哪几个选项。
 
 ## 各端的差别
 

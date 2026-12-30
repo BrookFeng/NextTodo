@@ -25,7 +25,16 @@ fn picks_go_over_a_themes_values() {
     let shared: Shared = serde_json::from_str(include_str!("../../../fixtures/theme-options.json")).unwrap();
     for c in shared.cases {
         let t = shared.theme.picked(&c.picks);
-        let values = ThemeValues { light: Some(t.light), dark: Some(t.dark), style: t.style, images: t.images, folders: t.folders };
+        let values = ThemeValues {
+            light: Some(t.light),
+            dark: Some(t.dark),
+            style: t.style,
+            images: t.images,
+            folders: t.folders,
+            empty: t.empty,
+            header: t.header,
+            icons: t.icons,
+        };
         assert_eq!(serde_json::to_value(values).unwrap(), c.values, "{}", c.name);
     }
 }

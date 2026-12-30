@@ -56,7 +56,8 @@ export interface Context {
   /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
   args?: Json;
   /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`), or the `data-item` of a button of its
-   * card; a `context` event as it is opened by another, or by its own, none then. Since 1.6. */
+   * card, or a notification's `open`; a `context` event as it is opened by another, or by its own, none then. Since 1.6;
+   * a shortcut's window has the `data-item` it was opened by since 1.11. */
   item?: string;
   /** The user signed in. */
   user: string;
@@ -67,10 +68,11 @@ export interface Context {
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
   /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3, `record` since 1.8,
-   * `fetch`, whether `nt.fetch` works here, since 1.10.
+   * `fetch`, whether `nt.fetch` works here, since 1.10; `pin`, whether a card can be put on the home screen or the desktop from
+   * here, since 1.11.
    * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
    * window (`Notification.window`). */
-  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean; fetch: boolean };
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean; fetch: boolean; pin: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
    * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
@@ -124,7 +126,8 @@ export interface Changed {
 /** One of NextTodo's pages `nt.ui.go` opens, with what it opens on: the calendar on a day, today without; the search with
  * words in its field; a page of a plugin running here, this one's without `plugin`, by an item of it in the sidebar with
  * `item` (since 1.6); a plugin as its notifications open it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5);
- * the small window of a shortcut in plugin.json's `shortcuts`, over the page NextTodo is on, of this plugin without `plugin` (since 1.10). */
+ * the small window of a shortcut in plugin.json's `shortcuts`, over the page NextTodo is on, of this plugin without `plugin` (since 1.10),
+ * by an item of its own with `item` (since 1.11). */
 export type GoTo =
   | ["next"]
   | ["calendar", { date?: string }?]
@@ -132,7 +135,7 @@ export type GoTo =
   | ["search", { text?: string }?]
   | ["page", { id: string; plugin?: PluginId; item?: string }]
   | ["plugin", { id: PluginId }]
-  | ["shortcut", { id: string; plugin?: PluginId }];
+  | ["shortcut", { id: string; plugin?: PluginId; item?: string }];
 
 /** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
  * a working day made up for one. Each as far as the tables go. */
@@ -187,11 +190,24 @@ export interface Badge {
   html?: string;
   /** What the task sorts by where the user lists a folder by this plugin's badges, the smallest first; an integer. */
   rank?: number;
+  /** What it says instead of `text`, drawn by NextTodo then, of the times of a repeating task due on some days, `YYYY-MM-DD`:
+   * “79 岁” this year and “80 岁” the next, in the calendar and once this one is done. 60 at most. Since 1.11. */
+  times?: Record<string, string>;
 }
 
 /** What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片).
  * Synced, its writes counted as the others: not for what changes every second. Since 1.5. */
-export interface Card {
+export interface Card extends CardFace {
+  /** What it says from some times on (`at`, in milliseconds since 1970), the first first, 12 at most: the next class, or that the day
+   * is over. It changes by itself then, in the widgets too, with nothing of the plugin's running. Since 1.11. */
+  later?: ({ at: number } & CardFace)[];
+  /** The user's tasks it is of, in this order, 40 at most: phones' “接下来” widgets can list them, the user picking the card there,
+   * to scroll and to tick off. Since 1.11. */
+  tasks?: TaskId[];
+}
+
+/** What a card says. */
+export interface CardFace {
   /** 1 to 20 characters on one line. */
   title: string;
   /** 1 to 200 characters, lines and all; read out with `title` and `value`, where `html` is drawn too. */
@@ -205,7 +221,10 @@ export interface Card {
    * Elements with `data-action` the background hears tapped in NextTodo's widgets, `card.action`, since 1.7; not on
    * another plugin's page, whose clicks may be its own. Tapped anywhere, those with `data-open`, the id of one of the
    * plugin's pages, open it, `nt.context.item` being their `data-item`, up to 64 characters, since 1.9; and those with
-   * `data-shortcut` the window of that one of its `shortcuts`, on Android without NextTodo, since 1.10. */
+   * `data-shortcut` the window of that one of its `shortcuts`, on Android without NextTodo, since 1.10, with a `data-item` too since
+   * 1.11. Since 1.11, those with `data-task`, a task's ID, open its details; and those with `data-done`, a task's ID, with
+   * `write` and where `data-action` works, mark it done as its circle does, no background needed: only while it is due on
+   * `data-due`, `YYYY-MM-DD`, for one that repeats, not to do the next time by a card behind. */
   html?: string;
 }
 
@@ -254,6 +273,9 @@ export interface Notification {
    * slept, nor while the user is in NextTodo already; on the page it is on where something is typed or asked there.
    * For what the user should stop for, only where the user turned it on in the plugin's settings. Since 1.2. */
   window?: boolean;
+  /** The page of the plugin's tapping it opens, by its id in plugin.json, not its first; on `item`, `nt.context.item` there.
+   * Since 1.11. */
+  open?: { page: string; item?: string };
 }
 
 export interface NotificationAction {
@@ -313,7 +335,8 @@ export interface Events {
   "badge.action": { task: TaskId; action: string };
   /** An element with `data-action` tapped in its card `card`, in a widget or the menu bar panel of this device: in the
    * background alone, which a phone may have started for it with the app closed. What comes of it is waited for by the
-   * promise the listener returns, before the widget shows the card anew. Since 1.7. */
+   * promise the listener returns, before the widget shows the card anew; since 1.11, one it rejects with an error tells the user
+   * its `message`, where the button was tapped. Since 1.7. */
   "card.action": { card: string; action: string };
   /** Its cards in this phone's widgets are to be as they are now, put up with `nt.cards.set`: midnight has passed, or a
    * notification of its came due. In the background alone, started for it and waited for as for `card.action`; on Android
@@ -376,6 +399,10 @@ export interface Nt {
     /** Several at once, a single write. */
     set(cards: Record<string, Card | null>): Promise<void>;
     list(): Promise<{ name: string; card: Card }[]>;
+    /** Puts its card `name` on the phone's home screen, or a computer's desktop, as a widget: a phone asks the user, HarmonyOS's in
+     * a page of its own to pick “插件卡片” in. Whether it was put there. Only as the user has just tapped for it in the plugin,
+     * where `context.can.pin`; `not_found` with no such card. Since 1.11. */
+    pin(name: string): Promise<boolean>;
   };
   /** What it has in the sidebar on the item of its page `page`, by the page's id in plugin.json. Since 1.6. */
   sidebar: {
@@ -397,8 +424,8 @@ export interface Nt {
     confirm(text: string): Promise<boolean>;
     pickTask(): Promise<TaskId | null>;
     pickFolder(): Promise<FolderId | null>;
-    /** A day, `YYYY-MM-DD`. */
-    pickDate(): Promise<string | null>;
+    /** A day, `YYYY-MM-DD`; from `value`, today without, since 1.11. */
+    pickDate(options?: { value?: string }): Promise<string | null>;
     /** A colour and an icon as folders have them, `<nt-glyph>` draws, chosen in NextTodo's own dialog, starting
      * from those given, with `name` (not blank, at most 100 characters) in it; `null` when cancelled, or when
      * another of NextTodo's pickers or menus is still open. Since 1.2. */
@@ -406,7 +433,7 @@ export interface Nt {
     /** One of `options`, the `value` of the one chosen, from NextTodo's dropdown menu under element `at`;
      * `value` is ticked. `null` when none is. */
     choose(options: { value: string; label: string }[], how: { at: Element; value?: string }): Promise<string | null>;
-    /** In the system's browser. */
+    /** In the system's browser, once the user agrees; since 1.11 another app's link too, `obsidian://…`, in that app. */
     openUrl(url: string): Promise<void>;
     /** Closes the dialog the plugin is in: a menu item's, a shortcut's window, or one of its own, whose opener `result` goes to
      * (JSON, up to 100 KB; `null` without it). */

@@ -13,7 +13,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{asked_of_days, title_badges};
+use super::{asked_of_days, badges_view, title_badges};
 use crate::error::ApiError;
 use crate::reminders::Local;
 use crate::store;
@@ -158,23 +158,23 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     }
     let text = lines.join("\n");
     // Of a shared folder's, one someone else is to do, or in one the user can only view, a plugin's too.
-    let task_view = |b: &Board, t: &Task| {
+    let task_view = |b: &Board, t: &Task, later: Option<&Date>| {
         let mut v = task_view(b, t);
         if !b.mine(t) {
             v["mine"] = false.into();
         }
-        if b.share(t.folder_id).is_some_and(|s| !s.edits(b.me())) || b.viewed(t.folder_id).is_some() {
+        if !b.editable(t.folder_id) {
             v["editable"] = false.into();
         }
         if let Some(g) = badges.get(&t.id) {
-            v["badges"] = json!(g);
+            v["badges"] = badges_view(g, later.or(t.due.as_ref().map(|d| &d.date)));
         }
         v
     };
     // A later time, due `on`: when it can be done from and its span's start, moved on with its due as
     // completing would move them.
     let view = |t: &Task, on: Option<&Date>| {
-        let mut v = task_view(&b, t);
+        let mut v = task_view(&b, t, on);
         if let (Some(date), Some(due)) = (on, &t.due) {
             v["later"] = true.into();
             v["later_due"] = json!(date);
@@ -193,13 +193,13 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let overdue: Vec<Value> = agenda.overdue.iter().map(|t| view(t, None)).collect();
     let done_view = |d: &DoneOn| match d.record {
         Some(r) => {
-            let mut v = task_view(&b, &time_done(d.task, r));
+            let mut v = task_view(&b, &time_done(d.task, r), None);
             // The day is all that is known of when.
             v.as_object_mut().expect("a task's data").remove("done_at");
             v["done_on"] = json!(r.done);
             v
         }
-        None => task_view(&b, d.task),
+        None => task_view(&b, d.task, None),
     };
     let days: Vec<Value> = dates
         .iter()

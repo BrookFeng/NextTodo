@@ -19,7 +19,7 @@ pub use task::{attachment, attachments, show};
 use std::collections::HashMap;
 
 use nexttodo_core::board::{Board, Snapshot};
-use nexttodo_core::model::{BadgePlace, ByDue, Enabled, FilterState, Filters, Package, Picks, PluginId, Share, TaskId};
+use nexttodo_core::model::{BadgePlace, ByDue, Date, Enabled, FilterState, Filters, Package, Picks, PluginBadge, PluginId, Share, TaskId};
 use nexttodo_core::{filter, i18n, tr};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -63,14 +63,19 @@ fn shared(b: &Board, share: &Share) -> (String, Value) {
 
 /// What `plugins` put right after each task's title, in their order, for the widgets to draw
 /// (docs/design/plugins/runtime.md).
-fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Value>> {
-    let mut by: HashMap<TaskId, Vec<Value>> = HashMap::new();
+fn title_badges<'a>(snap: &'a Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<&'a PluginBadge>> {
+    let mut by: HashMap<TaskId, Vec<&PluginBadge>> = HashMap::new();
     for p in plugins {
-        for g in snap.plugin_badges.iter().filter(|g| g.plugin == *p && g.place == Some(BadgePlace::Title)) {
-            by.entry(g.task).or_default().push(json!({ "plugin": g.plugin, "text": g.text, "color": g.color }));
+        for g in snap.plugin_badges.iter().filter(|g| g.plugin == *p && g.badge.place == Some(BadgePlace::Title)) {
+            by.entry(g.task).or_default().push(g);
         }
     }
     by
+}
+
+/// Those `badges` on the time of their task due on `due`.
+fn badges_view(badges: &[&PluginBadge], due: Option<&Date>) -> Value {
+    badges.iter().map(|g| json!({ "plugin": g.plugin, "text": g.badge.text_on(due), "color": g.badge.color })).collect()
 }
 
 /// What is asked for, as a filter, and by when that is to be done and in which state, as a filter's page has them: what a

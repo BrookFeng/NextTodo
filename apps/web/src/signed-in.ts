@@ -376,14 +376,17 @@ export class Session {
   /** Connects anew: once the copy here has all the server has by then, or the server is found out of reach. */
   async catchUp() {
     this.socket.reconnect();
-    await this.until(() => this.connection !== "connecting");
+    await this.connected();
   }
+
+  /** Once the copy here has what the server had as it connected, or the server is found out of reach; at once while it is either. */
+  connected = () => this.until(() => this.connection !== "connecting");
 
   /** Once caught up with the server, or found it can't be for now. The app's own server syncing through a
    * drive catches up with the other devices after the page does with it: then once it has read in what
    * the drive has, and the page has what it read. */
   private settled = async () => {
-    await this.until(() => this.connection !== "connecting");
+    await this.connected();
     if (connectedLocally() && this.connection === "online") await this.throughDrive();
   };
 

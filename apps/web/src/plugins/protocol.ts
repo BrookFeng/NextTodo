@@ -56,8 +56,8 @@ export type FromFrame =
   | { nt: "ran"; id: number; ok: unknown }
   | { nt: "ran"; id: number; error: string }
   | { nt: "ran"; id: number; unhandled: true }
-  /** The listeners of the event with this `id` are done, the promises they returned settled. */
-  | { nt: "heard"; id: number };
+  /** The listeners of the event with this `id` are done, the promises they returned settled; `error`, what one threw. */
+  | { nt: "heard"; id: number; error?: string };
 
 export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }

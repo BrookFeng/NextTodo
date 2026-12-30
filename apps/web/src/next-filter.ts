@@ -13,6 +13,7 @@ import type { FilterPageId } from "./api/types/FilterPageId";
 import type { FilterState } from "./api/types/FilterState";
 import type { FolderId } from "./api/types/FolderId";
 import type { Op } from "./api/types/Op";
+import type { PluginCard } from "./api/types/PluginCard";
 import type { PluginId } from "./api/types/PluginId";
 import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
@@ -261,10 +262,16 @@ export function chosenFilter({ folders, except_folders, direct, due, days, undat
   });
 }
 
-/** What a “接下来” widget keeps to show a filter's `page` (docs/android/widgets.md#显示页面) rather than what a filter of its
- * own picks, and the page it is to show. */
-export const showingPage = (page: FilterPageId) => JSON.stringify({ page });
-export const pageShown = (chosen?: string): FilterPageId | undefined => (chosen === undefined ? undefined : (JSON.parse(chosen) as { page?: FilterPageId }).page);
+/** What a “接下来” widget shows rather than what a filter of its own picks (docs/android/widgets.md#显示内容): a filter's `page`, or the tasks
+ * of a plugin's `card`. */
+export type Instead = { page: FilterPageId } | { card: Pick<PluginCard, "plugin" | "name"> };
+
+/** What it keeps for it, and what one keeping `chosen` is to show; none for one with a filter of its own. */
+export const showing = (of: Instead) => JSON.stringify("page" in of ? { page: of.page } : { card: { plugin: of.card.plugin, name: of.card.name } });
+export function shownIn(chosen?: string): Instead | undefined {
+  const kept = JSON.parse(chosen ?? "{}") as Instead | Partial<WidgetFilter>;
+  return "page" in kept || "card" in kept ? kept : undefined;
+}
 
 /** Whether what is to be made on `date`, none without a deadline, is due as `by` has it as of `today`. */
 export function isDue({ due, days = WEEK_DAYS, undated }: ByDue, date: string | undefined, today: string): boolean {

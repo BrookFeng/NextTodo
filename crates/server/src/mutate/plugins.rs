@@ -171,11 +171,11 @@ impl Cx<'_> {
                 self.delete_own(b)?;
             }
         }
-        for (task, Badge { text, color, place, html, rank }) in previous.badges {
+        for (task, badge) in previous.badges {
             // On the tasks still there.
             if store::sees_task(self.c, self.user, task)? {
                 let was = store::load_plugin_badge(self.c, self.user, plugin, task)?;
-                self.put_own(was, PluginBadge { plugin: plugin.clone(), task, text, color, place, html, rank })?;
+                self.put_own(was, PluginBadge { plugin: plugin.clone(), task, badge })?;
             }
         }
         for m in store::owned_by::<PluginMark>(self.c, self.user, plugin)? {
@@ -192,9 +192,9 @@ impl Cx<'_> {
                 self.delete_own(k)?;
             }
         }
-        for (name, Card { title, text, value, progress, html }) in previous.cards {
+        for (name, card) in previous.cards {
             let was = store::load_plugin_card(self.c, self.user, plugin, &name)?;
-            self.put_own(was, PluginCard { plugin: plugin.clone(), name, title, text, value, progress, html })?;
+            self.put_own(was, PluginCard { plugin: plugin.clone(), name, card })?;
         }
         let package = Package {
             manifest: Box::new(previous.manifest),
@@ -281,18 +281,7 @@ impl Cx<'_> {
         self.seen_task(task)?;
         let before = store::load_plugin_badge(self.c, self.user, plugin, task)?;
         match badge {
-            Some(Badge { text, color, place, html, rank }) => {
-                let after = PluginBadge {
-                    plugin: plugin.clone(),
-                    task,
-                    text: text.clone(),
-                    color: *color,
-                    place: *place,
-                    html: html.clone(),
-                    rank: *rank,
-                };
-                self.put_own(before, after)
-            }
+            Some(badge) => self.put_own(before, PluginBadge { plugin: plugin.clone(), task, badge: badge.clone() }),
             None => before.map_or(Ok(()), |b| self.delete_own(b)),
         }
     }
@@ -317,22 +306,13 @@ impl Cx<'_> {
     ) -> Result<(), ApiError> {
         self.installed(plugin, generation)?;
         let before = store::load_plugin_card(self.c, self.user, plugin, name)?;
-        let Some(Card { title, text, value, progress, html }) = card else {
+        let Some(card) = card else {
             return before.map_or(Ok(()), |k| self.delete_own(k));
         };
         if before.is_none() && store::owned_by::<PluginCard>(self.c, self.user, plugin)?.len() >= CARDS_MAX {
             return Err(ApiError::invalid(tr!("每个插件最多 8 张卡片"), Some("name".into())));
         }
-        let after = PluginCard {
-            plugin: plugin.clone(),
-            name: name.clone(),
-            title: title.clone(),
-            text: text.clone(),
-            value: value.clone(),
-            progress: *progress,
-            html: html.clone(),
-        };
-        self.put_own(before, after)
+        self.put_own(before, PluginCard { plugin: plugin.clone(), name: name.clone(), card: card.clone() })
     }
 
     /// Checks that plugin `id` is installed, its data that of `generation`.
@@ -352,18 +332,12 @@ impl Cx<'_> {
             size: k.size,
             release: k.release.clone(),
             data: store::owned_by::<PluginData>(self.c, self.user, id)?.into_iter().map(|d| (d.key, d.value)).collect(),
-            badges: store::owned_by::<PluginBadge>(self.c, self.user, id)?
-                .into_iter()
-                .map(|b| (b.task, Badge { text: b.text, color: b.color, place: b.place, html: b.html, rank: b.rank }))
-                .collect(),
+            badges: store::owned_by::<PluginBadge>(self.c, self.user, id)?.into_iter().map(|b| (b.task, b.badge)).collect(),
             marks: store::owned_by::<PluginMark>(self.c, self.user, id)?
                 .into_iter()
                 .map(|m| (m.day, Mark { text: m.text, color: m.color }))
                 .collect(),
-            cards: store::owned_by::<PluginCard>(self.c, self.user, id)?
-                .into_iter()
-                .map(|k| (k.name, Card { title: k.title, text: k.text, value: k.value, progress: k.progress, html: k.html }))
-                .collect(),
+            cards: store::owned_by::<PluginCard>(self.c, self.user, id)?.into_iter().map(|k| (k.name, k.card)).collect(),
         })
     }
 

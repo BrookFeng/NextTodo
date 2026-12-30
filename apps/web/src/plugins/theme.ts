@@ -62,18 +62,21 @@ export function themesHere(board: Board, paused: Paused, picks: Record<string, P
     const build = serves(dev, p) && dev.themes && "themes" in dev.themes ? dev.themes : undefined;
     const served = build ? build.themes.map((t) => [t, build] as const) : [];
     const added = served.filter(([t]) => !installed.some(([i]) => i.id === t.id));
-    return [...installed.map((i) => served.find(([t]) => t.id === i[0].id) ?? i), ...added].map(([t, from]) => ({
-      look: { plugin: p.id, theme: t.id, base: t.base, ...picked(t, picks[optionsOf(p.id, t.id)] ?? {}) },
-      name: t.name,
-      from,
-      // `sound` is how `sounds.done` was written before, never with it.
-      sounds: { ...t.sounds, ...(t.sound && { done: t.sound }) },
-      fonts: t.fonts ?? [],
-      icons: t.icons,
-      empty: t.empty,
-      header: t.header,
-      options: t.options ?? [],
-    }));
+    return [...installed.map((i) => served.find(([t]) => t.id === i[0].id) ?? i), ...added].map(([t, from]) => {
+      const { empty, header, icons, ...look } = picked(t, picks[optionsOf(p.id, t.id)] ?? {});
+      return {
+        look: { plugin: p.id, theme: t.id, base: t.base, ...look },
+        name: t.name,
+        from,
+        // `sound` is how `sounds.done` was written before, never with it.
+        sounds: { ...t.sounds, ...(t.sound && { done: t.sound }) },
+        fonts: t.fonts ?? [],
+        icons,
+        empty,
+        header,
+        options: t.options ?? [],
+      };
+    });
   });
 }
 

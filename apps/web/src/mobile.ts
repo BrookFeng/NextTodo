@@ -66,9 +66,10 @@ export const widgetsHere = app === "android" || app === "harmony";
 
 export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month" | "card";
 
-/** What `plugin`'s background is to hear of its cards in Android's widgets (docs/android/widgets.md#卡片上的按钮); without one,
- * that the widgets want what they draw the cards with. */
-export type CardCall = { id: number } & ((Said & { plugin: PluginId }) | { plugin?: undefined });
+/** What a tap on a card in Android's widgets, or bringing one up to date, wants of the page (docs/android/widgets.md#卡片上的按钮): what
+ * `plugin`'s background is to hear, or the task `done`, at its time due on `due`; without a plugin, what the widgets draw the cards with.
+ * To be over by `until`, in milliseconds since 1970. */
+export type CardCall = { id: number; until: number } & ((Said & { plugin: PluginId }) | { plugin: PluginId; done: TaskId; due?: string } | { plugin?: undefined });
 
 export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
@@ -155,7 +156,7 @@ export interface NextTodoPlugin {
   /** Has the home screen put up a widget of `kind`, and waits for the user should it ask them first; whether it `answered`:
    * some phones' do nothing, without a word, unless the system's settings let the app. */
   addWidget(o: { kind: WidgetKind }): Promise<{ answered: boolean }>;
-  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` or `showingPage` gives it, its own fetches
+  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` or `showing` gives it, its own fetches
    * asking for it as `widgetAsks` does. */
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof widgetAsks>): Promise<void>;
   /** Gives the widget `id` the name `name`, its title on the home screen; none for its kind's
@@ -266,8 +267,8 @@ export interface NextTodoPlugin {
   pong(): Promise<void>;
   /** On Android, what plugins' cards in widgets want of the page, one after another. */
   addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
-  /** Call `id` is done with: the widgets have the cards as it left them. */
-  cardCalled(o: { id: number }): Promise<void>;
+  /** Call `id` is done with: the widgets have the cards as it left them. Not done, `error` is said to the user. */
+  cardCalled(o: { id: number; error?: string }): Promise<void>;
   /** Local mode (docs/local.md), as the app's start opened it; should the server not have started,
    * tries again, and rejects with code `locked` while an earlier process of the app has the data. */
   openLocal(): Promise<Started>;

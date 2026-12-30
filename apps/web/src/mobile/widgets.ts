@@ -25,7 +25,7 @@ import type { PublicVariables } from "../theme";
 import { installedName } from "../views/plugin-switches";
 import { type PictureButton, cardButtons, cardPicture } from "./card-picture";
 import { inTurn, session } from "./session";
-import { type Calendars, type CardLook, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
+import { type Calendars, type CardLook, facesOf, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
 
 /** Has the “插件卡片” widget `id` show card `name` of `plugin`. */
 export async function setWidgetCard(id: PlacedWidget["id"], plugin: PluginId, name: string) {
@@ -41,9 +41,9 @@ export async function setWidgetLook(look: WidgetLook) {
   session()?.changed();
 }
 
-/** Has the widget `id` list what `chosen`, as `chosenFilter` or `showingPage` gives it, has, and hands it its list. */
+/** Has the widget `id` list what `chosen`, as `chosenFilter` or `showing` gives it, has, and hands it its list. */
 export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], chosen: string | undefined) {
-  await NextTodo.setWidgetFilter({ id, filter: chosen, ...widgetAsks(board, chosen) });
+  await NextTodo.setWidgetFilter({ id, filter: chosen, ...widgetAsks(board, chosen, pluginsHere(board, pausedNow())) });
   session()?.changed();
 }
 
@@ -97,8 +97,8 @@ export function paintWith(read: () => NativeLook, presets: () => FolderPalette, 
   changes(() => session()?.changed());
 }
 
-/** A card its plugin draws itself, by its `html` and the `package` that is of, on the “插件卡片” widget `id`, `size` large,
- * on HarmonyOS. */
+/** What a card its plugin draws itself says, now or later, by its `html` and the `package` that is of, on the “插件卡片” widget `id`,
+ * `size` large, on HarmonyOS. */
 interface DrawnCard {
   id: PlacedWidget["id"];
   size: { width: number; height: number };
@@ -107,12 +107,13 @@ interface DrawnCard {
   package: FileId;
 }
 
-/** What `widgets` show of the cards `plugins` draw themselves. */
+/** What `widgets` show of the cards `plugins` draw themselves, with what they are to show later, there being no page to draw it then. */
 const drawnCards = (board: Board, widgets: PlacedWidget[], plugins: Plugin[]): DrawnCard[] =>
   widgets.flatMap(({ id, card, size }) => {
     const from = plugins.find((p) => p.id === card?.plugin);
-    const html = board.snapshot.plugin_cards.find((c) => c.plugin === card?.plugin && c.name === card.name)?.html;
-    return size && from && html ? [{ id, size, plugin: from.id, html, package: from.package!.file }] : [];
+    const shown = board.snapshot.plugin_cards.find((c) => c.plugin === card?.plugin && c.name === card.name);
+    if (!size || !from || !shown) return [];
+    return [...new Set(facesOf(shown).flatMap((f) => f.html ?? []))].map((html) => ({ id, size, plugin: from.id, html, package: from.package!.file }));
   });
 
 /** One drawn: a picture by day and one by night, as `data:` addresses, and the buttons on it that open the app. */
@@ -179,7 +180,7 @@ export function widgetFeed(signedIn: Session) {
     let dress = dressed;
     let drawing: { cardLook?: string; cardPictures?: string } = {};
     if (draws && !inCard) {
-      const own = plugins.filter((p) => board.snapshot.plugin_cards.some((c) => c.plugin === p.id && c.html));
+      const own = plugins.filter((p) => board.snapshot.plugin_cards.some((c) => c.plugin === p.id && facesOf(c).some((f) => f.html)));
       const cardLook: CardLook = { ...variables(), sheets: Object.fromEntries(own.map((p) => [p.package!.file, sheetOf(p)])) };
       const worn = app === "harmony" ? await NextTodo.widgetLook() : undefined;
       const cards = worn && drawnCards(board, widgets, own);

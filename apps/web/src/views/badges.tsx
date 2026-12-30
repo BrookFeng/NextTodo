@@ -14,11 +14,14 @@ import { marksOf } from "../plugins/on-device";
 import { readPackage } from "../plugins/package";
 import { tell } from "../plugins/told";
 import { useSession, useView } from "../session";
+import { useFeedback } from "../ui/feedback";
+import { wentWrong } from "./plugin-switches";
 
-export function useBadges(t: TaskId): PluginBadge[] {
+/** Those on task `t`, of its time due on `due`, the one now without. */
+export function useBadges(t: TaskId, due?: string): PluginBadge[] {
   const { board } = useView();
   const here = usePluginsHere();
-  return board.badges(t).filter((b) => here.some((p) => p.id === b.plugin));
+  return board.badges(t, due).filter((b) => here.some((p) => p.id === b.plugin));
 }
 
 /** The plugins' marks on the days from `from` to `to`: on each, that of the first installed of those on this device. */
@@ -27,9 +30,10 @@ export function usePluginMarks(from: string, to: string): Map<string, PluginMark
   return marksOf(board, usePluginsHere(), from, to);
 }
 
-/** Task `t`'s badges by where its row shows them: after its title, with its tags, at its end and under it. */
-export function useRowBadges(t: TaskId) {
-  const badges = useBadges(t);
+/** Task `t`'s badges by where its row, of its time due on `due`, shows them: after its title, with its tags, at its end and
+ * under it. */
+export function useRowBadges(t: TaskId, due?: string) {
+  const badges = useBadges(t, due);
   const at = (place: PluginBadge["place"]) => badges.filter((b) => b.place === place);
   return { title: at("title"), tags: at(undefined), end: at("end"), below: at("below") };
 }
@@ -107,6 +111,7 @@ export function usePackageSheet(file: FileId, path: string | undefined): CSSStyl
  * read. Read out as its text: its clicks only a pointer's. */
 function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
   const session = useSession();
+  const { snack } = useFeedback();
   const { file, manifest } = usePluginsHere().find((p) => p.id === badge.plugin)!.package!;
   const css = manifest.badges?.css;
   const sheet = usePackageSheet(file, css);
@@ -124,7 +129,7 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
       const on = acting(e);
       if (!on) return;
       e.stopPropagation();
-      void tell(session.user.id, badge.plugin, { event: "badge.action", value: { task: badge.task, action: on.getAttribute("data-action")! } });
+      void tell(session.user.id, badge.plugin, { event: "badge.action", value: { task: badge.task, action: on.getAttribute("data-action")! } }).then((error) => error !== undefined && snack(wentWrong(manifest, error)));
     };
     root.addEventListener("pointerdown", press);
     root.addEventListener("click", click);
@@ -132,6 +137,6 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
       root.removeEventListener("pointerdown", press);
       root.removeEventListener("click", click);
     };
-  }, [html, css, sheet, background, session, badge.plugin, badge.task]);
+  }, [html, css, sheet, background, session, snack, manifest, badge.plugin, badge.task]);
   return <span ref={host} className="badge-html" role="img" aria-label={badge.text} />;
 }

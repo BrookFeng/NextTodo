@@ -248,7 +248,7 @@ export function TimeGrid({
             <Batches>
               {inCell.map((b) =>
                 b.later ? (
-                  <Occurrence path key={keyOf(b)} task={b.task} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
+                  <Occurrence path key={keyOf(b)} task={b.task} due={cell.date} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
                 ) : b.record ? (
                   <TimeDoneRow key={keyOf(b)} task={b.task} record={b.record} time={b.time} actions={fromPanel} />
                 ) : (

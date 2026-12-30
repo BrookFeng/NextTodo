@@ -60,13 +60,14 @@ export async function cardPicture(of: ToDraw): Promise<string> {
   return canvas.toDataURL("image/png");
 }
 
-/** A button on it opening a page of its plugin's or the window of a shortcut, all that one can do there
- * (docs/harmonyos.md#小组件): what it opens, what it is read out as, and its left, top, right and bottom, as shares of the
- * card's sides. */
+/** A button on it opening a page of its plugin's, the window of a shortcut or a task, all that one can do there
+ * (docs/harmonyos.md#小组件), or the plugin, for what it would do otherwise: what it opens, what it is read out as, and its left,
+ * top, right and bottom, as shares of the card's sides. */
 export interface PictureButton {
   page: string | null;
   item: string | null;
   shortcut: string | null;
+  task: string | null;
   label: string;
   at: [number, number, number, number];
 }
@@ -86,7 +87,7 @@ export function cardButtons(of: ToDraw): PictureButton[] {
   page.adoptedStyleSheets = [sheet];
   page.body.append(card);
   const whole = card.getBoundingClientRect();
-  const buttons = [...page.querySelectorAll("[data-open], [data-shortcut]")].flatMap((e): PictureButton[] => {
+  const buttons = [...page.querySelectorAll("[data-open], [data-shortcut], [data-task], [data-done], [data-action]")].flatMap((e): PictureButton[] => {
     let { left, top, right, bottom } = e.getBoundingClientRect();
     for (let on = e.parentElement; on; on = on.parentElement) {
       if (getComputedStyle(on).overflow === "visible") continue;
@@ -95,7 +96,8 @@ export function cardButtons(of: ToDraw): PictureButton[] {
     }
     if (left >= right || top >= bottom || getComputedStyle(e).visibility !== "visible") return [];
     const at: PictureButton["at"] = [(left - whole.left) / whole.width, (top - whole.top) / whole.height, (right - whole.left) / whole.width, (bottom - whole.top) / whole.height];
-    return [{ page: e.getAttribute("data-open"), item: e.getAttribute("data-item"), shortcut: e.getAttribute("data-shortcut"), label: e.getAttribute("aria-label") || e.textContent.trim(), at }];
+    const [page, item, shortcut, task] = ["open", "item", "shortcut", "task"].map((of) => e.getAttribute(`data-${of}`));
+    return [{ page, item, shortcut, task, label: e.getAttribute("aria-label") || e.textContent.trim(), at }];
   });
   frame.remove();
   return buttons;

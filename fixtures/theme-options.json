@@ -22,6 +22,10 @@
     "folders": {
       "red": "#C0392B"
     },
+    "header": {
+      "light": "flower.png",
+      "dark": "flower.png"
+    },
     "options": [
       {
         "id": "compact",
@@ -67,6 +71,10 @@
             "images": {
               "light": "cream.png",
               "dark": "night.png"
+            },
+            "header": {
+              "light": "snow.png",
+              "dark": "snow-night.png"
             }
           }
         ]
@@ -94,6 +102,10 @@
         "folders": {
           "red": "#C0392B",
           "blue": "#2E6DB4"
+        },
+        "header": {
+          "light": "flower.png",
+          "dark": "flower.png"
         }
       }
     },
@@ -119,6 +131,10 @@
         "folders": {
           "red": "#C0392B",
           "blue": "#2E6DB4"
+        },
+        "header": {
+          "light": "flower.png",
+          "dark": "flower.png"
         }
       }
     },
@@ -148,6 +164,10 @@
         },
         "folders": {
           "red": "#C0392B"
+        },
+        "header": {
+          "light": "snow.png",
+          "dark": "snow-night.png"
         }
       }
     },
@@ -174,6 +194,10 @@
         "folders": {
           "red": "#C0392B",
           "blue": "#2E6DB4"
+        },
+        "header": {
+          "light": "flower.png",
+          "dark": "flower.png"
         }
       }
     }

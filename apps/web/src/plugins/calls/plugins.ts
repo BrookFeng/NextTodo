@@ -1,5 +1,6 @@
 // `nt.plugins`: what other plugins let it read.
 
+import type { CardFace } from "../../api/types/CardFace";
 import type { Plugin } from "../../api/types/Plugin";
 import type { PluginCard as KeptCard } from "../../api/types/PluginCard";
 import { tr } from "../../i18n";
@@ -11,21 +12,17 @@ import { cleanHtml } from "../plugin-html";
 import { pausedNow } from "../safety";
 import { type Asking, type CallsOf, asked, Refused, text } from "./asking";
 
+/** What a card says, its HTML cleaned. */
+const cleaned = <F extends CardFace>(face: F): F => (face.html === undefined ? face : { ...face, html: cleanHtml(face.html) });
+
 /** Plugin `p`'s cards `kept` as `nt.plugins.cards` gives them, by name: their HTML cleaned, with the plugin's style
  * sheet so. */
 async function cardsOf(files: Files, p: Plugin, kept: KeptCard[]): Promise<PluginCard[]> {
-  const css = kept.some((c) => c.html) ? await asked(tr("读取插件包"), cardSheet(files, p)) : "";
+  const drawn = (c: KeptCard) => [c, ...(c.later ?? [])].some((face) => face.html !== undefined);
+  const css = kept.some(drawn) ? await asked(tr("读取插件包"), cardSheet(files, p)) : "";
   return kept
     .sort((a, b) => (a.name < b.name ? -1 : 1))
-    .map(({ plugin, name, title, text, value, progress, html }) => ({
-      plugin,
-      name,
-      title,
-      text,
-      ...(value && { value }),
-      ...(progress !== undefined && { progress }),
-      ...(html && { html: cleanHtml(html), ...(css && { css }) }),
-    }));
+    .map((c) => ({ ...cleaned(c), ...(c.later && { later: c.later.map(cleaned) }), ...(css && drawn(c) && { css }) }));
 }
 
 function checkReads({ plugin, may }: Asking) {

@@ -56,7 +56,7 @@ import { PluginMenu, menuPicked } from "./plugin-menus";
 import { PluginShortcut, ShortcutMenu } from "./plugin-shortcuts";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
-import { ADD_PLUGIN_LINK, addPluginUrl, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, byItem, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -80,13 +80,14 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const open = params.get("open");
   const outside = !!open || params.has("add") || params.has("menu") || params.has("shortcut") || (location === "/calendar" && params.has("view"));
   useEffect(() => followPrefs(session), [session]);
-  // A plugin's notification tapped: kept for its background, the page it opened left as it is.
+  // A plugin's notification tapped: kept for its background, the page it opened left as it is, on the item it did.
   const search = params.toString();
   useEffect(() => {
-    const tap = noticeTap(new URLSearchParams(search));
+    const params = new URLSearchParams(search);
+    const tap = noticeTap(params);
     if (!tap) return;
     keepTap(session.store.getView().board, session.user.id, tap);
-    navigate(location, { replace: true });
+    navigate(byItem(location, params.get("item")), { replace: true });
   }, [search, location, navigate, session]);
   const signOut = async () => {
     await session.signOut();

@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::task::attachment_line;
-use super::{asked, limit, listed, only_filter, shared, title_badges};
+use super::{asked, badges_view, limit, listed, only_filter, shared, title_badges};
 use crate::error::ApiError;
 use crate::store;
 use crate::tools::args::{ListArgs, NextArgs, NoArgs, SearchArgs};
@@ -159,6 +159,9 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
         (Some(_), ..) => return Err(only_filter()),
         (None, Some(_), Some(_)) => return Err(ApiError::invalid(tr!("within 和 due 不能同时提供"), Some("due".into()))),
     }
+    if a.card.is_some() && !(a.asked().all() && a.within.is_none() && a.due.is_none()) {
+        return Err(ApiError::invalid(tr!("card 不能和筛选条件同时提供"), Some("card".into())));
+    }
     // By no day, all are listed, and by `none` only those.
     if a.undated && (a.within.is_none() && a.due.is_none() || a.due == Some(FilterDue::Never)) {
         return Err(ApiError::invalid(tr!("undated 须与 within 或 due（none 除外）同时提供"), Some("undated".into())));
@@ -211,7 +214,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
                     v["due_by"] = text::due_by_view(s);
                 }
                 if let Some(g) = badges.get(&t.id) {
-                    v["badges"] = json!(g);
+                    v["badges"] = badges_view(g, t.due.as_ref().map(|d| &d.date));
                 }
                 // For a widget to list it again then, offline too, and not before (docs/android/widgets.md#接下来).
                 if !ahead && filter::done_with(&b, &by, t) {
@@ -221,6 +224,29 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
             })
             .collect()
     };
+    if let Some(card) = &a.card {
+        // As the plugin has them, those not to be done yet too: neither filtered nor in an order of their own.
+        let card = snap.plugin_cards.iter().find(|k| k.plugin == card.plugin && k.name == card.name);
+        let of = card.ok_or_else(|| ApiError::not_found(tr!("没有这张卡片")))?.card.tasks.iter().flat_map(|t| &t.0);
+        let mut tasks: Vec<&Task> = of.filter_map(|id| b.task(*id)).filter(|t| t.done_at.is_none()).collect();
+        let total = tasks.len();
+        tasks.truncate(limit);
+        let mut listed = views(&tasks);
+        for (v, t) in listed.iter_mut().zip(&tasks) {
+            if b.status(t) != Status::Ready {
+                v["waiting"] = true.into();
+            }
+            if !b.editable(t.folder_id) {
+                v["editable"] = false.into();
+            }
+        }
+        let text = if tasks.is_empty() { tr!("这张卡片上暂无未完成的事项。") } else { lines(&tasks, total, true) };
+        let mut data = json!({ "tasks": listed, "total": total });
+        if let Some((date, time)) = b.next_start() {
+            data["next_start"] = text::moment(&date, time.as_ref()).into();
+        }
+        return Ok(Output { text, data });
+    }
     let (tasks, total, resting) = pick(b.next());
     let mut text = if tasks.is_empty() {
         match (a.folders.is_some() || a.direct, a.tags.is_empty()) {

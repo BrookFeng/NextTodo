@@ -188,7 +188,7 @@ object Agenda {
     }
 
     /** How late the alarm may come without the permission for exact ones: the least the system allows. */
-    private const val WINDOW_MS = 10 * 60_000L
+    const val WINDOW_MS = 10 * 60_000L
 
     /** Draws the widgets again, `anyway` or should what they show of the time no longer hold. */
     suspend fun redraw(context: Context, anyway: Boolean = false) = update(context, if (anyway) "set anew" else "the time") { anyway }
@@ -229,8 +229,8 @@ object Agenda {
         update(context, "the app's list") { prefs ->
             if (Server.token(context) != token || Widget.chosen(prefs) != chosen) return@update false
             val head = Widget.head(prefs)
-            Switch.write(filter.write(prefs.edit()), switch).apply()
             val (kept, changed) = keep(prefs, data, seq)
+            if (kept) Switch.write(filter.write(prefs.edit()), switch).apply()
             taken = taken || kept
             changed || Widget.head(prefs) != head
         }

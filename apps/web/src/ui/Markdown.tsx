@@ -15,6 +15,7 @@ import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
 import { AttachmentChip } from "./attachment-chip";
 import { appLinks } from "./md-app-links";
+import { OPENED, REFUSED, scheme } from "./schemes";
 import { positions } from "./md-caret";
 import { toggleTick } from "./md-lists";
 import { marks } from "./md-marks";
@@ -95,21 +96,6 @@ function localPath(href: string): string | null {
     return null;
   }
   return /^(?:[A-Za-z]:[\\/]|\\\\|\/(?!\/)|~\/)/.test(written) ? written : null;
-}
-
-/** The schemes of links opened at once; others open other apps, after asking (docs/ui.md#其他). */
-const OPENED = ["http:", "https:", "mailto:"];
-/** The schemes of no link: they run script, or tools of Windows that have been used to attack. */
-const REFUSED = ["javascript:", "vbscript:", "data:", "ms-msdt:", "search-ms:", "search:", "ms-officecmd:", "ms-appinstaller:"];
-
-/** The scheme of `href` as a browser opening it takes it (`java&#9;script:` is `javascript:`); none for an
- * address without one. */
-function scheme(href: string): string | null {
-  try {
-    return new URL(href).protocol;
-  } catch {
-    return null;
-  }
 }
 
 /** What links and pictures written without a scheme are read against: for a plugin's README, the README in

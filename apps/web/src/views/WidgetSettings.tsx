@@ -16,7 +16,7 @@ import type { PlacedWidget, WidgetKind } from "../mobile";
 import { switchOf } from "../mobile/widget-data";
 import { setWidgetCard, setWidgetFilter, setWidgetLook } from "../mobile/widgets";
 import { NextTodo } from "../native";
-import { type WidgetFilter, chosenFilter, filterText, leftOut, pageShown, readyIn, setFilter, setShown, showingPage, useFilter, useShown, widgetFilter } from "../next-filter";
+import { type WidgetFilter, chosenFilter, filterText, leftOut, readyIn, setFilter, setShown, showing, shownIn, useFilter, useShown, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
@@ -34,8 +34,9 @@ import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
 import { filterUrl } from "./nav";
 import { PageIcon, pageTitle } from "./pages";
-import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, useFilterPages, usePageTitle } from "./Panel";
-import { CardName, CardPicks, NO_CARDS, useCardGroups } from "./plugin-cards";
+import { PAGES, PanelPageIcon, PanelPageName, useFilterPages, usePageTitle } from "./Panel";
+import { addWidget } from "./pin-card";
+import { CARDS_PAGE, CardName, CardPicks, NO_CARDS, useCardGroups } from "./plugin-cards";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
 import type { PluginCard } from "../api/types/PluginCard";
@@ -356,15 +357,9 @@ function PlacedWidgets() {
   };
   const add = async (kind: WidgetKind) => {
     had.current = widgets.map((w) => w.id);
-    const { answered } = await NextTodo.addWidget({ kind });
-    setRound((r) => r + 1);
-    if (answered) return;
-    const body = tr("请在系统设置中允许 NextTodo 的“桌面快捷方式”权限，然后重试。没有这项权限的手机，请在桌面长按空白处或双指捏合，从“小组件”中添加。");
-    if (await confirm({ title: tr("手机桌面没有响应"), body, ok: tr("前往设置") })) await NextTodo.openAppSettings();
+    if (await addWidget(kind, confirm)) setRound((r) => r + 1);
   };
-  const cardOf = (w: PlacedWidget) => {
-    if (!w.card) return tr("未选择");
-    const { plugin, name } = w.card;
+  const cardName = ({ plugin, name }: NonNullable<PlacedWidget["card"]>) => {
     const group = groups.find((g) => g.plugin.id === plugin);
     const card = group?.cards.find((c) => c.name === name);
     return group && card ? `${installedName(group.plugin.package!.manifest)} · ${card.title}` : tr("已不在");
@@ -407,26 +402,31 @@ function PlacedWidgets() {
   };
   const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => list(w, chosenFilter({ ...widgetFilter(board, w.filter), ...to }));
   const lists = (w: PlacedWidget) => {
-    const page = pageShown(w.filter);
-    return page === undefined ? filterText(board, widgetFilter(board, w.filter), leftOut({ later: w.later, ended: w.titled === false || w.ended })) : (pages.find((f) => f.page === page)?.name ?? tr("页面已不在"));
+    const of = shownIn(w.filter);
+    if (!of) return filterText(board, widgetFilter(board, w.filter), leftOut({ later: w.later, ended: w.titled === false || w.ended }));
+    return "card" in of ? cardName(of.card) : (pages.find((f) => f.page === of.page)?.name ?? tr("已不在"));
   };
-  // Of “接下来” alone: a filter's page lists what can be done and what can't yet, not by the day.
-  const showPage = (w: PlacedWidget) => {
-    const page = pageShown(w.filter);
-    if (w.kind !== "next" || (page === undefined && !pages.length)) return null;
-    const gone = page !== undefined && !pages.some((f) => f.page === page);
+  // Of “接下来” alone: a filter's page and a plugin's card list what can be done and what can't yet, not by the day.
+  const showInstead = (w: PlacedWidget) => {
+    const items = [
+      ...pages.map((f): [string, string] => [showing({ page: f.page }), f.name]),
+      ...groups.flatMap(({ cards }) => cards.filter((c) => c.tasks).map((c): [string, string] => [showing({ card: c }), cardName(c)])),
+    ];
+    const of = shownIn(w.filter);
+    if (w.kind !== "next" || (!of && !items.length)) return null;
+    const there = items.some(([shown]) => shown === w.filter);
     return (
       <>
         <div className="group settings filter-titled">
           <Select
             look="row"
-            label={tr("显示页面")}
-            items={[["", tr("接下来")], ...pages.map((f): [string, string] => [f.page, f.name]), ...(gone ? [[page, tr("页面已不在")] satisfies [string, string]] : [])]}
-            value={page ?? ""}
-            onChange={(to) => list(w, to === "" ? undefined : showingPage(to))}
+            label={tr("显示内容")}
+            items={[["", tr("接下来")], ...items, ...(of && !there ? [[w.filter!, tr("已不在")] satisfies [string, string]] : [])]}
+            value={of ? w.filter! : ""}
+            onChange={(to) => list(w, to || undefined)}
           />
         </div>
-        {page !== undefined && !gone && <p className="group-note">{tr("与该页面一致：可做的在前，等待中的在后。修改筛选请到该页面。")}</p>}
+        {there && <p className="group-note">{of && "card" in of ? tr("由插件列出，顺序由插件决定，等待中的也在内。") : tr("与该页面一致：可做的在前，等待中的在后。修改筛选请到该页面。")}</p>}
       </>
     );
   };
@@ -440,7 +440,7 @@ function PlacedWidgets() {
               <div className="row-inner">
                 <Icon of={PAGE_OF[w.kind].icon} size={18} />
                 <span className="row-name">{w.name ?? kindOf(w)}</span>
-                <span className="row-value long">{w.kind === "card" ? cardOf(w) : lists(w)}</span>
+                <span className="row-value long">{w.kind !== "card" ? lists(w) : w.card ? cardName(w.card) : tr("未选择")}</span>
                 <Icon of={ChevronRight} size={16} />
               </div>
             </button>
@@ -501,7 +501,7 @@ function PlacedWidgets() {
             set={(to) => pick(chosen, to)}
             due={chosen.kind === "next"}
             kept="pick"
-            bare={pageShown(chosen.filter) !== undefined}
+            bare={!!shownIn(chosen.filter)}
             besides={
               chosen.later === undefined
                 ? undefined
@@ -510,7 +510,7 @@ function PlacedWidgets() {
             head={
               <>
                 {nameField(chosen)}
-                {showPage(chosen)}
+                {showInstead(chosen)}
                 {chosen.titled !== undefined && (
                   <div className="group settings filter-titled">
                     <Switch label={tr("显示标题")} sub={tr("关闭后格子里只画小圆点，点某一天列出那天的事项")} on={chosen.titled} onChange={(on) => show(chosen, { titled: on })} />

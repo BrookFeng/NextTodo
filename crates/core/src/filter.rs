@@ -22,8 +22,9 @@ pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], ne
         folders.push(None);
     }
     move |t| {
-        let has =
-            |(p, texts): (&PluginId, &Vec<BadgeText>)| badges.iter().any(|x| x.task == t.id && x.plugin == *p && texts.contains(&x.text));
+        let has = |(p, texts): (&PluginId, &Vec<BadgeText>)| {
+            badges.iter().any(|x| x.task == t.id && x.plugin == *p && texts.contains(x.badge.text_on(t.due.as_ref().map(|d| &d.date))))
+        };
         let by = FolderPicks { folders: &folders, except_folders: &filter.except_folders, direct: filter.direct && !gone };
         b.picks(t.folder_id, by, next)
             && (t.starred || !filter.starred)

@@ -295,7 +295,12 @@ private fun TaskItem(context: Context, said: Said, lines: Int, first: Boolean, t
                 } else if (!said.compact && said.meta != null) Text(said.meta, style = metaStyle, maxLines = 1)
             }
         }
-        if (circle && item.waiting) Dashed() else if (circle) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
+        when {
+            !circle -> {}
+            item.waiting -> Dashed()
+            item.editable -> Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
+            else -> Circle(R.drawable.ic_widget_check, colors.mark(item.folder).first)
+        }
     }
 }
 

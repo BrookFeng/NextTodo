@@ -74,7 +74,9 @@ use crate::ai::settings::Synced;
 /// 40: the account's settings have `rest_repeats`; a kept filter may go other days ahead than 7, `days`, and pick those of no
 /// deadline too, `undated`; a recap's report may be of what is yet to be done too, `todo`; an AI
 /// job may tidy some tasks alone, `tasks`, and none is left for tidying any more, `to_tidy`.
-pub(crate) const FORMAT: i64 = 40;
+/// 41: a plugin's badge may say something else of each time of a repeating task, `times`; its card, something else from some
+/// times on, `later`, and the tasks it is of, `tasks`; and the choices of its theme's options may give `empty`, `header` and `icons`.
+pub(crate) const FORMAT: i64 = 41;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;

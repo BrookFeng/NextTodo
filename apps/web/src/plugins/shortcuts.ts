@@ -7,17 +7,18 @@ import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
 import { tr } from "../i18n";
 
-/** A shortcut: which of which plugin's. */
+/** A shortcut: which of which plugin's, opened on `item`, an item of its own, by a button of a card or a page. */
 export interface ShortcutOf {
   plugin: PluginId;
   shortcut: string;
+  item?: string;
 }
 
 /** The address of shortcut `of`'s window over the page at `path`; and the one an address asks for. */
-export const shortcutUrl = (path: string, { plugin, shortcut }: ShortcutOf) => `${path}?${new URLSearchParams({ plugin, shortcut })}`;
+export const shortcutUrl = (path: string, { plugin, shortcut, item }: ShortcutOf) => `${path}?${new URLSearchParams({ plugin, shortcut, ...(item !== undefined && { item }) })}`;
 export function shortcutAsked(params: URLSearchParams): ShortcutOf | null {
-  const [plugin, shortcut] = [params.get("plugin"), params.get("shortcut")];
-  return plugin && shortcut ? { plugin, shortcut } : null;
+  const [plugin, shortcut, item] = [params.get("plugin"), params.get("shortcut"), params.get("item")];
+  return plugin && shortcut ? { plugin, shortcut, ...(item !== null && { item }) } : null;
 }
 
 /** Whether the system has a menu the shortcuts go in: the launchers' on Android and iOS, a computer's tray's; HarmonyOS lets an app

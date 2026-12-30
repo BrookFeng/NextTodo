@@ -410,9 +410,21 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
         json!({ "title": "x", "text": "x", "progress": -0.1 }),
         json!({ "title": "x", "text": "x", "html": "" }),
         json!({ "title": "x", "text": "x", "html": "x".repeat(16385) }),
+        json!({ "title": "x", "text": "x", "later": [] }),
+        json!({ "title": "x", "text": "x", "later": [{ "at": 2, "title": "y", "text": "y" }, { "at": 2, "title": "z", "text": "z" }] }),
+        json!({ "title": "x", "text": "x", "later": (0..13).map(|at| json!({ "at": at, "title": "y", "text": "y" })).collect::<Vec<_>>() }),
+        json!({ "title": "x", "text": "x", "later": [{ "at": 2, "title": "y", "text": "" }] }),
+        json!({ "title": "x", "text": "x", "later": [{ "at": i64::MAX, "title": "y", "text": "y" }] }),
+        json!({ "title": "x", "text": "x", "tasks": (0..41).map(|_| id()).collect::<Vec<_>>() }),
     ] {
         assert_eq!(t.mutate(&s, json!([card("bad", bad.clone())])).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
+    // What it says from some times on, and the tasks it is of, there or not.
+    let later = json!({ "title": "课程表", "text": "高数 8:00", "tasks": [id()], "later": [{ "at": 1, "title": "课程表", "text": "英语 10:00", "html": "<b>10:00</b>" }] });
+    assert_eq!(t.mutate(&s, json!([card("later", later.clone())])).await.status, StatusCode::OK);
+    let kept = t.snapshot(&s).await["plugin_cards"][0].clone();
+    assert_eq!((&kept["later"], &kept["tasks"]), (&later["later"], &later["tasks"]));
+    assert_eq!(t.mutate(&s, json!([card("later", Value::Null)])).await.status, StatusCode::OK);
     assert_eq!(t.mutate(&s, json!([card(&"n".repeat(33), plain.clone())])).await.status, StatusCode::BAD_REQUEST);
     let elsewhen = json!({ "op": "plugin.card", "plugin": "file/pomodoro", "generation": id(), "name": "x", "card": plain });
     assert_eq!(t.mutate(&s, json!([elsewhen])).await.status, StatusCode::CONFLICT);
@@ -628,7 +640,7 @@ async fn a_plugins_changes_say_so_and_are_found_by_it() {
 }
 
 /// Changes made by Pomodoro in `s`'s app.
-async fn by_plugin(t: &TestApp, s: &str, ops: Value) -> Reply {
+pub async fn by_plugin(t: &TestApp, s: &str, ops: Value) -> Reply {
     t.call("POST", "/mutations", Some(s), Some(json!({ "id": id(), "ops": ops, "plugin": "file/pomodoro" }))).await
 }
 
@@ -1104,6 +1116,12 @@ async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() 
     *latest.lock().unwrap() = ("1.2.0".into(), None);
     assert_eq!(t.ok(&s, "install", json!({ "repo": "juniexd/pomodoro", "request_id": request })).await["text"], r["text"]);
     assert_eq!(t.tool(&s, "install", json!({})).await.status, StatusCode::BAD_REQUEST);
+
+    // One before the version installed, as the mirror may have, is said to be, and doesn't take its place.
+    *latest.lock().unwrap() = ("1.0.0".into(), Some(package("1.0.0")));
+    assert_eq!(from_github(&t, &s, "juniexd/pomodoro").await.1["older"], json!(true));
+    let r = t.tool(&s, "install", json!({ "repo": "juniexd/pomodoro" })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("最新的版本 1.0.0 比已安装的旧，不更新")));
 }
 
 /// What the stand-in for GitHub says the package of a release is, how it answers for it instead of serving it,

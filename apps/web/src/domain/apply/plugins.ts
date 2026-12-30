@@ -1,6 +1,7 @@
 // Changes to plugins and to what they keep.
 
 import { BUILT_INS } from "../../api/types/BUILT_INS";
+import type { CardFace } from "../../api/types/CardFace";
 import type { Enabled } from "../../api/types/Enabled";
 import type { FileId } from "../../api/types/FileId";
 import type { Package } from "../../api/types/Package";
@@ -14,6 +15,7 @@ import type { Previous } from "../../api/types/Previous";
 import { tr } from "../../i18n";
 import { cmp } from "../board";
 import { badgeKey, cardKey, dataKey, markKey, same } from "../data";
+import { MAX_UNTIL } from "../dates";
 import { builtIn, defaultOn } from "../plugins";
 import { type Cx, type OpOf, push, Rejected } from "./cx";
 import { deleteFolder, disowned, updateFolder } from "./folders";
@@ -196,11 +198,17 @@ export function pluginBadge(cx: Cx, op: OpOf<"plugin.badge">) {
     if (was) push(cx, { kind: "plugin_badge", before: was, after: null });
     return;
   }
-  const text = trim(op.badge.text);
-  if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"));
+  const said = (given: string) => {
+    const text = trim(given);
+    if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"));
+    return text;
+  };
+  const text = said(op.badge.text);
   const { place, html, rank } = op.badge;
-  if (html !== undefined && (!html || new TextEncoder().encode(html).length > 1024)) throw new Rejected("invalid", tr("小标签的 html 应为 1 到 1024 字节"));
-  const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(place && { place }), ...(html !== undefined && { html }), ...(rank !== undefined && { rank }) };
+  if (html !== undefined && (!html || bytes(html) > 1024)) throw new Rejected("invalid", tr("小标签的 html 应为 1 到 1024 字节"));
+  const times = op.badge.times && Object.fromEntries(Object.entries(op.badge.times).map(([due, t]) => [due, said(t)]));
+  if (times && (!Object.keys(times).length || Object.keys(times).length > 60)) throw new Rejected("invalid", tr("小标签的 times 应写 1 到 60 天"));
+  const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(place && { place }), ...(html !== undefined && { html }), ...(rank !== undefined && { rank }), ...(times && { times }) };
   if (!same(was, after)) push(cx, { kind: "plugin_badge", before: was ?? null, after });
 }
 
@@ -228,16 +236,26 @@ export function pluginCard(cx: Cx, op: OpOf<"plugin.card">) {
     if (was) push(cx, { kind: "plugin_card", before: was, after: null });
     return;
   }
-  const [title, text, value] = [trim(op.card.title), trim(op.card.text), op.card.value === undefined ? undefined : trim(op.card.value)];
+  const face = faceOf(op.card);
+  const later = op.card.later?.map((l) => ({ at: l.at, ...faceOf(l) }));
+  if (later && (!later.length || later.length > 12 || later.some((l, i) => l.at < 0 || l.at > MAX_UNTIL || (i > 0 && l.at <= later[i - 1].at)))) throw new Rejected("invalid", tr("卡片的 later 应写 1 到 12 个时刻，从早到晚"));
+  const { tasks } = op.card;
+  if (tasks && tasks.length > 40) throw new Rejected("invalid", tr("卡片的 tasks 最多 40 个事项"));
+  if (!was && [...cx.d.plugin_cards.values()].filter((k) => k.plugin === op.plugin).length >= CARDS_MAX) throw new Rejected("invalid", tr("每个插件最多 8 张卡片"));
+  const after: PluginCard = { plugin: op.plugin, name: op.name, ...face, ...(later && { later }), ...(tasks && { tasks }) };
+  if (!same(was, after)) push(cx, { kind: "plugin_card", before: was ?? null, after });
+}
+
+/** What `card` says, as the server keeps it. */
+function faceOf(card: CardFace): CardFace {
+  const [title, text, value] = [trim(card.title), trim(card.text), card.value === undefined ? undefined : trim(card.value)];
   if (!title || [...title].length > 20 || /[\n\r]/.test(title)) throw new Rejected("invalid", tr("卡片的标题应为 1 到 20 个字，仅一行"));
   if (!text || [...text].length > 200) throw new Rejected("invalid", tr("卡片的说明应为 1 到 200 个字"));
   if (value !== undefined && (!value || [...value].length > 12 || /[\n\r]/.test(value))) throw new Rejected("invalid", tr("卡片的值应为 1 到 12 个字，仅一行"));
-  const { progress, html } = op.card;
+  const { progress, html } = card;
   if (progress !== undefined && !(progress >= 0 && progress <= 1)) throw new Rejected("invalid", tr("进度应为 0 到 1 的数"));
   if (html !== undefined && (!html || bytes(html) > 16384)) throw new Rejected("invalid", tr("卡片的 html 应为 1 到 16384 字节"));
-  if (!was && [...cx.d.plugin_cards.values()].filter((k) => k.plugin === op.plugin).length >= CARDS_MAX) throw new Rejected("invalid", tr("每个插件最多 8 张卡片"));
-  const after: PluginCard = { plugin: op.plugin, name: op.name, title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
-  if (!same(was, after)) push(cx, { kind: "plugin_card", before: was ?? null, after });
+  return { title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
 }
 
 /** Plugin `id`'s version `k` as it is now, with its data, badges, marks and cards, to go back to. */

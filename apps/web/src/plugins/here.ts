@@ -101,11 +101,13 @@ export function deviceNotices(board: Board, user: string, hidden: boolean): Devi
     const p = board.snapshot.plugins.find((p) => p.id === n.plugin);
     if (!p || !onDevice(board, p) || p.package!.generation !== n.generation || !p.package!.manifest.permissions?.includes("notify")) return [];
     const m = p.package!.manifest;
-    const page = m.pages?.[0];
-    const link = `nexttodo://page${page ? pluginPageUrl(p.id, page.id) : pluginUrl(p.id)}`;
+    // Not one the plugin had once.
+    const asked = m.pages?.find((page) => page.id === n.open?.page);
+    const page = asked ?? m.pages?.[0];
+    const link = `nexttodo://page${page ? pluginPageUrl(p.id, page.id, asked && n.open?.item) : pluginUrl(p.id)}`;
     // Which it is, for the tap to go to its background (`noticeTap`).
     const tapped = (action?: string) =>
-      `${link}?${new URLSearchParams({ notification: n.id, plugin: p.id, made: String(n.made), ...(action !== undefined && { action }) })}`;
+      `${link}${link.includes("?") ? "&" : "?"}${new URLSearchParams({ notification: n.id, plugin: p.id, made: String(n.made), ...(action !== undefined && { action }) })}`;
     const actions = !hidden && can.notifyActions && n.actions?.length ? { actions: n.actions.map((a) => ({ title: a.title, open: tapped(a.action) })) } : {};
     const card = n.card === false ? { card: n.card } : {};
     const window = can.notifyWindow && n.window ? { window: link } : {};
