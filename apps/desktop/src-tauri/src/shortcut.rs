@@ -95,13 +95,11 @@ pub fn set_shortcut(app: AppHandle, opens: Opens, keys: Option<String>) -> Resul
     }
     stop(was)?;
     shortcuts.register(shortcut).map_err(|_| tr!("该快捷键无法使用，可能已被其他应用占用，请更换"))?;
-    std::fs::create_dir_all(file.parent().expect("in the config directory"))
-        .and_then(|()| std::fs::write(&file, shortcut.to_string()))
-        .map_err(|e| {
-            // Taking one ends with the saved one registered again.
-            let _ = shortcuts.unregister(shortcut);
-            for_user(&tr!("保存快捷键"), &e)
-        })
+    crate::kept::put(&file, shortcut.to_string()).map_err(|e| {
+        // Taking one ends with the saved one registered again.
+        let _ = shortcuts.unregister(shortcut);
+        for_user(&tr!("保存快捷键"), &e)
+    })
 }
 
 /// Stops them while the settings take a new one, so that pressing the same keys there opens nothing; starts them again

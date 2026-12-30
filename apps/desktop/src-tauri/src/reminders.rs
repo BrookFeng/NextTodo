@@ -5,8 +5,7 @@
 //! running; and those on the card not handled yet, and those put off from it. The plugins' notifications
 //! come with them, and show as the reminders do (docs/design/plugins/runtime.md).
 
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -150,9 +149,9 @@ struct Queue {
     handed: bool,
     notices: Notices,
     /// Where `list` is kept, `notices` and `cards`.
-    file: Option<PathBuf>,
-    notices_file: Option<PathBuf>,
-    cards_file: Option<PathBuf>,
+    file: Written,
+    notices_file: Written,
+    cards_file: Written,
     /// Minutes after which a reminder shown and not handled comes again; none for never.
     every: Option<u32>,
     /// The reminders shown and not handled, one a task, to come again (docs/desktop.md#提醒).
@@ -361,16 +360,14 @@ impl Queue {
     }
 
     /// Writes the list down for the next start, which shows what of it came due meanwhile.
-    fn keep(&self) -> std::io::Result<()> {
-        let (Some(file), Some(notices)) = (&self.file, &self.notices_file) else { return Ok(()) };
-        crate::write_json(file, &self.list)?;
-        crate::write_json(notices, &self.notices)
+    fn keep(&mut self) -> std::io::Result<()> {
+        self.file.put(&self.list)?;
+        self.notices_file.put(&self.notices)
     }
 
     /// Writes the card's down, for them to be there after a restart too.
-    fn keep_cards(&self) {
-        let Some(file) = &self.cards_file else { return };
-        if let Err(e) = crate::write_json(file, &self.cards) {
+    fn keep_cards(&mut self) {
+        if let Err(e) = self.cards_file.put(&self.cards) {
             tracing::warn!("reminder card not kept: {e}");
         }
     }
@@ -388,18 +385,32 @@ fn window_page(noticed: &[Notice], now: i64) -> Option<&str> {
     noticed.iter().filter(|n| n.at > now - WINDOW_LATE_MS && n.window.is_some()).max_by_key(|n| n.at).and_then(|n| n.window.as_deref())
 }
 
-/// What was kept in `file`, `T`'s default when there is nothing or it can't be read.
-fn kept_before<T: DeserializeOwned + Default>(file: &Path) -> T {
-    match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-            tracing::warn!("{} unreadable: {e}", file.display());
-            T::default()
-        }),
-        Err(e) if e.kind() == ErrorKind::NotFound => T::default(),
-        Err(e) => {
+/// Where a part of the queue is kept, once there is a data directory, and what it holds: the page hands the queue over far more often
+/// than it changes.
+#[derive(Default)]
+struct Written {
+    file: Option<PathBuf>,
+    holds: Vec<u8>,
+}
+
+impl Written {
+    /// At `file`, with what was kept there: the default when there is nothing, or it can't be read.
+    fn at<T: DeserializeOwned + Default>(file: PathBuf) -> (Self, T) {
+        let kept = crate::kept::json(&file).unwrap_or_else(|e| {
             tracing::warn!("{} not read: {e}", file.display());
-            T::default()
+            None
+        });
+        (Self { file: Some(file), holds: Vec::new() }, kept.unwrap_or_default())
+    }
+
+    fn put(&mut self, value: &impl Serialize) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
+        let now = serde_json::to_vec(value).expect("plain data");
+        if now != self.holds {
+            crate::kept::put_soon(file, &now)?;
+            self.holds = now;
         }
+        Ok(())
     }
 }
 
@@ -807,13 +818,9 @@ pub fn load(app: &AppHandle) {
     let mut queue = state.queue.lock().expect("never poisoned");
     match dirs::data(app) {
         Ok(dir) => {
-            let (file, notices, cards) = (dir.join("reminders.json"), dir.join("notices.json"), dir.join("cards.json"));
-            queue.list = kept_before(&file);
-            queue.notices = kept_before(&notices);
-            queue.cards = kept_before(&cards);
-            queue.file = Some(file);
-            queue.notices_file = Some(notices);
-            queue.cards_file = Some(cards);
+            (queue.file, queue.list) = Written::at(dir.join("reminders.json"));
+            (queue.notices_file, queue.notices) = Written::at(dir.join("notices.json"));
+            (queue.cards_file, queue.cards) = Written::at(dir.join("cards.json"));
         }
         Err(e) => tracing::warn!("reminders not kept, no data directory: {e}"),
     }

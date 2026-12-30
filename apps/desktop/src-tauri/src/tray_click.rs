@@ -38,7 +38,7 @@ pub fn tray_opens_main(app: AppHandle) -> Result<bool, String> {
 pub fn set_tray_opens_main(app: AppHandle, main: bool) -> Result<(), String> {
     let file = file(&app)?;
     let done = if main {
-        std::fs::create_dir_all(file.parent().expect("in the config directory")).and_then(|()| std::fs::write(&file, "main"))
+        crate::kept::put(&file, "main")
     } else {
         std::fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
     };

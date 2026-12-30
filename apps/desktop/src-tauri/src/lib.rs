@@ -13,6 +13,7 @@ mod cli;
 mod clipboard;
 mod dirs;
 mod frame;
+mod kept;
 mod lan;
 mod language;
 mod local;
@@ -146,14 +147,6 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
         tracing::warn!("main window not put where it was left: {e}");
     }
     Ok(())
-}
-
-/// Writes `value` to `file` whole, then puts it in its place: a write cut short leaves the last one as it was.
-fn write_json(file: &std::path::Path, value: &impl serde::Serialize) -> std::io::Result<()> {
-    let part = file.with_extension("json.part");
-    std::fs::create_dir_all(file.parent().expect("in a directory"))?;
-    std::fs::write(&part, serde_json::to_vec(value).expect("plain data"))?;
-    std::fs::rename(&part, file)
 }
 
 /// The main window, at `path` of the web app: for the panel, a task or what it shows; for a

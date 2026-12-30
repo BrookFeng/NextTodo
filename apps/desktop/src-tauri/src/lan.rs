@@ -30,11 +30,8 @@ impl Default for Settings {
 }
 
 fn settings(app: &AppHandle) -> Result<Settings, String> {
-    match std::fs::read(dir(app)?.join(SETTINGS)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| for_user(&tr!("读取连接的设置"), &e)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-        Err(e) => Err(for_user(&tr!("读取连接的设置"), &e)),
-    }
+    let kept = crate::kept::json(&dir(app)?.join(SETTINGS)).map_err(|e| for_user(&tr!("读取连接的设置"), &e))?;
+    Ok(kept.unwrap_or_default())
 }
 
 /// The port open, and this computer announced; or why not, when it should be.
@@ -178,8 +175,7 @@ pub async fn lan(app: AppHandle, server: State<'_, Server>) -> Result<LanState, 
 }
 
 fn save(app: &AppHandle, settings: Settings) -> Result<(), String> {
-    let bytes = serde_json::to_vec(&settings).expect("settings serialize");
-    std::fs::write(dir(app)?.join(SETTINGS), bytes).map_err(|e| for_user(&tr!("保存连接的设置"), &e))
+    crate::kept::put_json(&dir(app)?.join(SETTINGS), &settings).map_err(|e| for_user(&tr!("保存连接的设置"), &e))
 }
 
 /// How many ports after the one set are tried, it taken as the switch is turned on.

@@ -57,7 +57,7 @@ pub fn set_app_icon(app: AppHandle, icon: String) -> Result<(), String> {
     let saved = if icon == DEFAULT {
         std::fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
     } else {
-        std::fs::create_dir_all(file.parent().expect("in the config directory")).and_then(|()| std::fs::write(&file, &icon))
+        crate::kept::put(&file, &icon)
     };
     saved.map_err(|e| for_user(&tr!("保存 App 图标的设置"), &e))?;
     #[cfg(target_os = "macos")]

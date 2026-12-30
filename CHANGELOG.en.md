@@ -46,6 +46,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed an error coming up when a folder was dragged while unfolded, with tasks in it that depend on each other.
 
+#### Widgets and quick windows
+
+- Fixed desktop widgets possibly failing to open for good, with an error reading their settings, after a power cut or a crash of the computer.
+
 #### Plugins
 
 - Fixed the keyboard not coming up by itself on Android when a plugin's page was opened by a button on its card.

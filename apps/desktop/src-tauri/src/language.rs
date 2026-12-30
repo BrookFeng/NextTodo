@@ -42,7 +42,5 @@ pub fn set_language(app: AppHandle, language: Language) -> Result<(), String> {
         return Ok(());
     }
     let file = file(&app)?;
-    std::fs::create_dir_all(file.parent().expect("in the config directory"))
-        .and_then(|()| std::fs::write(&file, language.as_str()))
-        .map_err(|e| for_user(&tr!("保存语言的设置"), &e))
+    crate::kept::put(&file, language.as_str()).map_err(|e| for_user(&tr!("保存语言的设置"), &e))
 }
