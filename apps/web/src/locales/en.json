@@ -1822,6 +1822,7 @@
   "插件没有名为“{{name}}”的卡片": "The plugin has no card named “{{name}}”",
   "插件没有在 30 秒内回答": "The plugin didn't answer within 30 seconds",
   "插件没有处理动作 {{action}}": "The plugin doesn't handle the action {{action}}",
+  "插件的“可读写”设为“指定文件夹”时，无法读取其他插件的数据": "With “Can read and change” set to “Chosen folders”, a plugin can't read other plugins' data",
   "插件的仓库": "Repository",
   "插件的后台停止了运行": "The plugin's background stopped running",
   "插件的数据不可超过 1 MB": "A plugin's data can't exceed 1 MB",

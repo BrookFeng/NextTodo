@@ -6,8 +6,8 @@ import { type Editing, type Toggle, editing, fit, isFormat, keysOf, reveal, side
 import { toggleTick } from "../ui/md-lists";
 import { still } from "../ui/motion";
 import { faceAt } from "../domain/card-face";
-import type { Data, Nt, PluginCard, SwipeAction } from "./api";
-import type { Start, ToFrame } from "./protocol";
+import type { Data, Nt, SwipeAction } from "./api";
+import type { CardOf, Start, ToFrame } from "./protocol";
 
 declare const nt: Nt;
 
@@ -983,12 +983,9 @@ class NtTask extends HTMLElement {
 }
 customElements.define("nt-task", NtTask);
 
-/** The cards of the plugins here, shared by those the frame shows, read again once they change; those shown, wherever
- * they are, in the plugin's own shadow roots too. */
-let cards: Promise<PluginCard[]> | undefined;
+/** Those shown, wherever they are, in the plugin's own shadow roots too: read again as something changes. */
 const shownCards = new Set<NtPluginCard>();
 nt.on("data", () => {
-  cards = undefined;
   for (const card of shownCards) void card.draw();
 });
 
@@ -997,7 +994,8 @@ const LOOK_MS = 60_000;
 
 /** Card `name` of plugin `plugin`, as NextTodo draws one (docs/ui/plugins.md#卡片), as it is now: its HTML, if any, in a shadow root
  * of its own with that plugin's style sheet, which reaches nothing else; nothing where there is no such card. Opens that
- * plugin when clicked. With `read`. */
+ * plugin when clicked. One of another plugin's with `read` and no scope: where the user has set one since, say, it says why it
+ * isn't shown, in its place, and the rest of the page goes on. */
 class NtPluginCard extends HTMLElement {
   static observedAttributes = ["plugin", "name"];
   #root: ShadowRoot | undefined;
@@ -1035,13 +1033,15 @@ class NtPluginCard extends HTMLElement {
     if (!this.#root) return;
     const asked = ++this.#asked;
     const [plugin, name] = [this.getAttribute("plugin"), this.getAttribute("name")];
-    const card = (await (cards ??= nt.plugins.cards())).find((c) => c.plugin === plugin && c.name === name);
+    const got = plugin && name ? await (nt.plugins as unknown as { card: CardOf }).card(plugin, name).catch((e: Error) => e) : undefined;
     // What later attributes asked for is on its way.
     if (asked !== this.#asked) return;
+    const card = got instanceof Error ? undefined : got;
     const { face: c, until } = card ? faceAt(card, Date.now()) : {};
     if (until !== undefined && this.isConnected) this.#changes(until);
+    const why = got instanceof Error ? `<div class="why">${text(got.message)}</div>` : "";
     const drawn = !c
-      ? ""
+      ? why
       : `<div class="card" role="button" tabindex="0" aria-label="${text([c.title, c.value, c.text].filter(Boolean).join(nt.context.language === "en" ? ", " : "，"))}">${
           c.html
             ? '<div class="own"></div>'
@@ -1050,8 +1050,9 @@ class NtPluginCard extends HTMLElement {
     this.#root.innerHTML = `<style>
       :host { display: block; }
       ${COMMON}
-      .card { --nt-card-padding-x: var(--nt-space); --nt-card-padding-y: 12px;
-        position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
+      .card { --nt-card-padding-x: var(--nt-space); --nt-card-padding-y: 12px; cursor: pointer; }
+      .why { font-size: 13px; overflow-wrap: anywhere; color: var(--nt-text-variant); }
+      :is(.card, .why) { position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint;
         background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       .card::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--nt-press); opacity: 0; transition: opacity .15s; pointer-events: none; }

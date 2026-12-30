@@ -3,7 +3,7 @@
 
 import type { Theme } from "../api/types/Theme";
 import type { ChosenFace } from "../chosen-face";
-import type { Context, ErrorCode, Events, Nt } from "./api";
+import type { Context, ErrorCode, Events, Nt, PluginCard } from "./api";
 
 /** The functions of `T` that answer later, by where they are in it: `ui.toast`. */
 type Named<T, In extends string = ""> = {
@@ -11,8 +11,11 @@ type Named<T, In extends string = ""> = {
 }[keyof T & string];
 
 /** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
- * once it ends, and to end it; to stop a sound `ui.sound` started; and to stop a `fetch`. */
-export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop" | "format.toggle";
+ * once it ends, and to end it; to stop a sound `ui.sound` started; to stop a `fetch`; and what `nt-editor` and `nt-plugin-card` ask. */
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop" | "format.toggle" | "plugins.card";
+
+/** Card `name` of `plugin`, for `nt-plugin-card`: none where there is no such one. */
+export type CardOf = (plugin: string, name: string) => Promise<PluginCard | undefined>;
 
 /** What `nt.fetch` asks for, as the frame's `Request` has it. */
 export interface Fetching {

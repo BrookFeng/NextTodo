@@ -491,7 +491,7 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
     const s = seenBy(all, board.me, plugin.id, reading, plugin.scope);
     const states = new Board(all, board.now, board.me);
     const now = [
-      ...all.plugin_data.filter((d) => d.plugin === plugin.id),
+      ...[all.plugin_data, all.plugin_cards].flatMap((kept) => kept.filter((d) => d.plugin === plugin.id)),
       ...[s.folders, s.tasks, s.tasks.map((t) => states.status(t)), s.completions, s.dependencies, s.attachments, s.shares, s.people].flat(),
       ...(reading ? [all.prefs, ...all.plugins] : []),
     ];

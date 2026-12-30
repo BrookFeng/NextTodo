@@ -21,7 +21,7 @@
 - `<nt-glyph icon color size>`（接口 1.2 起）同文件夹的图标：`icon` 是文件夹的图标之一（[文件夹的 `icon`](../../data-model.md#folders)），没有或这一版不认得的画默认的文件夹；`color` 是预设颜色的名字，同 `--nt-color-*` 跟着主题和深浅色，或 `#rrggbb`，照原样画，没有或不认得的是文字的颜色；`size` 默认 20。插件让用户选的用 `nt.ui.pickLook`。
 - `<nt-progress value max color>`（接口 1.4 起）进度条：`value` 占 `max`（默认 1）的多少，超出的取最近的一端；圆角同主体的按钮，默认 6px 高，插件可以改；`color` 是 `<nt-badge>` 的 `primary`、`error`、`warn`、`neutral`，或同 `<nt-glyph>` 的预设颜色、`#rrggbb`，没有或不认得的是主色；`aria-label` 是它的名字，读屏念出来。
 - `<nt-chip selected>`（接口 1.4 起）同主体筛选里的小块：带 `selected` 是选中的样子；点了只发出 `click`，选不选由插件改 `selected`，单选、多选都这样写；带 `disabled` 时点不了。
-- `<nt-plugin-card plugin="…" name="…">`（接口 1.5 起）画插件 `plugin` 发布的[卡片](runtime.md#卡片) `name`，样子见[界面](../../ui/plugins.md#卡片)；点了打开发布它的插件。要 `read`、没选范围；没有这张卡片时不画。
+- `<nt-plugin-card plugin="…" name="…">`（接口 1.5 起）画插件 `plugin` 发布的[卡片](runtime.md#卡片) `name`，样子见[界面](../../ui/plugins.md#卡片)；点了打开发布它的插件。别的插件的要 `read`、没选范围，不然写明原因；没有这张卡片时不画。
 - `<nt-task task swipe>` 同列表里的事项行：写着事项的状态、标题（[标了星的](../tags.md#星标)后面一颗星）和截止，点了在主体里打开，要 `read`。带 `swipe` 时（接口 1.5 起）同列表里的行一样能左右滑，见[交互细节](../../ui.md#交互细节)：往哪边滑做什么照这台设备的设置（`nt.context.swipe`），行下面露出的颜色、图标和字同主体，用手指和笔时才滑，鼠标不滑；滑过 90px 松手，由 NextTodo 做（`nt.ui.swipe`）。没设的一边、这个插件做不了的（见 `nt.context.swipe`）、这一项做不了的（暂停的不能完成，已结束的没有以后再做）滑不动，照常上下滚动。
 - 主体的弹窗和写法：提示条、确认框，选事项、文件夹、日子和颜色图标的面板见 `nt.ui`，日期的写法见 `nt.format`，插件不自己画。
 - 插件自己的排版随意，颜色、字号和间距用变量；检查工具查出写死的颜色。

@@ -94,6 +94,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed the keyboard not coming up by itself on Android when a plugin's page was opened by a button on its card.
 - On computers, the first click elsewhere after typing in a plugin now works, such as picking another day after writing a note in Habits.
+- Fixed pages with other plugins' cards on them, a home page say, failing altogether once their plugin was limited to chosen folders.
 
 #### Appearance
 
