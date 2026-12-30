@@ -14,7 +14,7 @@ import { Box } from "./controls";
 import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
 import { AttachmentChip } from "./attachment-chip";
-import { appLinks } from "./md-app-links";
+import { bareLinks } from "./md-bare-links";
 import { OPENED, REFUSED, scheme } from "./schemes";
 import { positions } from "./md-caret";
 import { toggleTick } from "./md-lists";
@@ -67,7 +67,7 @@ function breaks() {
 
 /** How Markdown is read wherever NextTodo shows it, and where it is formatted (md-formats.ts): `**注意：**带` is bold though what closes it is
  * after punctuation and right before a word, where CommonMark takes it for no mark. */
-export const reading = [remarkGfm, remarkCjk, remarkCjkStruck, appLinks, marks];
+export const reading = [remarkGfm, remarkCjk, remarkCjkStruck, bareLinks, marks];
 export const syntax = [...reading, breaks];
 
 /** What comes before a document's sections, its sections `shown`, by their headings' words, and the definitions of

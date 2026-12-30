@@ -111,13 +111,34 @@ test("a link to another app written bare is one, to where the link ends", () => 
     expect(shown(source).match(/<button|<a /g), source).toHaveLength(source.startsWith("[官网]") ? 2 : 1);
   }
   expect(shown("obsidian://open?vault=工作")).toContain(">obsidian://open?vault=工作</button>");
-  for (const source of ["`siyuan://blocks/1`", "```\nsiyuan://blocks/1\n```", "siyuan:// 开头的", "siyuan://这类链接", "abc:123", "D://资料", "javascript://alert(1)", "ms-msdt://id"]) {
+  for (const source of ["`siyuan://blocks/1`", "```\nsiyuan://blocks/1\n```", "siyuan:// 开头的", "siyuan://这类链接", "Urlhttps://example.com", "abc:123", "D://资料", "javascript://alert(1)", "ms-msdt://id"]) {
     expect(shown(source), source).not.toMatch(/<button|<a /);
   }
   // One written as a link is that one alone.
   expect(shown("[siyuan://a](siyuan://b)")).toBe('<p><button type="button" class="md-link" title="siyuan://b">siyuan://a</button></p>');
   expect(shown("<siyuan://a>")).toBe(`<p>${button("siyuan://a")}</p>`);
-  expect(shown("https://example.com/a")).toContain('<a href="https://example.com/a"');
+});
+
+test("a web address written bare ends where the Chinese after it goes on", () => {
+  const found = (source: string) => [...shown(source).matchAll(/<a href="([^"]*)"[^>]*>([^<]*)</g)].map(([, href, text]) => (href === text ? href : `${text} → ${href}`));
+  for (const [source, ...hrefs] of [
+    ["https://example.com/a", "https://example.com/a"],
+    ["网址 https://example.com/a?q=1。", "https://example.com/a?q=1"],
+    ["资料https://example.com/report。结束", "https://example.com/report"],
+    ["见 https://example.com/path，下一项", "https://example.com/path"],
+    ["1.https://example.com/a、2.http://b.cn；3.HTTPS://c.cn/D", "https://example.com/a", "http://b.cn", "HTTPS://c.cn/D"],
+    ["（https://example.com/a）后面，“https://example.com/b”", "https://example.com/a", "https://example.com/b"],
+    ["(https://example.com/a_(b)). **http://localhost:8080/a**!", "https://example.com/a_(b)", "http://localhost:8080/a"],
+    ["https://example.com/待办，后面", "https://example.com/待办 → https://example.com/%E5%BE%85%E5%8A%9E"],
+    ["网址www.example.com/a，后面 www.b.cn。", "www.example.com/a → http://www.example.com/a", "www.b.cn → http://www.b.cn"],
+    ["1.www.example.com，后面", "www.example.com → http://www.example.com"],
+    ["邮箱 me@example.com。www.john@example.com，后面", "me@example.com → mailto:me@example.com", "www.john@example.com → mailto:www.john@example.com"],
+    ["[官网 https://example.com/a](https://example.com/b)，后面", "官网 https://example.com/a → https://example.com/b"],
+    ["<https://example.com/a，b>", "https://example.com/a，b → https://example.com/a%EF%BC%8Cb"],
+    ["awww.example.com ahttps://example.com `https://example.com` https://开头的 https://[域名]/a"],
+  ]) {
+    expect(found(source), source).toEqual(hrefs);
+  }
 });
 
 test("a plugin's README shows what comes before its sections and the sections for users only, its links' definitions kept", () => {

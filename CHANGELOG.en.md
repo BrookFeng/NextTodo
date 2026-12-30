@@ -75,6 +75,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed what was being written in a title or description being lost as the privacy lock came on, when it had been changed elsewhere meanwhile.
 - Fixed a title in the details not taking a click or tap to the right of its words.
 - Fixed words in a description not shown in bold when the marks are right beside Chinese punctuation.
+- Fixed links to web addresses in descriptions taking in the Chinese punctuation and words right after them.
 
 #### Folders and tags
 
