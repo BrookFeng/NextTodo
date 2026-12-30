@@ -311,9 +311,10 @@ export function DayBlock({
   now,
   actions,
   label,
+  timed,
   ...rest
-}: { block: Block; now: Date; actions: RowActions; label?: boolean } & Pick<ComponentProps<"button">, "className" | "style" | "tabIndex">) {
-  const button = <BlockButton {...rest} block={block} label={label || !block.time} onOpen={() => actions.open(block.task)} />;
+}: { block: Block; now: Date; actions: RowActions; label?: boolean; timed?: boolean } & Pick<ComponentProps<"button">, "className" | "style" | "tabIndex">) {
+  const button = <BlockButton {...rest} block={block} label={label || !block.time} timed={timed} onOpen={() => actions.open(block.task)} />;
   return block.later || block.record ? button : <TaskMenu block={block} now={now} actions={actions}>{button}</TaskMenu>;
 }
 
@@ -352,15 +353,17 @@ export function useBlockLook(): (block: Block, kind: string) => Tint {
   };
 }
 
-/** A block or a label; `rest`, where it goes and what a menu around it adds. While choosing, a press chooses it. */
-function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
+/** A block or a label, `timed` with when it starts that day, or is due; `rest`, where it goes and what a menu around it adds. While
+ * choosing, a press chooses it. */
+function BlockButton({ block, label, timed, onOpen, ...rest }: { block: Block; label: boolean; timed?: boolean; onOpen(): void } & ComponentProps<"button">) {
   const { board } = useView();
   const choice = useChoice();
   const { id } = block.task;
   // Its edges dragged, longer or shorter (docs/ui/drag.md): the task as it is; of a span ending the next day,
   // where its piece starts or ends it.
   const edges = !choice.on && !label && !block.later && !block.record && sizable(board, block.task, block.part);
-  const look = useBlockLook()(block, label ? "tg-label" : "tg-block");
+  const time = timed && (block.start ?? block.time);
+  const look = useBlockLook()(block, time ? "tg-label timed" : label ? "tg-label" : "tg-block");
   const press = (e: React.MouseEvent) => {
     e.stopPropagation();
     const can = choosable(board, [block]).length > 0;
@@ -384,6 +387,7 @@ function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: b
       <span key={block.task.title} ref={label ? undefined : fitTitle}>
         {block.task.title}
       </span>
+      {time && <time>{time}</time>}
       {edges && block.part !== "tail" && <span className="tg-edge" data-edge="top" aria-hidden />}
       {edges && block.part !== "head" && <span className="tg-edge" data-edge="bottom" aria-hidden />}
     </button>

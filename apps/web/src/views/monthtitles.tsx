@@ -136,7 +136,7 @@ export function MonthTitles({
             {shown.map((b) =>
               precise ? (
                 // Tab goes through the picked day's alone, the arrow keys to the others.
-                <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label tabIndex={d === picked ? 0 : -1} />
+                <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label timed tabIndex={d === picked ? 0 : -1} />
               ) : (
                 <span key={keyOf(b)} {...dragOf(board, b)} {...lookOf(b, "tg-label")}>
                   {b.task.title}
