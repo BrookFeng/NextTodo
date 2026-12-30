@@ -6,9 +6,8 @@
 
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { Box } from "../ui/controls";
-import { breaks, own, ticked, urlTransform } from "../ui/Markdown";
+import { own, syntax, ticked, urlTransform } from "../ui/Markdown";
 
 const components: Components = {
   a: ({ href, children }) => (href && /^https?:/i.test(href) ? <a href={href}>{children}</a> : <span>{children}</span>),
@@ -26,7 +25,7 @@ const components: Components = {
 
 export const markdownHtml = (text: string) =>
   renderToStaticMarkup(
-    <Markdown remarkPlugins={[remarkGfm, breaks]} urlTransform={urlTransform} components={components}>
+    <Markdown remarkPlugins={syntax} urlTransform={urlTransform} components={components}>
       {text}
     </Markdown>,
   );

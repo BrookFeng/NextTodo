@@ -12,6 +12,7 @@ import { Box } from "./controls";
 import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
 import { AttachmentChip } from "./attachment-chip";
+import { appLinks } from "./md-app-links";
 import { positions } from "./md-caret";
 import { toggleTick } from "./md-lists";
 
@@ -49,7 +50,7 @@ type Node = { type: string; value?: string; alt?: string; depth?: number; childr
 const LINE = /\r\n?|\n/;
 
 /** A line break typed is one shown, as in GitHub's comments: Markdown takes a single one for a space. */
-export function breaks() {
+function breaks() {
   const within = (node: Node): Node[] => {
     if (node.type === "text" && LINE.test(node.value!)) {
       return node.value!.split(LINE).flatMap((line, i) => [...(i ? [{ type: "break" }] : []), { type: "text", value: line }]);
@@ -59,6 +60,9 @@ export function breaks() {
   };
   return (tree: Node) => void within(tree);
 }
+
+/** How Markdown is read wherever NextTodo shows it. */
+export const syntax = [remarkGfm, appLinks, breaks];
 
 /** What comes before a document's sections, its sections `shown`, by their headings' words, and the definitions of
  * links and footnotes, which anywhere may refer to. */
@@ -206,7 +210,7 @@ export function Description({
   };
   return (
     <Markdown
-      remarkPlugins={sections ? [remarkGfm, breaks, sectioned(sections)] : [remarkGfm, breaks]}
+      remarkPlugins={sections ? [...syntax, sectioned(sections)] : syntax}
       rehypePlugins={[positions]}
       urlTransform={urlsFrom(base)}
       components={{

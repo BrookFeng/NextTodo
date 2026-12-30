@@ -12,6 +12,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- Links to other apps written as they are in a description, such as siyuan:// and obsidian://, can be clicked too, without writing them as Markdown links.
+
 #### Calendar
 
 - With a time picked on the timeline, what you type shows right in its box; Esc lets go of the time.

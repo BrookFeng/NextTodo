@@ -81,6 +81,40 @@ test("links to other apps open once asked, with no address to open past it; thos
   }
 });
 
+test("a link to another app written bare is one, to where the link ends", () => {
+  const html = (text: string) => text.replaceAll("&", "&amp;").replaceAll("'", "&#x27;");
+  const button = (href: string) => `<button type="button" class="md-link" title="${html(href)}">${html(href)}</button>`;
+  for (const [source, href] of [
+    ["siyuan://blocks/123", "siyuan://blocks/123"],
+    ["见siyuan://blocks/123。", "siyuan://blocks/123"],
+    ["（siyuan://blocks/1），再看", "siyuan://blocks/1"],
+    ["(siyuan://blocks/1)后面", "siyuan://blocks/1"],
+    ["(siyuan://blocks/1.)后面", "siyuan://blocks/1"],
+    ["obsidian://open?file=Hello(World!).", "obsidian://open?file=Hello(World!)"],
+    ["(obsidian://open?file=a.(b.).c.).", "obsidian://open?file=a.(b.).c"],
+    ["See siyuan://blocks/1.", "siyuan://blocks/1"],
+    ["**siyuan://blocks/1**", "siyuan://blocks/1"],
+    ["- [ ] siyuan://blocks/1", "siyuan://blocks/1"],
+    ["第一行\nsiyuan://blocks/1\n第三行", "siyuan://blocks/1"],
+    ["[官网](https://example.com) siyuan://blocks/1", "siyuan://blocks/1"],
+    ["| a |\n| - |\n| siyuan://blocks/1 |", "siyuan://blocks/1"],
+    ["obsidian://open?vault=a_b_c&file=x*y*z(1)", "obsidian://open?vault=a_b_c&file=x*y*z(1)"],
+    ["obsidian://open?file=a...b'c.", "obsidian://open?file=a...b'c"],
+    ["things:///add?url=https://example.com/a&b=me@example.com", "things:///add?url=https://example.com/a&b=me@example.com"],
+  ]) {
+    expect(shown(source), source).toContain(button(href));
+    expect(shown(source).match(/<button|<a /g), source).toHaveLength(source.startsWith("[官网]") ? 2 : 1);
+  }
+  expect(shown("obsidian://open?vault=工作")).toContain(">obsidian://open?vault=工作</button>");
+  for (const source of ["`siyuan://blocks/1`", "```\nsiyuan://blocks/1\n```", "siyuan:// 开头的", "siyuan://这类链接", "abc:123", "D://资料", "javascript://alert(1)", "ms-msdt://id"]) {
+    expect(shown(source), source).not.toMatch(/<button|<a /);
+  }
+  // One written as a link is that one alone.
+  expect(shown("[siyuan://a](siyuan://b)")).toBe('<p><button type="button" class="md-link" title="siyuan://b">siyuan://a</button></p>');
+  expect(shown("<siyuan://a>")).toBe(`<p>${button("siyuan://a")}</p>`);
+  expect(shown("https://example.com/a")).toContain('<a href="https://example.com/a"');
+});
+
 test("a plugin's README shows what comes before its sections and the sections for users only, its links' definitions kept", () => {
   const readme = (source: string) =>
     renderToStaticMarkup(createElement(Description, { source, onPath() {}, sections: USER_SECTIONS })).replace(/ data-(from|to)="\d+"/g, "");
