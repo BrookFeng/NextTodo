@@ -1,10 +1,12 @@
 // Markdown: descriptions, whose checklist items can be ticked in place, and whose references to the
-// task's attachments are tags that open them (docs/ui/attachments.md). Raw HTML is not rendered. Loaded when
+// task's attachments are tags that open them (docs/ui/attachments.md). Raw HTML is not rendered, but for `<u>`. Loaded when
 // first shown, being large and not needed to start (`lazyMarkdown`).
 
 import { File as FileIcon } from "lucide-react";
 import { Children, isValidElement, type MouseEvent, type ReactNode } from "react";
 import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from "react-markdown";
+import remarkCjk from "remark-cjk-friendly/parseOnly";
+import remarkCjkStruck from "remark-cjk-friendly-gfm-strikethrough/parseOnly";
 import remarkGfm from "remark-gfm";
 import type { Attachment } from "../api/types/Attachment";
 import { tr } from "../i18n";
@@ -15,6 +17,7 @@ import { AttachmentChip } from "./attachment-chip";
 import { appLinks } from "./md-app-links";
 import { positions } from "./md-caret";
 import { toggleTick } from "./md-lists";
+import { marks } from "./md-marks";
 
 /** Whether a checklist item is ticked: its box, first in it, or in its first paragraph where blank lines
  * part the items. */
@@ -61,8 +64,10 @@ function breaks() {
   return (tree: Node) => void within(tree);
 }
 
-/** How Markdown is read wherever NextTodo shows it. */
-export const syntax = [remarkGfm, appLinks, breaks];
+/** How Markdown is read wherever NextTodo shows it, and where it is formatted (md-formats.ts): `**注意：**带` is bold though what closes it is
+ * after punctuation and right before a word, where CommonMark takes it for no mark. */
+export const reading = [remarkGfm, remarkCjk, remarkCjkStruck, appLinks, marks];
+export const syntax = [...reading, breaks];
 
 /** What comes before a document's sections, its sections `shown`, by their headings' words, and the definitions of
  * links and footnotes, which anywhere may refer to. */

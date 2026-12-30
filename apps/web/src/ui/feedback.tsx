@@ -606,7 +606,7 @@ function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, childre
 
 /** Says what a button without words does, in a bubble on hovering it with a mouse; also its name for
  * screen readers. */
-export function Tip({ label, children }: { label: string; children: ReactElement }) {
+export function Tip({ label, keys, children }: { label: string; keys?: string; children: ReactElement }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   return (
@@ -622,6 +622,7 @@ export function Tip({ label, children }: { label: string; children: ReactElement
       <Tooltip.Portal container={root}>
         <Tooltip.Content className="tip" sideOffset={6} collisionBoundary={safe} collisionPadding={8}>
           {label}
+          {keys && <kbd>{keys}</kbd>}
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>

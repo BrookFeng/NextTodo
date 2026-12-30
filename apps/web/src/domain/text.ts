@@ -248,3 +248,14 @@ export const checkDeviceNote = (s: string): Checked => (blank(s) ? { ok: true, v
 /** Empty for the account's own name (docs/design/accounts.md#重命名). */
 export const checkAccountName = (s: string): Checked => (blank(s) ? { ok: true, value: "" } : line(s, tr("账号名称"), 50));
 export const checkLinkName = (s: string) => line(s, tr("名字"), 50);
+
+/** Markdown `s`, of a line, without the marks of bold, struck, highlighted, underlined and emphasized words, one format within another
+ * too; underscores within a word, `__init__`, are no marks. As `note_of` in crates/core/src/reminders.rs has it. */
+export const unformatted = (s: string) =>
+  s
+    .replace(/<u>(.+?)<\/u>/g, "$1")
+    .replace(/==(?=\S)(.+?)(?<=\S)==/g, "$1")
+    .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1")
+    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
+    .replace(/(?<![\p{Alphabetic}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{Alphabetic}\p{N}_])/gu, "$1")
+    .replace(/\*(\S(?:[^*]*\S)?)\*/g, "$1");

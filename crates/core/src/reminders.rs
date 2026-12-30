@@ -209,10 +209,8 @@ pub fn note_of(description: &str) -> Option<String> {
             let chars: Vec<char> = raw.chars().filter(|c| !matches!(c, '\u{E000}' | '\u{E001}')).collect();
             let mut code = Vec::new();
             let text = code_aside(&chars[line_marks(&chars)..], &mut code);
-            let text = single(&paired(
-                &paired(&links(&text), |s, i| s[i..].starts_with(&['*', '*']) || s[i..].starts_with(&['~', '~'])),
-                |s, i| s[i..].starts_with(&['_', '_']) && !i.checked_sub(1).is_some_and(|j| word(s[j])),
-            ));
+            let text = ['=', '~', '*'].iter().fold(underlined(&links(&text)), |s, &c| paired(&s, |s, i| s[i..].starts_with(&[c, c])));
+            let text = single(&paired(&text, |s, i| s[i..].starts_with(&['_', '_']) && !i.checked_sub(1).is_some_and(|j| word(s[j]))));
             put_back(&text, &code).trim_matches(space).to_owned()
         };
         if !line.chars().any(char::is_alphanumeric) {
@@ -355,6 +353,25 @@ fn paired(s: &[char], opens: impl Fn(&[char], usize) -> bool) -> Vec<char> {
                 i = end + 2;
                 continue;
             }
+        }
+        out.push(s[i]);
+        i += 1;
+    }
+    out
+}
+
+/// `s` with text between `<u>` and `</u>` as its text.
+fn underlined(s: &[char]) -> Vec<char> {
+    let (open, close): (Vec<_>, Vec<_>) = ("<u>".chars().collect(), "</u>".chars().collect());
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < s.len() {
+        if s[i..].starts_with(&open)
+            && let Some(end) = closing(s, i + open.len(), |s, j| s[j..].starts_with(&close))
+        {
+            out.extend(&s[i + open.len()..end]);
+            i = end + close.len();
+            continue;
         }
         out.push(s[i]);
         i += 1;

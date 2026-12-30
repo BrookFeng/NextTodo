@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### New features
 
+#### Tasks
+
+- Descriptions take bold, highlighted, struck-through, italic and underlined words: select them and tap a button below the edit box, or use keys on computers, such as ⌘B and ⇧⌘H (Ctrl on Windows).
+
 #### Appearance
 
 - A phone's bottom bar and sidebar can be set separately: choose the pages and their order for each in "Settings → Pages"; "Done" can go on the bottom bar too.
@@ -58,6 +62,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed what was being written in a title or description being lost as the privacy lock came on, when it had been changed elsewhere meanwhile.
 - Fixed a title in the details not taking a click or tap to the right of its words.
+- Fixed words in a description not shown in bold when the marks are right beside Chinese punctuation.
 
 #### Folders and tags
 

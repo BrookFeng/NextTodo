@@ -35,6 +35,7 @@ import {
 } from "./dates";
 import { occurrence } from "./repeat";
 import { tr } from "../i18n";
+import { unformatted } from "./text";
 
 export interface Reminder {
   at: Date;
@@ -64,14 +65,8 @@ export const HIDDEN = tr("有事项提醒");
 /** The longest the line of a description a reminder shows may be, in characters. */
 const NOTE_MAX = 100;
 
-/** `s`, a part of a line outside code, without the marks of links, bold, struck and emphasized text;
- * underscores within a word, `__init__`, are no marks. */
-const unmarked = (s: string) =>
-  s
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-    .replace(/(?<![\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu, "$1")
-    .replace(/\*(\S(?:[^*]*\S)?)\*/g, "$1");
+/** `s`, a part of a line outside code, without the marks of links and of formats. */
+const unmarked = (s: string) => unformatted(s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1"));
 
 /** The first line of `description` with words on it, as a reminder shows it, at most `NOTE_MAX`
  * characters. None when there is none. */
@@ -106,7 +101,7 @@ export function firstWords(description: string): string | undefined {
         )
           .replace(/\uE000(\d+)\uE001/g, (_, i: string) => code[Number(i)])
           .trim();
-    if (/[\p{L}\p{N}]/u.test(line)) return line;
+    if (/[\p{Alphabetic}\p{N}]/u.test(line)) return line;
   }
   return undefined;
 }

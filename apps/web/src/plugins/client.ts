@@ -6,6 +6,7 @@ import type { Events, Nt } from "./api";
 import { faceOf } from "../chosen-face";
 import { goBy } from "../zoned-date";
 import { holdZoom } from "../hold-zoom";
+import type { Toggle } from "../ui/md-edit";
 import { takeOver } from "./own-sounds";
 import type { Backdrop, Call, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
@@ -294,6 +295,8 @@ const nt: Nt = {
     markdown: (text) => call("format.markdown", text),
   },
 };
+// For `nt-editor` alone (components.ts): the parser it takes is large, and NextTodo has it.
+Object.assign(nt.format, { toggle: ((...of) => call("format.toggle", ...of)) satisfies Toggle });
 Object.defineProperty(globalThis, "nt", { value: nt });
 
 // Using it is not being idle, for the privacy lock: said at most once a second. Its focus moving is said each

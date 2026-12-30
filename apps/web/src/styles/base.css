@@ -16,6 +16,8 @@
   /* Text fainter than on-surface-variant: the outline is too pale to read (docs/ui.md#颜色). */
   --on-surface-faint: #636B66;
   --error: #BA1A1A; --error-container: #FFDAD6; --warn: #8A5100; --on-warn: #FFFFFF;
+  /* Under highlighted words, whatever their colour. */
+  --mark: #FFEC99;
   --inverse-surface: #2C322E; --inverse-on-surface: #ECF2ED; --inverse-primary: #8BD6B6;
   --bar-bg: rgba(245, 251, 246, .8);
   --press: rgba(23, 29, 26, .06);
@@ -68,7 +70,7 @@
   --surface-low: #171D1A; --surface-container: #222825; --surface-high: #2A302D; --surface-highest: #343A37;
   --on-surface: #DEE4DF; --on-surface-variant: #BFC9C2;
   --outline: #89938D; --outline-variant: #3F4944; --on-surface-faint: #969F99;
-  --error: #FFB4AB; --error-container: #93000A; --warn: #FFB870; --on-warn: #4A2800;
+  --error: #FFB4AB; --error-container: #93000A; --warn: #FFB870; --on-warn: #4A2800; --mark: #5A4A10;
   --inverse-surface: #DEE4DF; --inverse-on-surface: #2C322E; --inverse-primary: #1B6B51;
   --bar-bg: rgba(15, 21, 18, .78);
   --press: rgba(222, 228, 223, .08);

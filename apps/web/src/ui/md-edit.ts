@@ -32,6 +32,48 @@ function apply(area: HTMLTextAreaElement, e: Edit) {
   area.setSelectionRange(...e.select);
 }
 
+const mac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+
+/** What words are formatted in, by md-formats.ts. */
+export type Format = "bold" | "mark" | "strike" | "italic" | "underline";
+
+/** Formats the words selected from `from` to `to` in `text`, or no more. */
+export type Toggle = (text: string, from: number, to: number, format: Format) => Promise<Edit | null>;
+
+/** The keys of each format, with ⌘, or Ctrl where it isn't a Mac. */
+const KEYS: Record<Format, string> = { bold: "B", italic: "I", underline: "U", strike: "⇧X", mark: "⇧H" };
+
+export const isFormat = (name: string): name is Format => Object.hasOwn(KEYS, name);
+
+/** Those as they are written, `⇧⌘X` or `Ctrl + Shift + X`; and undo's. */
+export const keysOf = (what: Format | "undo") => {
+  const keys = what === "undo" ? "Z" : KEYS[what];
+  return mac ? keys.replace(/.$/, "⌘$&") : `Ctrl + ${keys.replace("⇧", "Shift + ")}`;
+};
+
+/** The buttons below the box, `row`, scroll sideways where they don't all fit, by a wheel too, until the function given back is
+ * called: with `data-before` or `data-after` while there are more on that side, to fade out there. */
+export function sideways(row: HTMLElement) {
+  const say = () => {
+    row.toggleAttribute("data-before", row.scrollLeft > 1);
+    row.toggleAttribute("data-after", row.scrollLeft < row.scrollWidth - row.clientWidth - 1);
+  };
+  const wheel = (e: WheelEvent) => {
+    const was = row.scrollLeft;
+    if (!e.deltaX && !e.ctrlKey) row.scrollLeft += e.deltaY * (e.deltaMode ? 16 : 1);
+    if (row.scrollLeft !== was) e.preventDefault();
+  };
+  const sized = new ResizeObserver(say);
+  sized.observe(row);
+  row.addEventListener("scroll", say, { passive: true });
+  row.addEventListener("wheel", wheel, { passive: false });
+  return () => {
+    sized.disconnect();
+    row.removeEventListener("scroll", say);
+    row.removeEventListener("wheel", wheel);
+  };
+}
+
 type Snapshot = { text: string; select: [number, number] };
 
 /** Typing, which goes into one step of undo while it keeps on in one place without a pause. */
@@ -39,9 +81,9 @@ const TYPING = /^(insertText|deleteContentBackward|deleteContentForward)$/;
 const PAUSE = 1000;
 
 /** What the keys and the buttons below `area` do to what is written in it, until `stop`: Enter going on with a list,
- * Tab moving items, and undo and redo of the box's own, by the button and the keys, as the document's would take back
- * what was typed in other boxes too, as a task's title. `undoable` hears whether there is anything to undo. */
-export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => void) {
+ * Tab moving items, those of the formats, should `toggle` have them, and undo and redo of the box's own, by the button and the keys, as the
+ * document's would take back what was typed in other boxes too, as a task's title. `undoable` hears whether there is anything to undo. */
+export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => void, toggle?: Toggle) {
   const past: Snapshot[] = [];
   const future: Snapshot[] = [];
   const now = (): Snapshot => ({ text: area.value, select: [area.selectionStart, area.selectionEnd] });
@@ -56,6 +98,7 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
   let composed: Snapshot | null = null;
   // While it changes the text itself, which is no step of the user's.
   let quiet = false;
+  let stopped = false;
   const step = (s: Snapshot) => {
     past.push(s);
     future.length = 0;
@@ -109,6 +152,12 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
     if (next) edit(next);
     return !!next;
   };
+  const format = async (f: Format) => {
+    const { text, select } = now();
+    const next = await toggle!(text, ...select, f);
+    // Not once more was typed, the cursor went elsewhere or the box was closed.
+    if (next && !stopped && area.value === text && String(now().select) === String(select)) edit(next);
+  };
   const before = (e: InputEvent) => {
     if (quiet) return;
     // By the line break Enter would make, which Enter only confirming what an input method was
@@ -149,6 +198,12 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
       return;
     }
     const key = e.key.toLowerCase();
+    const pressed = (e.shiftKey ? "⇧" : "") + key.toUpperCase();
+    const f = toggle && !e.altKey && !e.isComposing && e.metaKey === mac && e.ctrlKey !== mac && (Object.keys(KEYS) as Format[]).find((f) => KEYS[f] === pressed);
+    if (f) {
+      e.preventDefault();
+      return void format(f);
+    }
     const undo = (e.metaKey || e.ctrlKey) && !e.altKey && key === "z";
     if (!undo && !(e.ctrlKey && !e.metaKey && key === "y")) return;
     e.preventDefault();
@@ -174,6 +229,7 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
     sync,
     list: (kind: ListKind) => edit(toggleList(area.value, area.selectionStart, area.selectionEnd, kind)),
     indent,
+    format,
     /** `text` in place of what is selected, the cursor after it. */
     insert: (text: string) => {
       const from = area.selectionStart;
@@ -183,6 +239,7 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
     replace: (text: string) => edit({ from: 0, to: area.value.length, text, select: [text.length, text.length] }),
     undo: () => restore(past, future),
     stop() {
+      stopped = true;
       area.removeEventListener("beforeinput", before);
       area.removeEventListener("compositionstart", composing);
       area.removeEventListener("compositionend", composedDone);

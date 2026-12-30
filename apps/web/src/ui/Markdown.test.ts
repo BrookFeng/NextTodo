@@ -130,3 +130,30 @@ test("a plugin's README shows what comes before its sections and the sections fo
   expect(readme('介绍。\n\n## <a id="usage"></a>怎么用\n\n点开始。\n')).toContain("点开始。");
   expect(readme("介绍。\n\n## ![怎么用](usage.svg)\n\n点开始。\n")).toContain("点开始。");
 });
+
+test("words between == are highlighted and between <u> tags underlined, with what else is in them; other HTML is text", () => {
+  expect(shown("带==身份证==去")).toBe("<p>带<mark>身份证</mark>去</p>");
+  expect(shown("<u>签字</u>页")).toBe("<p><u>签字</u>页</p>");
+  expect(shown("==**重点** `a==b`==")).toBe("<p><mark><strong>重点</strong> <code>a==b</code></mark></p>");
+  expect(shown("<u>==两样==</u>")).toBe("<p><u><mark>两样</mark></u></p>");
+  expect(shown("==一行\n两行==")).toBe("<p><mark>一行<br/>\n两行</mark></p>");
+  expect(shown("**==都有==**")).toBe("<p><strong><mark>都有</mark></strong></p>");
+  expect(shown("<b>粗</b>")).toBe("<p>&lt;b&gt;粗&lt;/b&gt;</p>");
+});
+
+test("== with nothing to close it, with a space inside, escaped, in a row or in code is only what it is", () => {
+  for (const text of ["a == b", "a==b", "== 空格 ==", "a==b == c", "====", "a === b === c"]) expect(shown(text)).toBe(`<p>${text}</p>`);
+  expect(shown("\\==不是==")).toBe("<p>==不是==</p>");
+  expect(shown("`==代码==`")).toBe("<p><code>==代码==</code></p>");
+  expect(shown("<u>没有关")).toBe("<p>&lt;u&gt;没有关</p>");
+  expect(shown("==<u>交叉==</u>")).toBe("<p><mark>&lt;u&gt;交叉</mark>&lt;/u&gt;</p>");
+});
+
+test("marks beside Chinese punctuation are read, which CommonMark takes for none", () => {
+  expect(shown("**注意：**带身份证")).toBe("<p><strong>注意：</strong>带身份证</p>");
+  expect(shown("请看*（附件）*第二页")).toBe("<p>请看<em>（附件）</em>第二页</p>");
+  expect(shown("~~旧地址：~~新的")).toBe("<p><del>旧地址：</del>新的</p>");
+  expect(shown("==注意：==带身份证")).toBe("<p><mark>注意：</mark>带身份证</p>");
+  // As it was for the rest.
+  expect(shown("2*3*4 和 snake_case_name")).toBe("<p>2<em>3</em>4 和 snake_case_name</p>");
+});

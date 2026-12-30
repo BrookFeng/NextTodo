@@ -26,7 +26,7 @@ const touched = (text: string, from: number, to: number) => [lineOf(text, from),
 /** Whether each of `lines` is in a fenced code block: one opened above and not closed by a fence of the
  * same kind, at least as long, with only spaces after it. As CommonMark has them: no backtick after a
  * backtick fence, which is code in a line. */
-function inCode(lines: string[]): boolean[] {
+export function inCode(lines: string[]): boolean[] {
   let open = "";
   return lines.map((line) => {
     const was = open !== "";

@@ -12,7 +12,7 @@ type Named<T, In extends string = ""> = {
 
 /** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
  * once it ends, and to end it; to stop a sound `ui.sound` started; and to stop a `fetch`. */
-export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop";
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop" | "format.toggle";
 
 /** What `nt.fetch` asks for, as the frame's `Request` has it. */
 export interface Fetching {
