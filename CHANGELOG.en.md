@@ -97,6 +97,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - Fixed the lines between rows showing at the edges of the row under the pointer and of those selected.
+- Fixed dialogs taking two presses of Esc to close while the pointer was on one of their buttons.
 - Fixed text drawn narrow on some Android phones, since it began following the phone's font in 1.4.
 
 #### Accounts and sync
