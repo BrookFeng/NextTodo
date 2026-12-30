@@ -152,11 +152,23 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
     if (next) edit(next);
     return !!next;
   };
-  const format = async (f: Format) => {
-    const { text, select } = now();
-    const next = await toggle!(text, ...select, f);
-    // Not once more was typed, the cursor went elsewhere or the box was closed.
-    if (next && !stopped && area.value === text && String(now().select) === String(select)) edit(next);
+  // One press after another, those on the same words each going by what the ones before made of them, `on.at`: none once more was typed,
+  // the cursor went elsewhere or the box was closed.
+  let turn = Promise.resolve();
+  let on = { at: seen };
+  const same = (a: Snapshot, b: Snapshot) => a.text === b.text && String(a.select) === String(b.select);
+  const format = (f: Format) => {
+    if (!same(now(), on.at)) on = { at: now() };
+    const mine = on;
+    const still = () => !stopped && mine === on && same(now(), mine.at);
+    const press = async () => {
+      const { text, select } = mine.at;
+      const next = still() ? await toggle!(text, ...select, f) : null;
+      if (!next || !still()) return;
+      edit(next);
+      mine.at = now();
+    };
+    return (turn = turn.then(press, press));
   };
   const before = (e: InputEvent) => {
     if (quiet) return;
