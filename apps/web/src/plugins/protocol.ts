@@ -2,7 +2,7 @@
 // NextTodo knows which plugin and place a message is from by the frame it came from, never by what it says.
 
 import type { Theme } from "../api/types/Theme";
-import type { ChosenFace } from "../chosen-font";
+import type { ChosenFace } from "../chosen-face";
 import type { Context, ErrorCode, Events, Nt } from "./api";
 
 /** The functions of `T` that answer later, by where they are in it: `ui.toast`. */

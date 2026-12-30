@@ -3,6 +3,7 @@
 // (vite.config.ts, `?script`).
 
 import type { Events, Nt } from "./api";
+import { faceOf } from "../chosen-face";
 import { goBy } from "../zoned-date";
 import { holdZoom } from "../hold-zoom";
 import { takeOver } from "./own-sounds";
@@ -15,8 +16,8 @@ if (start.held) holdZoom();
 /** How long the text waits for the phone's own fonts, which every frame reads anew: unseen, rather than change before
  * the user's eyes. */
 const FONTS_MS = 800;
-for (const { family, url, weight, unicodeRange } of start.faces) {
-  const face = new FontFace(family, `url(${JSON.stringify(url)})`, { display: "block", weight, unicodeRange });
+for (const chosen of start.faces) {
+  const face = faceOf(chosen, "block");
   document.fonts.add(face);
   setTimeout(() => (face.display = "swap"), FONTS_MS);
 }
