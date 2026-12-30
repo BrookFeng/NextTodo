@@ -16,7 +16,7 @@ import type { PlacedWidget, WidgetKind } from "../mobile";
 import { switchOf } from "../mobile/widget-data";
 import { setWidgetCard, setWidgetFilter, setWidgetLook } from "../mobile/widgets";
 import { NextTodo } from "../native";
-import { type WidgetFilter, chosenFilter, filterText, pageShown, readyIn, setFilter, showingPage, useFilter, widgetFilter } from "../next-filter";
+import { type WidgetFilter, chosenFilter, filterText, leftOut, pageShown, readyIn, setFilter, setShown, showingPage, useFilter, useShown, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
@@ -29,7 +29,7 @@ import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough, useWidgetName } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
-import { FilterPanel } from "./filter";
+import { FilterPanel, calendarShows } from "./filter";
 import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
 import { filterUrl } from "./nav";
@@ -176,6 +176,8 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const listing = path === "/";
   // By when what it lists is due only while it shows “接下来”: kept meanwhile for when it shows that again.
   const filter = useFilter(board, listing ? "next" : "calendar", label);
+  const later = useShown(board.me, "later", label) || listing;
+  const ended = useShown(board.me, "ended", label) || listing;
   const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
@@ -194,7 +196,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
           <span>{named ?? <PanelPageName path={path} />}</span>
           {filtered ? (
             <span className="folder-sub">
-              {filterText(board, filter)}
+              {filterText(board, filter, leftOut({ later, ended }))}
               {marks && ` · ${marks}`}
             </span>
           ) : (
@@ -225,6 +227,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
             filter={filter}
             set={(to) => setFilter(board.me, listing ? "next" : "calendar", to, label)}
             due={listing}
+            besides={listing ? undefined : { parts: calendarShows({ later, ended }), set: (part, on) => setShown(board.me, part, on, label) }}
             kept="pick"
             head={nameField}
             onClose={() => setPicking(false)}
@@ -382,10 +385,10 @@ function PlacedWidgets() {
       setRound((r) => r + 1);
     });
   };
-  const showTitles = (w: PlacedWidget, titled: boolean) => {
-    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, titled } : x)));
-    NextTodo.setWidgetTitled({ id: w.id, titled }).catch((e: unknown) => {
-      snack(forUser(tr("设置小组件是否显示标题"), e));
+  const show = (w: PlacedWidget, to: Pick<PlacedWidget, "later" | "titled" | "ended">) => {
+    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, ...to } : x)));
+    NextTodo.setWidgetShows({ id: w.id, ...to }).catch((e: unknown) => {
+      snack(forUser(tr("设置小组件显示的内容"), e));
       setRound((r) => r + 1);
     });
   };
@@ -405,7 +408,7 @@ function PlacedWidgets() {
   const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => list(w, chosenFilter({ ...widgetFilter(board, w.filter), ...to }));
   const lists = (w: PlacedWidget) => {
     const page = pageShown(w.filter);
-    return page === undefined ? filterText(board, widgetFilter(board, w.filter)) : (pages.find((f) => f.page === page)?.name ?? tr("页面已不在"));
+    return page === undefined ? filterText(board, widgetFilter(board, w.filter), leftOut({ later: w.later, ended: w.titled === false || w.ended })) : (pages.find((f) => f.page === page)?.name ?? tr("页面已不在"));
   };
   // Of “接下来” alone: a filter's page lists what can be done and what can't yet, not by the day.
   const showPage = (w: PlacedWidget) => {
@@ -499,13 +502,18 @@ function PlacedWidgets() {
             due={chosen.kind === "next"}
             kept="pick"
             bare={pageShown(chosen.filter) !== undefined}
+            besides={
+              chosen.later === undefined
+                ? undefined
+                : { parts: calendarShows({ later: chosen.later, ended: chosen.titled ? chosen.ended : undefined }), set: (part, on) => show(chosen, { [part]: on }) }
+            }
             head={
               <>
                 {nameField(chosen)}
                 {showPage(chosen)}
                 {chosen.titled !== undefined && (
                   <div className="group settings filter-titled">
-                    <Switch label={tr("显示标题")} sub={tr("关闭后格子里只画小圆点，点某一天列出那天的事项")} on={chosen.titled} onChange={(on) => showTitles(chosen, on)} />
+                    <Switch label={tr("显示标题")} sub={tr("关闭后格子里只画小圆点，点某一天列出那天的事项")} on={chosen.titled} onChange={(on) => show(chosen, { titled: on })} />
                   </div>
                 )}
               </>

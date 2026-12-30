@@ -2657,7 +2657,7 @@
   "设置 PIN": "Set PIN",
   "设置中的标签最多 {{MAX_TAG_STYLES}} 个": "Up to {{MAX_TAG_STYLES}} tags in the settings",
   "设置写入的日历": "Setting the calendar to write to",
-  "设置小组件是否显示标题": "Setting whether the widget shows titles",
+  "设置小组件显示的内容": "Setting what the widget shows",
   "设置小组件的卡片": "Setting the widget's card",
   "设置小组件的名字": "Naming the widget",
   "设置小组件的外观": "Setting the widget's look",

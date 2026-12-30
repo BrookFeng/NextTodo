@@ -324,7 +324,7 @@ export function takeOverWithin() {
 /** The desktop widget `label` is taken off: its filters go, each user's. */
 export const forgetWidgetFilter = (label: string) =>
   Object.keys(localStorage)
-    .filter((k) => ["folders", "except_folders", "direct", "due", "days", "undated", "starred", "tags", "except_tags"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
+    .filter((k) => ["folders", "except_folders", "direct", "due", "days", "undated", "starred", "tags", "except_tags", "later", "ended"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
     .forEach((k) => keep(k, null));
 
 /** On this device, a tag renamed keeps its place in the filters under its new name `to`, the desktop
@@ -395,21 +395,17 @@ export function useCalendarShows(board: Board): Shows {
   return { task: (t) => board.onCalendar(t) && passes(board, filter, t), later, ended };
 }
 
-/** Whether its page shows `part`, as `user` picked on this device; in a desktop widget, which has no
- * such choice, as it does by default. */
-export const useShown = (user: string, part: Shown) => useSyncExternalStore(onFilters, () => shownHere(user, part));
-
-/** `useShown`'s, read once. */
-export function shownHere(user: string, part: Shown) {
+/** Whether its page, or the desktop widget `label`, shows `part`, as `user` picked on this device. */
+export function useShown(user: string, part: Shown, label = widgetLabel) {
   const [page, usual] = SHOWN[part];
-  const kept = widgetLabel === null ? localStorage.getItem(key(part, page, user, null)) : null;
+  const kept = useSyncExternalStore(onFilters, () => localStorage.getItem(key(part, page, user, label)));
   return kept === null ? usual : kept === "on";
 }
 
 /** Kept only when not as by default. */
-export function setShown(user: string, part: Shown, on: boolean) {
+export function setShown(user: string, part: Shown, on: boolean, label = widgetLabel) {
   const [page, usual] = SHOWN[part];
-  keep(key(part, page, user, null), on === usual ? null : on ? "on" : "off");
+  keep(key(part, page, user, label), on === usual ? null : on ? "on" : "off");
 }
 
 /** Whether filter `f` saved goes by folders that are all gone. */
@@ -656,8 +652,12 @@ export const moreParts = (board: Board, { state, assignee, idle }: More) => [
   ...(idle ? [tr("{{count}} 天没动", { count: idle })] : []),
 ];
 
-/** What `filter` picks, all of it in words: `今天、工作、#早上`, or `全部`. */
-export const filterText = (board: Board, filter: NextFilter) => filterParts(board, filter).join(tr("、")) || tr("全部");
+/** What `filter` picks, all of it in words: `今天、工作、#早上`, or `全部`; what it leaves out besides, `left`, first. */
+export const filterText = (board: Board, filter: NextFilter, left: string[] = []) => [...left, ...filterParts(board, filter)].join(tr("、")) || tr("全部");
+
+/** What a calendar set not to show some of these leaves out, in words. */
+export const leftOut = ({ later = true, ended = true }: { later?: boolean; ended?: boolean }) =>
+  [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter((s) => s !== false);
 
 /** That of filter `f` saved, under its name: none where that says it already. */
 export function pickedBy(board: Board, f: Filter): string | undefined {

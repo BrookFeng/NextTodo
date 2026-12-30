@@ -25,7 +25,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Widgets and quick windows
 
-- The Next widget no longer lists repeating tasks already done today; their next time is listed from the next day on, whatever "List a repeating task's next time at once" is set to. Widgets showing "Tomorrow" or "Next 7 days" still list them.
+- The Next widget no longer lists repeating tasks already done today; their next time is listed from the next day on. Widgets showing "Tomorrow" or "Next 7 days" still list them.
+- The Month widget can leave out done tasks, and calendar widgets such as Month and Week the later times of repeating ones: tap the widget in "Settings → Widgets" and turn these off under "Show"; widgets on a computer's desktop have them too.
 
 #### Plugins
 

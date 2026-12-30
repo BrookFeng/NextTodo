@@ -303,8 +303,11 @@ export interface AppKept {
   cardPlugins?: string[];
   /** Each card's name the app gave it, by its id, its title (docs/android/widgets.md#小组件的设置); none for its kind's. */
   names?: Record<string, string>;
-  /** Whether each “月历” card writes titles, by its id (docs/android/widgets.md#不显示标题的月历); those not here do. */
+  /** Whether each of the calendar's cards shows the later times of repeating tasks, and a “月历” one titles, and with them what has
+   * ended, by its id (docs/android/widgets.md#小组件的设置); those not here do. */
+  later?: Record<string, boolean>;
   titled?: Record<string, boolean>;
+  ended?: Record<string, boolean>;
   /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
   picked?: Record<string, Picked>;
   /** What each of them last had drawn, by its id. */
@@ -426,8 +429,9 @@ export function showing(id: string, kept: AppKept): (folder: string) => boolean 
   return (folder: string): boolean => path === undefined || folder === path || !direct && folder.startsWith(`${path}/`);
 }
 
-/** `list` with what is in the folders `has` lets through. How many more there are is not known of it. */
-function within(list: Listed, has: (folder: string) => boolean): Listed {
+/** `list` with what is in the folders `has` lets through, and of the days, the `later` times of repeating tasks and what has `ended`
+ * or not. How many more tasks there are is not known of it. */
+function within(list: Listed, has: (folder: string) => boolean, later: boolean, ended: boolean): Listed {
   const agenda = list.agenda;
   return {
     chosen: list.chosen,
@@ -439,7 +443,7 @@ function within(list: Listed, has: (folder: string) => boolean): Listed {
     agenda: agenda === undefined ? undefined : {
       overdue: agenda.overdue.filter((e) => has(e.folder)),
       days: agenda.days.map((d): AgendaDay => ({
-        date: d.date, tasks: d.tasks.filter((e) => has(e.folder)), done: d.done?.filter((e) => has(e.folder)),
+        date: d.date, tasks: d.tasks.filter((e) => has(e.folder) && (later || e.later !== true)), done: ended ? d.done?.filter((e) => has(e.folder)) : undefined,
       })),
       plugin_marks: agenda.plugin_marks,
     },
@@ -447,7 +451,8 @@ function within(list: Listed, has: (folder: string) => boolean): Listed {
 }
 
 /** The list the card `id` shows of the two processes': of the session's data, and of the filter it has should
- * one be, the one as of the later change, the later written of two as of the same; of the folder it is switched to. */
+ * one be, the one as of the later change, the later written of two as of the same; of the folder it is switched to, but for
+ * what it is set not to show. */
 export function listOf(id: string, kept: AppKept): Listed | undefined {
   const data = kept.session === undefined ? undefined : dataOf(kept.session);
   const chosen = kept.filters[id]?.chosen;
@@ -456,7 +461,9 @@ export function listOf(id: string, kept: AppKept): Listed | undefined {
   // Another filter chosen, it shows the one before until a list of this one comes.
   const of = lists.some((l) => l.chosen === chosen) ? lists.filter((l) => l.chosen === chosen) : lists;
   const list = of.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0] as Listed | undefined;
-  return list === undefined || folderShown(id, kept) === undefined ? list : within(list, showing(id, kept));
+  const later = kept.later?.[id] ?? true;
+  const ended = kept.titled?.[id] === false || (kept.ended?.[id] ?? true);
+  return list === undefined || folderShown(id, kept) === undefined && later && ended ? list : within(list, showing(id, kept), later, ended);
 }
 
 const doneKey = (task: string, at?: Occurrence): string => at === undefined ? task : `${task} ${at.due} ${at.completions}`;

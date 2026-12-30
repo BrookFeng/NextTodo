@@ -104,6 +104,9 @@ private val WIDGETS = mapOf(
     "card" to CardWidgetReceiver::class.java,
 )
 
+/** What each kind of the calendar's shows or not, as set (`Widget.shows`). */
+private val SHOWS = listOf("agenda", "week", "timeline").associateWith { listOf(Widget.LATER) } + ("month" to listOf(Widget.LATER, Widget.TITLED, Widget.ENDED))
+
 /** How long the home screen has to answer as asked for a widget (`addWidget`). */
 private const val ANSWER_MS = 2000L
 
@@ -384,10 +387,10 @@ open class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
-     * inherits?, card?, titled?}], adds}`, `kind` one of `WIDGETS`, `name` the one the app gave it, `filter` what it
+     * inherits?, card?, later?, titled?, ended?}], adds}`, `kind` one of `WIDGETS`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
      * them was left, to list what “接下来” did, `card` the one a card widget shows, `{plugin, name}`, once picked, and
-     * `titled` whether a month writes titles; `adds`, whether the home screen takes widgets from the app (`addWidget`)
+     * `later`, `titled` and `ended` what one of the calendar's shows (`Widget.shows`); `adds`, whether the home screen takes widgets from the app (`addWidget`)
      * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
@@ -397,7 +400,7 @@ open class NextTodoPlugin : Plugin() {
                 val prefs = Widget.of(context, id)
                 val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
                 JSONObject().put("id", id).put("kind", kind).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
-                    .putOpt("titled", Widget.titled(prefs).takeIf { kind == "month" })
+                    .apply { SHOWS[kind].orEmpty().forEach { put(it, Widget.shows(prefs, it)) } }
             },
         )
         call.resolve(JSObject().put("widgets", widgets).put("adds", AppWidgetManager.getInstance(context).isRequestPinAppWidgetSupported))
@@ -456,13 +459,13 @@ open class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Has the “月历” widget `id` write titles, or not (docs/android/widgets.md#不显示标题的月历). */
+    /** Has the calendar's widget `id` show, or not, those of `later`, `titled` and `ended` that are given (`Widget.shows`). */
     @PluginMethod
-    fun setWidgetTitled(call: PluginCall) {
+    fun setWidgetShows(call: PluginCall) {
         val id = call.getInt("id")!!
-        val titled = call.getBoolean("titled")!!
-        work(call, R.string.setting_widget_titled) {
-            Widget.setTitled(context, id, titled)
+        val parts = listOf(Widget.LATER, Widget.TITLED, Widget.ENDED).mapNotNull { part -> call.getBoolean(part)?.let { part to it } }.toMap()
+        work(call, R.string.setting_widget_shows) {
+            Widget.setShows(context, id, parts)
             JSObject()
         }
     }

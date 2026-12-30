@@ -196,7 +196,7 @@
     <string name="adding_widget">Adding the widget</string>
     <string name="setting_widget_filter">Setting the widget\'s filter</string>
     <string name="naming_widget">Naming the widget</string>
-    <string name="setting_widget_titled">Setting whether the widget shows titles</string>
+    <string name="setting_widget_shows">Setting what the widget shows</string>
     <string name="setting_widget_card">Setting the widget\'s card</string>
     <string name="updating_days">Updating the widgets\' days</string>
     <string name="updating_colors">Updating the widgets\' colors</string>

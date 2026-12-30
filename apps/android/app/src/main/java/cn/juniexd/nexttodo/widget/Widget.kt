@@ -241,10 +241,13 @@ object Widget {
     /** What is over the widget's list: its title, what it can be switched to there, and the page it shows. */
     internal fun head(prefs: SharedPreferences) = Triple(title(prefs), Switch.read(prefs), Filter.read(prefs).page)
 
-    /** Whether a “月历” widget writes titles, as its settings have it (docs/android/widgets.md#不显示标题的月历). */
-    private const val TITLED = "titled"
+    /** What the calendar's widgets show or not, as their settings have it, all of it by default: a “月历” one titles, and with them
+     * what has ended; and all of them the later times of repeating tasks (docs/android/widgets.md#小组件的设置). */
+    const val TITLED = "titled"
+    const val ENDED = "ended"
+    const val LATER = "later"
 
-    fun titled(prefs: SharedPreferences) = prefs.getBoolean(TITLED, true)
+    fun shows(prefs: SharedPreferences, part: String) = prefs.getBoolean(part, true)
 
     private const val TASKS = "tasks"
 
@@ -423,9 +426,9 @@ object Widget {
         Agenda.redraw(context, anyway = true)
     }
 
-    suspend fun setTitled(context: Context, id: Int, titled: Boolean) {
-        writing.withLock { of(context, id).edit().putBoolean(TITLED, titled).apply() }
-        redraw(context, Kind.MONTH)
+    suspend fun setShows(context: Context, id: Int, parts: Map<String, Boolean>) {
+        writing.withLock { of(context, id).edit().apply { parts.forEach(::putBoolean) }.apply() }
+        Agenda.redraw(context, anyway = true)
     }
 
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {

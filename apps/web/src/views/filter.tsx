@@ -37,6 +37,7 @@ import {
   filterParts,
   keptFilter,
   listTick,
+  leftOut,
   narrows,
   pickedBy,
   savedFilter,
@@ -88,6 +89,12 @@ export function FilterNote() {
   );
 }
 
+/** What a calendar shows besides what its filter picks, each a switch in the panel; no `ended` where it never lists those. */
+export const calendarShows = ({ later, ended }: { later: boolean; ended?: boolean }): [part: Shown, label: string, on: boolean][] => [
+  ["later", tr("重复事项之后的几次"), later],
+  ...(ended === undefined ? [] : [["ended", tr("已完成的事项"), ended] satisfies [Shown, string, boolean]]),
+];
+
 /** The button of `page`'s filter: an icon while it lets everything through, else a pill naming what it
  * picks; `bare`, as on a phone, an icon on the pill's tint while it filters. `small` among the calendar's
  * small buttons. */
@@ -95,16 +102,14 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   const { board } = useView();
   const filter = useFilter(board, page);
   const saved = usePrefs().filters ?? [];
-  // The calendar's, what it leaves out besides; not a desktop widget's, which has no such choice.
+  // The calendar's, what it leaves out besides.
   const later = useShown(board.me, "later") || page !== "calendar";
   const ended = useShown(board.me, "ended") || page !== "calendar";
   const todo = useShown(board.me, "todo");
   const descriptions = useShown(board.me, "descriptions");
   const besides: [Shown, string, boolean][] =
-    page === "recap"
-      ? [["todo", tr("待办的事项"), todo], ["descriptions", tr("描述"), descriptions]]
-      : [["later", tr("重复事项之后的几次"), later], ["ended", tr("已完成的事项"), ended]];
-  const left = [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter(Boolean);
+    page === "recap" ? [["todo", tr("待办的事项"), todo], ["descriptions", tr("描述"), descriptions]] : calendarShows({ later, ended });
+  const left = leftOut({ later, ended });
   const [open, setOpen] = useState(false);
   const on = narrows(filter) || left.length > 0;
   const byBadges = widgetLabel === null;
@@ -122,7 +127,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
           filter={filter}
           set={(to) => setFilter(board.me, page, to)}
           due={page === "next"}
-          besides={page !== "next" && widgetLabel === null ? besides : undefined}
+          besides={page !== "next" ? { parts: besides, set: (part, on) => setShown(board.me, part, on) } : undefined}
           byBadges={byBadges}
           kept="save"
           onClose={() => setOpen(false)}
@@ -209,7 +214,7 @@ export function FilterPanel({
   due?: boolean;
   byBadges?: boolean;
   more?: boolean;
-  besides?: [part: Shown, label: string, on: boolean][];
+  besides?: { parts: [part: Shown, label: string, on: boolean][]; set(part: Shown, on: boolean): void };
   /** What goes above it all: the name of what goes by it. */
   head?: ReactNode;
   /** That alone: what it is of goes by no filter of its own now. */
@@ -301,8 +306,8 @@ export function FilterPanel({
         <section className="filter-besides">
           <h2 className="group-title">{tr("显示")}</h2>
           <div className="group">
-            {besides.map(([part, label, on]) => (
-              <Switch key={part} label={label} on={on} onChange={(on) => setShown(board.me, part, on)} />
+            {besides.parts.map(([part, label, on]) => (
+              <Switch key={part} label={label} on={on} onChange={(on) => besides.set(part, on)} />
             ))}
           </div>
         </section>
