@@ -152,10 +152,21 @@ export interface Mark {
   onMark: string;
 }
 
-/** The seven days, `today` among them, `2026-12-09`. */
-export interface WeekView {
-  days: WeekDay[];
+/** What a calendar's card turns through, week by week or month by month: `at` the index of this one, which has `today`,
+ * `2026-12-09`; this one alone, should the look leave out the header that turns them. */
+export interface Turns {
+  at: number;
   today: string;
+}
+
+/** The weeks of the “一周” and “时间轴” cards, seven days each. */
+export interface WeeksView extends Turns {
+  weeks: DayHead[][];
+}
+
+/** The “一周” card's, with what each of the days lists. */
+export interface WeekView extends WeeksView {
+  lists: DayLists;
 }
 
 /** A day over a column of the week: what day of the week, `三`, or `今`; its number; 休 or 班. */
@@ -179,10 +190,25 @@ export interface DayList {
   more?: string;
 }
 
-/** A day of the “一周” card. */
-export interface WeekDay {
-  head: DayHead;
-  list: DayList;
+/** What each day lists: by its date, its groups' rows the indexes of theirs in `rows`, each there once. A later time of a
+ * repeating task is the same row on each of its days, and there are some hundred days. */
+export interface DayLists {
+  rows: DueRow[];
+  days: Record<string, IndexedList>;
+}
+
+export interface IndexedList {
+  groups: IndexedGroup[];
+  oneLine: boolean;
+  title: string;
+  note?: string;
+  more?: string;
+}
+
+export interface IndexedGroup {
+  title: string;
+  overdue: boolean;
+  rows: number[];
 }
 
 /** The dots of up to three tasks due on a day, red for one overdue; the circle of 休 or 班 and its letter,
@@ -200,12 +226,11 @@ export interface DueTone {
   time: string;
 }
 
-/** The seven days of the “时间轴” card, `today` among them, and its rows: what is due on each day with no
- * time, should anything be, then the hours. */
-export interface TimelineView {
-  days: DayHead[];
-  today: string;
-  rows: TimeRow[];
+/** The “时间轴” card's, with the rows of each week: what is due on each day with no time, should anything be, then the
+ * hours; and the month each week starts in, `1月`, none of this one, where today tells. */
+export interface TimelineView extends WeeksView {
+  rows: TimeRow[][];
+  months: string[];
 }
 
 /** An hour, `09:00`, its label `9:00` in the primary colour as it is `now`; or, with no hour, `全天`. Its
@@ -234,38 +259,14 @@ export interface BlockTone {
   text: string;
 }
 
-/** The months of the “月历” card, from last month to the month after next, `at` the index of this one; or
- * this one alone, should the look leave out the header that turns them. `today`, and what is overdue,
- * `逾期 3`, should anything be. */
-export interface MonthView {
+/** The months of the “月历” card, from last month to the month after next, and what is overdue, `逾期 3`, should
+ * anything be. */
+export interface MonthView extends Turns {
   months: MonthPage[];
-  at: number;
-  today: string;
   weekdays: string[];
   overdue?: string;
   /** Without titles, what each day of the months lists. */
-  lists?: MonthLists;
-}
-
-/** What each day lists: by its date, its groups' rows the indexes of theirs in `rows`, each there once. A later time of a
- * repeating task is the same row on each of its days, and there are some 150 days. */
-export interface MonthLists {
-  rows: DueRow[];
-  days: Record<string, MonthList>;
-}
-
-export interface MonthList {
-  groups: MonthGroup[];
-  oneLine: boolean;
-  title: string;
-  note?: string;
-  more?: string;
-}
-
-export interface MonthGroup {
-  title: string;
-  overdue: boolean;
-  rows: number[];
+  lists?: DayLists;
 }
 
 /** A month: `11月`, its first day, and its weeks, four to six; how high a day's number is, under which the lanes

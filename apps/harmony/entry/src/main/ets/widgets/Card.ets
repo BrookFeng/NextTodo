@@ -1,6 +1,6 @@
 import {
-  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DueRow, DueTone, FolderRow, Mark, MonthDay, MonthLists, MonthPage, MonthView, MonthWeek,
-  PluginCardButton, PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
+  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DayLists, DueRow, DueTone, FolderRow, Mark, MonthDay, MonthPage, MonthView, MonthWeek,
+  PluginCardButton, PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, Turns, WeeksView, WeekView,
 } from './View';
 
 /** Above a day's number in the “月历” card. */
@@ -31,7 +31,7 @@ struct Card {
   @State picking: boolean = false;
   /** The day picked on the “一周” card, or on the “月历” card without titles, on the day `turnedOn`: past it, today. */
   @State picked: string = '';
-  /** How many months the “月历” card was turned from this one, on the day `turnedOn`: past it, this one again. */
+  /** How many weeks or months a calendar's card was turned from this one, on the day `turnedOn`: past it, this one again. */
   @State turned: number = 0;
   @State turnedOn: string = '';
 
@@ -60,9 +60,18 @@ struct Card {
     return (picked ? tone.picked : tone.holiday) ?? [];
   }
 
-  /** Which of the months of `m` the “月历” card shows. */
+  /** Which of the `count` weeks or months of `t` the card shows. */
+  shown(t: Turns, count: number): number {
+    return this.turnedOn === t.today ? Math.max(0, Math.min(count - 1, t.at + this.turned)) : t.at;
+  }
+
   shownOf(m: MonthView): number {
-    return this.turnedOn === m.today ? Math.max(0, Math.min(m.months.length - 1, m.at + this.turned)) : m.at;
+    return this.shown(m, m.months.length);
+  }
+
+  /** Back to this week or month from another, and to today. */
+  backToday(): void {
+    this.turnedOn = '';
   }
 
   /** The calendar's month view on `page`: on today in this month, else on the first; without titles, on the day picked. */
@@ -70,8 +79,11 @@ struct Card {
     return `nexttodo://calendar/month/${m.lists !== undefined ? this.pickedOf(m) : page.first === m.months[m.at].first ? m.today : page.first}`;
   }
 
-  /** Turns to month `to`, picking its first day, or today in this one. */
+  /** Turns to month `to`, should there be one, picking its first day, or today in this one. */
   turn(m: MonthView, to: number): void {
+    if (to < 0 || to >= m.months.length) {
+      return;
+    }
     this.turnedOn = m.today;
     this.turned = to - m.at;
     this.picked = to === m.at ? m.today : m.months[to].first;
@@ -90,27 +102,72 @@ struct Card {
     return page.first === m.months[m.at].first ? m.today : page.first;
   }
 
-  /** Picks `date`, staying on the month it is turned to. */
-  pick(m: MonthView, date: string): void {
-    if (this.turnedOn !== m.today) {
-      this.turnedOn = m.today;
+  /** Picks `date`, staying on the week or month of `t` it is turned to. */
+  pick(t: Turns, date: string): void {
+    if (this.turnedOn !== t.today) {
+      this.turnedOn = t.today;
       this.turned = 0;
     }
     this.picked = date;
   }
 
-  /** What the day picked lists. */
-  listOf(m: MonthView, lists: MonthLists): DayList {
-    const list = lists.days[this.pickedOf(m)];
+  /** What `date` lists. */
+  listOf(lists: DayLists, date: string): DayList {
+    const list = lists.days[date];
     return {
       groups: list.groups.map((g): DayGroup => ({ title: g.title, overdue: g.overdue, rows: g.rows.map((i) => lists.rows[i]) })),
       oneLine: list.oneLine, title: list.title, note: list.note, more: list.more,
     };
   }
 
-  /** The day picked of the week `w`: today until another is, and past midnight again. */
-  dayOf(w: WeekView): WeekDay {
-    return (this.turnedOn === w.today ? w.days.find((d) => d.head.date === this.picked) : undefined) ?? w.days.find((d) => d.head.date === w.today) ?? w.days[0];
+  /** The weeks of the “一周” or “时间轴” card, none of another. */
+  weeksOf(v: CardView): WeeksView | undefined {
+    return v.week ?? v.timeline;
+  }
+
+  /** Whether its header turns them. */
+  turns(v: CardView): boolean {
+    return (this.weeksOf(v)?.weeks.length ?? 0) > 1;
+  }
+
+  /** Which of them it shows. */
+  weekOf(w?: WeeksView): number {
+    return w === undefined ? 0 : this.shown(w, w.weeks.length);
+  }
+
+  /** The day picked of the week shown: until one is, and past midnight again, today, or in another week the same day of it. */
+  dayOf(w: WeeksView): DayHead {
+    const days = w.weeks[this.weekOf(w)];
+    return (this.turnedOn === w.today ? days.find((d) => d.date === this.picked) : undefined) ?? days[w.weeks[w.at].findIndex((d) => d.date === w.today)];
+  }
+
+  /** Turns to the week `step` from the one shown, should there be one and no folders be listed, picking the same day of it, as
+   * the app's does. */
+  turnWeek(v: CardView, step: number): void {
+    const w = this.weeksOf(v) as WeeksView;
+    const to = this.weekOf(w) + step;
+    if (this.picking || to < 0 || to >= w.weeks.length) {
+      return;
+    }
+    const day = w.weeks[to - step].indexOf(this.dayOf(w));
+    this.turnedOn = w.today;
+    this.turned = to - w.at;
+    this.picked = w.weeks[to][day].date;
+  }
+
+  /** What the title, the note and the count of more tasks open: another week on its day. */
+  opensOf(v: CardView): string {
+    const w = this.weeksOf(v);
+    return w === undefined || this.weekOf(w) === w.at ? v.opens : `nexttodo://calendar/${v.week !== undefined ? 'week' : 'time'}/${this.dayOf(w).date}`;
+  }
+
+  /** A tap on the title: it lists the folders, or puts them away, or opens the app. */
+  onTitle(v: CardView): void {
+    if (v.folders !== undefined) {
+      this.picking = !this.picking;
+    } else {
+      this.open(this.opensOf(v));
+    }
   }
 
   // Built afresh each time the view changes, keyed by it: a builder's arguments are taken once.
@@ -133,16 +190,19 @@ struct Card {
         if (v.month !== undefined && v.month.months.length > 1) {
           // Its own header, which turns the months.
         } else if (v.title !== undefined || v.refresh || v.add) {
-          Stack() {
-            Column() {
-              this.header(v, v.light)
-            }.opacity($r('app.float.in_light'))
-            Column() {
-              this.header(v, v.dark)
-            }.opacity($r('app.float.in_dark'))
-          }
-          .width('100%')
-          .height(v.title !== undefined ? 46 : 36)
+          // Built afresh as another week is shown, as the view is.
+          ForEach([this.weekOf(this.weeksOf(v))], (i: number) => {
+            Stack() {
+              Column() {
+                this.header(v, i, v.light)
+              }.opacity($r('app.float.in_light'))
+              Column() {
+                this.header(v, i, v.dark)
+              }.opacity($r('app.float.in_dark'))
+            }
+            .width('100%')
+            .height(v.title !== undefined ? 46 : 36)
+          }, (i: number) => `${i}`)
         } else if (v.plugin === undefined) {
           Blank().width('100%').height(TOP).onClick(() => this.open(v.opens))
         }
@@ -221,48 +281,72 @@ struct Card {
     .height('100%')
   }
 
+  /** ‹ or › beside a title, faint where it `turns` nothing. */
   @Builder
-  header(v: CardView, t: Tone) {
+  arrow(v: CardView, t: Tone, back: boolean, turns: boolean, says: Resource, tap: () => void) {
+    Text(back ? '‹' : '›')
+      .fontSize(20 * v.scale)
+      .fontColor(turns && !this.picking ? t.text : t.done)
+      .width(back ? EDGE + 14 : 28)
+      .height('100%')
+      .textAlign(TextAlign.Center)
+      .padding({ left: back ? EDGE - 4 : 0, right: back ? 0 : 10 })
+      .flexShrink(0)
+      .accessibilityText(says)
+      .onClick(tap)
+  }
+
+  /** `今天` after ›, on a card turned to another week or month. */
+  @Builder
+  toToday(v: CardView, t: Tone) {
+    Text($r('app.string.today'))
+      .fontSize(13 * v.scale)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(t.primary)
+      .maxLines(1)
+      .height('100%')
+      .padding({ left: 2, right: 4 })
+      .flexShrink(0)
+      .onClick(() => this.backToday())
+  }
+
+  /** The title and the buttons; on a card of weeks, which shows the week `i` of them, the title between the arrows. */
+  @Builder
+  header(v: CardView, i: number, t: Tone) {
     Row() {
-      if (v.folders !== undefined) {
-        // The title lists the folders, or puts them away; the space after it opens the app still.
-        Flex({ alignItems: ItemAlign.Center }) {
-          Text(v.title ?? '')
-            .fontSize(17 * v.scale)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(t.text)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .height('100%')
-            .onClick(() => {
-              this.picking = !this.picking;
-            })
-          SymbolGlyph(this.picking ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
-            .fontSize(16)
-            .fontColor([t.secondary])
-            .flexShrink(0)
-            .height('100%')
-            .padding({ left: 4, right: 8 })
-            .onClick(() => {
-              this.picking = !this.picking;
-            })
+      // The title lists the folders, should there be any; the space after it opens the app still.
+      Flex({ alignItems: ItemAlign.Center }) {
+        if (this.turns(v)) {
+          this.arrow(v, t, true, i > 0, $r('app.string.previous_week'), () => this.turnWeek(v, -1))
         }
-        .layoutWeight(1)
-        .height('100%')
-        .padding({ left: EDGE })
-        .onClick(() => this.open(v.opens))
-      } else {
         Text(v.title ?? '')
           .fontSize(17 * v.scale)
           .fontWeight(FontWeight.Bold)
           .fontColor(t.text)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-          .layoutWeight(1)
           .height('100%')
-          .padding({ left: EDGE })
-          .onClick(() => this.open(v.opens))
+          .onClick(() => this.onTitle(v))
+        if (v.folders !== undefined) {
+          SymbolGlyph(this.picking ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+            .fontSize(16)
+            .fontColor([t.secondary])
+            .flexShrink(0)
+            .height('100%')
+            .padding({ left: 4, right: 8 })
+            .onClick(() => this.onTitle(v))
+        }
+        if (this.turns(v)) {
+          this.arrow(v, t, false, i < (this.weeksOf(v)?.weeks.length ?? 0) - 1, $r('app.string.next_week'), () => this.turnWeek(v, 1))
+          if (i !== this.weeksOf(v)?.at && !this.picking) {
+            this.toToday(v, t)
+          }
+        }
       }
+      .layoutWeight(1)
+      .height('100%')
+      .padding({ left: this.turns(v) ? 0 : EDGE })
+      .onClick(() => this.open(this.opensOf(v)))
       if (v.refresh) {
         SymbolGlyph($r('sys.symbol.arrow_2_circlepath'))
           .fontSize(20)
@@ -278,7 +362,7 @@ struct Card {
           .height('100%')
           .padding({ left: 6, right: EDGE })
           // The “一周” card's adds to the day picked, in the calendar, as the “月历” card's without titles, and the others' to today.
-          .onClick(() => this.open(v.week !== undefined ? `nexttodo://calendar/week/${this.dayOf(v.week).head.date}?add` :
+          .onClick(() => this.open(v.week !== undefined ? `nexttodo://calendar/week/${this.dayOf(v.week).date}?add` :
             v.timeline !== undefined ? `nexttodo://calendar/time/${v.timeline.today}?add` :
             v.month !== undefined ? `nexttodo://calendar/month/${this.pickedOf(v.month)}?add` :
             v.adds ?? 'nexttodo://page/?add'))
@@ -423,18 +507,18 @@ struct Card {
    * picked, as the view is. */
   @Builder
   week(v: CardView, w: WeekView) {
-    ForEach([this.dayOf(w)], (d: WeekDay) => {
+    ForEach([this.dayOf(w)], (d: DayHead) => {
       Stack() {
         Column() {
-          this.days(v, w.days.map((x) => x.head), w.today, d.head.date, v.light, false)
+          this.days(v, w.weeks[this.weekOf(w)], w.today, d.date, '', v.light, false)
         }.opacity($r('app.float.in_light'))
         Column() {
-          this.days(v, w.days.map((x) => x.head), w.today, d.head.date, v.dark, true)
+          this.days(v, w.weeks[this.weekOf(w)], w.today, d.date, '', v.dark, true)
         }.opacity($r('app.float.in_dark'))
       }
       .width('100%')
-      this.dayList(v, d.list)
-    }, (d: WeekDay) => d.head.date)
+      this.dayList(v, this.listOf(w.lists, d.date))
+    }, (d: DayHead) => d.date)
   }
 
   /** What a day picked lists, in the rest of the card. */
@@ -465,7 +549,7 @@ struct Card {
       .height('100%')
       .align(Alignment.TopStart)
       .padding({ left: EDGE, right: EDGE, top: 12 })
-      .onClick(() => this.open(v.opens))
+      .onClick(() => this.open(this.opensOf(v)))
   }
 
   /** A task the “接下来” card lists, the `i`th; one ticked off shown done while it is being completed. The
@@ -603,7 +687,7 @@ struct Card {
       .maxLines(1)
       .width('100%')
       .padding({ left: EDGE, right: EDGE, top: 10 * v.scale, bottom: 2 })
-      .onClick(() => this.open(v.opens))
+      .onClick(() => this.open(this.opensOf(v)))
   }
 
   /** The badges plugins put after a task's title (docs/design/plugins/runtime.md), as the app's: each its text in its colour
@@ -692,13 +776,20 @@ struct Card {
   }
 
   /** The seven days `heads` of the “一周” card, the day `picked` filled, or of the “时间轴” card, after the
-   * hours' column: what day of the week, its number, 休 or 班, and a dot for each of up to three tasks due on
+   * hours' column, with their `month`: what day of the week, its number, 休 or 班, and a dot for each of up to three tasks due on
    * it. A day tapped is picked, or opens the time grid on it. */
   @Builder
-  days(v: CardView, heads: DayHead[], today: string, picked: string, t: Tone, dark: boolean) {
+  days(v: CardView, heads: DayHead[], today: string, picked: string, month: string, t: Tone, dark: boolean) {
     Row() {
       if (v.timeline !== undefined) {
-        Column().width(GUTTER * v.scale).alignSelf(ItemAlign.Stretch).onClick(() => this.open(v.opens))
+        Column() {
+          Text(month).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1)
+        }
+        .width(GUTTER * v.scale)
+        .alignSelf(ItemAlign.Stretch)
+        .alignItems(HorizontalAlign.End)
+        .padding({ top: 2, right: 4 })
+        .onClick(() => this.open(this.opensOf(v)))
       }
       ForEach(heads, (d: DayHead) => {
         Column() {
@@ -744,8 +835,7 @@ struct Card {
         .padding(2)
         .onClick(() => {
           if (v.week !== undefined) {
-            this.turnedOn = today;
-            this.picked = d.date;
+            this.pick(v.week, d.date);
           } else {
             this.open(`nexttodo://calendar/time/${d.date}`);
           }
@@ -756,42 +846,45 @@ struct Card {
     .padding({ left: 4, right: 4 })
   }
 
-  /** The “时间轴” card below its header: the days, and their hours, a row each. */
+  /** The “时间轴” card below its header: the days of the week shown, and their hours, a row each; built afresh as another
+   * is, as the view is. */
   @Builder
   timeline(v: CardView, tl: TimelineView) {
-    Stack() {
-      Column() {
-        this.days(v, tl.days, tl.today, '', v.light, false)
-      }.opacity($r('app.float.in_light'))
-      Column() {
-        this.days(v, tl.days, tl.today, '', v.dark, true)
-      }.opacity($r('app.float.in_dark'))
-    }
-    .width('100%')
-    List() {
-      ForEach(tl.rows, (r: TimeRow) => {
-        ListItem() {
-          Stack() {
-            Column() {
-              this.timeRow(v, tl, r, v.light, false)
-            }.opacity($r('app.float.in_light'))
-            Column() {
-              this.timeRow(v, tl, r, v.dark, true)
-            }.opacity($r('app.float.in_dark'))
+    ForEach([this.weekOf(tl)], (i: number) => {
+      Stack() {
+        Column() {
+          this.days(v, tl.weeks[i], tl.today, '', tl.months[i], v.light, false)
+        }.opacity($r('app.float.in_light'))
+        Column() {
+          this.days(v, tl.weeks[i], tl.today, '', tl.months[i], v.dark, true)
+        }.opacity($r('app.float.in_dark'))
+      }
+      .width('100%')
+      List() {
+        ForEach(tl.rows[i], (r: TimeRow) => {
+          ListItem() {
+            Stack() {
+              Column() {
+                this.timeRow(v, tl.weeks[i], tl.today, r, v.light, false)
+              }.opacity($r('app.float.in_light'))
+              Column() {
+                this.timeRow(v, tl.weeks[i], tl.today, r, v.dark, true)
+              }.opacity($r('app.float.in_dark'))
+            }
           }
-        }
-      }, (r: TimeRow) => r.label)
-    }
-    .width('100%')
-    .layoutWeight(1)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.None)
+        }, (r: TimeRow) => r.label)
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.None)
+    }, (i: number) => `${i}`)
   }
 
   /** An hour, or what is due with no time: its label, which opens the time grid, as the title does; and a
    * cell for each day, empty to add to it, at the hour, or with the block of what is due then. */
   @Builder
-  timeRow(v: CardView, tl: TimelineView, r: TimeRow, t: Tone, dark: boolean) {
+  timeRow(v: CardView, days: DayHead[], today: string, r: TimeRow, t: Tone, dark: boolean) {
     Row() {
       Text(r.label)
         .fontSize(10 * v.scale)
@@ -803,7 +896,7 @@ struct Card {
         .height('100%')
         .align(Alignment.TopEnd)
         .padding({ right: 4, top: 2 })
-        .onClick(() => this.open(v.opens))
+        .onClick(() => this.open(this.opensOf(v)))
       ForEach(r.cells, (c: Block | null, i: number) => {
         Stack() {
           if (c !== null) {
@@ -825,9 +918,9 @@ struct Card {
         }
         .layoutWeight(1)
         .height('100%')
-        .backgroundColor(tl.days[i].date === tl.today ? t.todayColumn : Color.Transparent)
+        .backgroundColor(days[i].date === today ? t.todayColumn : Color.Transparent)
         .onClick(() => {
-          const date = tl.days[i].date;
+          const date = days[i].date;
           if (c === null) {
             this.open(`nexttodo://calendar/time/${date}?add` + (r.hour === undefined ? '' : `&at=${r.hour}`));
           } else {
@@ -879,7 +972,7 @@ struct Card {
   /** The month without titles, and under it what is due on the day picked, built afresh as another is
    * (docs/android/widgets.md#不显示标题的月历). */
   @Builder
-  dotMonth(v: CardView, m: MonthView, page: MonthPage, lists: MonthLists) {
+  dotMonth(v: CardView, m: MonthView, page: MonthPage, lists: DayLists) {
     ForEach([this.pickedOf(m)], (picked: string) => {
       Stack() {
         Column() {
@@ -890,7 +983,7 @@ struct Card {
         }.opacity($r('app.float.in_dark'))
       }
       .width('100%')
-      this.dayList(v, this.listOf(m, lists))
+      this.dayList(v, this.listOf(lists, this.pickedOf(m)))
     }, (picked: string) => picked)
   }
 
@@ -948,19 +1041,11 @@ struct Card {
   }
 
   /** `‹ 11月 ›`, which turn through the months and open the calendar on it, `今天` back to this month from
-   * another, red `逾期 3` when anything is, which opens it on today, and the buttons. The arrow that goes
-   * nowhere, faint, opens the calendar as the title does. */
+   * another, red `逾期 3` when anything is, which opens it on today, and the buttons. */
   @Builder
   monthHeader(v: CardView, m: MonthView, i: number, t: Tone) {
     Row() {
-      Text('‹')
-        .fontSize(20 * v.scale)
-        .fontColor(i > 0 ? t.text : t.done)
-        .width(EDGE + 14)
-        .height('100%')
-        .textAlign(TextAlign.Center)
-        .padding({ left: EDGE - 4 })
-        .onClick(() => i > 0 ? this.turn(m, i - 1) : this.open(this.calendarOf(m, m.months[i])))
+      this.arrow(v, t, true, i > 0, $r('app.string.previous_month'), () => this.turn(m, i - 1))
       Text(m.months[i].title)
         .fontSize(17 * v.scale)
         .fontWeight(FontWeight.Bold)
@@ -968,23 +1053,9 @@ struct Card {
         .maxLines(1)
         .height('100%')
         .onClick(() => this.open(this.calendarOf(m, m.months[i])))
-      Text('›')
-        .fontSize(20 * v.scale)
-        .fontColor(i < m.months.length - 1 ? t.text : t.done)
-        .width(28)
-        .height('100%')
-        .textAlign(TextAlign.Center)
-        .padding({ right: 10 })
-        .onClick(() => i < m.months.length - 1 ? this.turn(m, i + 1) : this.open(this.calendarOf(m, m.months[i])))
+      this.arrow(v, t, false, i < m.months.length - 1, $r('app.string.next_month'), () => this.turn(m, i + 1))
       if (i !== m.at) {
-        Text($r('app.string.today'))
-          .fontSize(13 * v.scale)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(t.primary)
-          .maxLines(1)
-          .height('100%')
-          .padding({ left: 2, right: 4 })
-          .onClick(() => this.turn(m, m.at))
+        this.toToday(v, t)
       }
       Text(m.overdue ?? '')
         .fontSize(12 * v.scale)
@@ -1202,7 +1273,7 @@ struct Card {
         .height(34 * v.scale)
         .padding({ left: indent, right: EDGE })
     }
-    .onClick(() => this.open(v.opens))
+    .onClick(() => this.open(this.opensOf(v)))
   }
 
   @Builder
@@ -1213,6 +1284,6 @@ struct Card {
       .maxLines(2)
       .width('100%')
       .padding({ left: EDGE, right: EDGE, top: 4, bottom: 8 })
-      .onClick(() => this.open(v.opens))
+      .onClick(() => this.open(this.opensOf(v)))
   }
 }

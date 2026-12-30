@@ -7,10 +7,13 @@ import { AppKept, Card, Completing, Entry, listOf, MOST_LISTED, occurrence, show
 import { PlacedEntry, same, Spot, Ticked } from './NextList';
 import { languageOf } from './Say';
 import { DAYS_HIGH, headerHeight } from './Titles';
-import { CardView, Circle, DayGroup, DayHead, DayList, DayTone, DueRow, DueTone, Mark, WeekDay } from './View';
+import { CardView, Circle, DayGroup, DayHead, DayList, DayLists, DayTone, DueRow, DueTone, IndexedGroup, IndexedList, Mark } from './View';
 
 /** The “一周” card (docs/android/widgets.md#一周, docs/harmonyos.md#小组件): seven days to pick one of, and
- * what is due on it, to tick off. Which day is picked the card page keeps. */
+ * what is due on it, to tick off. Which week it shows, and which day is picked, the card page keeps. */
+
+/** The weeks the arrows turn through, from this one, as on Android: the data has them all. */
+const WEEKS = [-4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8];
 
 /** What the card lists: what is overdue, and what each day lists. */
 export interface Lists {
@@ -81,14 +84,18 @@ export function placeOf(id: string, kept: AppKept, now: Date, ticking: Map<strin
 /** What `l` lists on `date`. */
 export const dueOn = (l: Lists, date: string): Entry[] => l.due.get(date) ?? [];
 
-/** The seven days of the cards of the week at `now`: from today, or from the start of this week as the look
- * says, weeks starting as the app's settings have them. */
-export function weekDates(kept: AppKept, now: Date): string[] {
+/** The weeks the cards of the week turn through at `now`, seven days each, with no header to turn them this one alone:
+ * from today on, or from the start of a week as the look says, weeks starting as the app's settings have them. */
+export function weekDates(kept: AppKept, now: Date): string[][] {
   const sunday = writtenDays()?.week_start === 'sunday';
   const first = kept.look.week === 'week' ?
     new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() - (sunday ? 0 : 1) + 7) % 7) : midnight(now);
-  return [0, 1, 2, 3, 4, 5, 6].map((i) => isoDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i)));
+  return (kept.look.title ? WEEKS : [0]).map((by) =>
+    [0, 1, 2, 3, 4, 5, 6].map((i) => isoDay(new Date(first.getFullYear(), first.getMonth(), first.getDate() + 7 * by + i))));
 }
+
+/** Which of them this week is. */
+export const thisWeek = (kept: AppKept): number => kept.look.title ? WEEKS.indexOf(0) : 0;
 
 /** The heads of the days `dates` as of `now`, each with the `dots` it has. */
 export function heads(dates: string[], kept: AppKept, say: resourceManager.ResourceManager, now: Date,
@@ -198,6 +205,35 @@ export function dayLists(l: Lists, kept: AppKept, say: resourceManager.ResourceM
   };
 }
 
+/** What `list` has for each of the days `dates`, its rows once each. */
+export function indexed(dates: string[], list: (date: string) => DayList): DayLists {
+  const rows: DueRow[] = [];
+  const at = new Map<string, number>();
+  const index = (row: DueRow): number => {
+    const key = JSON.stringify(row);
+    if (!at.has(key)) {
+      at.set(key, rows.length);
+      rows.push(row);
+    }
+    return at.get(key) as number;
+  };
+  const days: Record<string, IndexedList> = {};
+  for (const date of dates) {
+    if (days[date] === undefined) {
+      const l = list(date);
+      days[date] = {
+        groups: l.groups.map((g): IndexedGroup => ({ title: g.title, overdue: g.overdue, rows: g.rows.map(index) })),
+        oneLine: l.oneLine, title: l.title, note: l.note, more: l.more,
+      };
+    }
+  }
+  return { rows: rows, days: days };
+}
+
+/** How many characters the lists of all the weeks come to at most, handed over at once to turn to without asking: the system takes
+ * 10 MB, and one may be three bytes. */
+const MOST_HANDED = 3_000_000;
+
 /** What the card `id`, of `card`, shows at `now`. */
 export function weekView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
   ticking: Map<string, Ticked>, told?: string): CardView {
@@ -205,8 +241,14 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
   const shows = signedIn(kept);
   const today = isoDay(now);
   const l = lists(id, kept, now, ticking);
+  const weeks = weekDates(kept, now);
   const title = titleOf(id, card, kept, $r('app.string.widget_week'), say);
-  const list = dayLists(l, kept, say, now, ticking, MOST_LISTED, card, headerHeight(title, look.refresh || look.add) + DAYS_HIGH * scaleOf(look));
+  const over = headerHeight(title, look.refresh || look.add) + DAYS_HIGH * scaleOf(look);
+  const listed = (most: number): DayLists => indexed(weeks.flatMap((dates) => dates), dayLists(l, kept, say, now, ticking, most, card, over));
+  let days = shows ? listed(MOST_LISTED) : undefined;
+  for (let most = MOST_LISTED / 2; most >= 1 && JSON.stringify(days ?? '').length > MOST_HANDED; most = Math.floor(most / 2)) {
+    days = listed(most);
+  }
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   const colorsOf = (e: Entry, isDark: boolean): Colors => new Colors(look, kept.colors, isDark, e.mine === false);
@@ -225,7 +267,9 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
     oneLine: false,
     narrow: false,
     note: shows ? undefined : say.getStringSync($r('app.string.open_to_sign_in').id),
-    week: shows ? { days: heads(weekDates(kept, now), kept, say, now, dots).map((h): WeekDay => ({ head: h, list: list(h.date) })), today: today } : undefined,
+    week: days !== undefined ? {
+      weeks: weeks.map((dates) => heads(dates, kept, say, now, dots)), at: thisWeek(kept), today: today, lists: days,
+    } : undefined,
     told: told,
   };
 }

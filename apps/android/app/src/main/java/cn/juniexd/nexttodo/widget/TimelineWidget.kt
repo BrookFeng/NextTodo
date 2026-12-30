@@ -46,6 +46,7 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.formatDate
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -64,13 +65,14 @@ class TimelineWidget : GlanceAppWidget() {
         val first = Widget.firstShown(context, widget) { Agenda.week(context, widget) }
         provideContent {
             val week = Owed.shown(widget, first, changes)
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week) }
+            val by = turnedOf(week).by
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { TimelineContent(week.speaking, week.turned(by), by) } }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week, 0) }
     }
 }
 
@@ -114,14 +116,14 @@ private fun gutter(context: Context, scale: Float, face: Typeface): Dp {
 }
 
 @Composable
-private fun TimelineContent(context: Context, week: Week) {
+private fun TimelineContent(context: Context, week: Week, by: Int) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
     val scale = look.scale
-    val grid = open(context, "nexttodo://calendar/time/$today")
+    val grid = open(context, "nexttodo://calendar/time/${today.plusWeeks(by.toLong())}")
     Card {
-        Header(context, look, week.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, today), week.switch)
+        Header(context, look, week.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, today), week.switch, by)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
@@ -134,14 +136,14 @@ private fun TimelineContent(context: Context, week: Week) {
         // Heights in dp as the text in them grows, with the system's font size too, as in the month.
         val grow = scale * context.resources.configuration.fontScale
         // No day is picked: the grid shows all seven, and a widget redrawn opens at its list's top.
-        Days(week, null, today, scale, { open(context, "nexttodo://calendar/time/$it") }, dots = false, gutter = gutter to grid)
+        val month = if (by == 0) "" else context.formatDate("MMM", week.days.first())
+        Days(week, null, today, scale, { open(context, "nexttodo://calendar/time/$it") }, dots = false, gutter = Gutter(gutter, month, grid))
         val allDay = week.days.map { d -> week.due[d].orEmpty().filter { hoursOf(it, d) == null } }
         val timed = week.days.map { d -> week.due[d].orEmpty().mapNotNull { e -> hoursOf(e, d)?.let { e to it } } }
         // A widget's list opens at its top, and can't be scrolled to now as the app's: from the morning, or
-        // earlier for what is due then, to the evening, or later; with the hour now.
-        val hours = timed.flatten().flatMap { it.second } + now.hour
-        val first = minOf(8, hours.min())
-        val last = maxOf(20, hours.max())
+        // earlier for what is due then, to the evening, or later; with the hour now, in this week.
+        val hourNow = now.hour.takeIf { by == 0 }
+        val hours = timed.flatten().flatMap { it.second } + listOfNotNull(hourNow) + listOf(8, 20)
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
         // Under the list, all the rest of the widget, as in the “接下来” widget.
         Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
@@ -155,9 +157,9 @@ private fun TimelineContent(context: Context, week: Week) {
                         }
                     }
                 }
-                items((first..last).toList()) { hour ->
+                items((hours.min()..hours.max()).toList()) { hour ->
                     Row(line.fillMaxWidth().height(40.dp * grow)) {
-                        Hour("$hour:00", hour == now.hour, gutter, grid, scale)
+                        Hour("$hour:00", hour == hourNow, gutter, grid, scale)
                         week.days.forEachIndexed { i, d ->
                             Cell(GlanceModifier.defaultWeight(), context, d, hour, timed[i].filter { hour in it.second }.map { it.first }, week.switch.into, d == today, now, scale)
                         }

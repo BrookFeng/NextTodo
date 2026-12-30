@@ -209,6 +209,22 @@
       "value": "今天"
     },
     {
+      "name": "previous_week",
+      "value": "上一周"
+    },
+    {
+      "name": "next_week",
+      "value": "下一周"
+    },
+    {
+      "name": "previous_month",
+      "value": "上个月"
+    },
+    {
+      "name": "next_month",
+      "value": "下个月"
+    },
+    {
       "name": "tomorrow",
       "value": "明天"
     },

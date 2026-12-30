@@ -57,6 +57,10 @@
         <item quantity="other">逾期 %d</item>
     </plurals>
     <string name="today">今天</string>
+    <string name="previous_week">上一周</string>
+    <string name="next_week">下一周</string>
+    <string name="previous_month">上个月</string>
+    <string name="next_month">下个月</string>
     <string name="tomorrow">明天</string>
     <string name="today_in_week">今</string>
     <string name="weekday_date">%1$s %2$s</string>

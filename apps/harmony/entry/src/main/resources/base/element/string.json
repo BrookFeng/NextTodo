@@ -221,6 +221,22 @@
       "value": "Today"
     },
     {
+      "name": "previous_week",
+      "value": "Previous week"
+    },
+    {
+      "name": "next_week",
+      "value": "Next week"
+    },
+    {
+      "name": "previous_month",
+      "value": "Previous month"
+    },
+    {
+      "name": "next_month",
+      "value": "Next month"
+    },
+    {
       "name": "tomorrow",
       "value": "Tomorrow"
     },

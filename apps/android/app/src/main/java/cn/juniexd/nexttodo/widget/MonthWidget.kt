@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -24,19 +22,14 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
-import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -80,12 +73,7 @@ class MonthWidget : GlanceAppWidget() {
         val first = Widget.firstShown(context, widget) { Agenda.week(context, widget, month = true) }
         provideContent {
             val week = Owed.shown(widget, first, changes)
-            // Turned to another month today, by the arrows in the title: past midnight, or with the title
-            // turned off, it is this month again. And no day is picked.
-            val today = week.now.toLocalDate()
-            val turned = currentState(TURNED_ON) == today.toString()
-            val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
-            val picked = currentState(PICKED)?.takeIf { turned }?.let(LocalDate::parse)
+            val (by, picked) = turnedOf(week)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { MonthContent(week.speaking, week, by, picked) } }
         }
     }
@@ -95,17 +83,6 @@ class MonthWidget : GlanceAppWidget() {
         CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(week.speaking, week, 0, null) }
     }
 }
-
-/** The day the month was turned on, or another day picked (`PICKED`, the “一周” widget's too), in the widget's own state,
- * and how many months from this one it was turned to. */
-internal val TURNED_ON = stringPreferencesKey("turned_on")
-private val TURNED_BY = intPreferencesKey("turned_by")
-
-/** The months the arrows turn through, from this one: last month to the month after next, all of which
- * the data has (`Agenda.span`). */
-private val MONTHS = -1..2
-
-private val ByKey = ActionParameters.Key<Int>("by")
 
 /** Below the weeks. */
 private val BOTTOM = 4.dp
@@ -379,30 +356,14 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
     val colors = LocalColors.current
     val scale = look.scale
     val text = GlanceModifier.fillMaxHeight().padding(top = HEAD_TOP, bottom = HEAD_UNDER)
-    // The arrow that goes nowhere, faint, opens the calendar as the title does: no gap is left.
-    val arrow = @Composable { label: String, step: Int, start: Boolean ->
-        val turns = by + step in MONTHS
-        Box(
-            // The month as far from either: each arrow 18 wide beside it, the rest of its room outside.
-            text.width(if (start) EDGE + 14.dp else 28.dp).padding(start = if (start) EDGE - 4.dp else 0.dp, end = if (start) 0.dp else 10.dp)
-                .clickable(if (turns) actionRunCallback<TurnMonthAction>(actionParametersOf(ByKey to step)) else calendar),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(label, style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale, fontFamily = colors.font))
-        }
-    }
     Row(GlanceModifier.fillMaxWidth().height(HEAD), verticalAlignment = Alignment.CenterVertically) {
-        arrow("‹", -1, true)
+        TurnArrow(context, Pages.MONTHS, by, -1, scale, HEAD_TOP, HEAD_UNDER)
         Box(text.clickable(calendar), contentAlignment = Alignment.CenterStart) {
             // No year, the months a few apart: four cells may be as narrow as 250dp.
             Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
-        arrow("›", 1, false)
-        if (by != 0) {
-            Box(text.padding(start = 2.dp, end = 4.dp).clickable(actionRunCallback<ThisMonthAction>()), contentAlignment = Alignment.Center) {
-                Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 13.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
-            }
-        }
+        TurnArrow(context, Pages.MONTHS, by, 1, scale, HEAD_TOP, HEAD_UNDER)
+        if (by != 0) BackToday(context, scale, HEAD_TOP, HEAD_UNDER)
         // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, `3 overdue`, cut short should
         // there be too little, or nothing, which opens the calendar as the title does.
         val late = overdue > 0
@@ -489,7 +450,7 @@ private fun DotDay(modifier: GlanceModifier, context: Context, week: Week, day: 
     val colors = LocalColors.current
     val scale = week.look.scale
     val label = week.labels[day]
-    val tapped = modifier.fillMaxHeight().padding(top = look.gap, start = DAY_MARGIN, end = DAY_MARGIN).clickable(actionRunCallback<PickMonthDayAction>(actionParametersOf(DayKey to day.toString())))
+    val tapped = modifier.fillMaxHeight().padding(top = look.gap, start = DAY_MARGIN, end = DAY_MARGIN).clickable(pick(day))
     val cell = if (picked) tapped.background(ImageProvider(R.drawable.widget_picked), colorFilter = ColorFilter.tint(colors.primary)) else tapped
     val today = day == week.now.toLocalDate()
     val mark = if (today) look.markToday else look.mark
@@ -610,50 +571,6 @@ private fun Dots(entries: List<Pair<Entry, State>>, gap: Dp = DOTS_TOP) {
     }
     Row(GlanceModifier.fillMaxWidth().padding(top = gap), horizontalAlignment = Alignment.CenterHorizontally) {
         runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = DOT_SIZE.sp, fontFamily = colors.font)) }
-    }
-}
-
-class TurnMonthAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) {
-            val today = LocalDate.now().toString()
-            val by = ((if (it[TURNED_ON] == today) it[TURNED_BY] ?: 0 else 0) + parameters[ByKey]!!).coerceIn(MONTHS)
-            if (by == 0) {
-                it.remove(TURNED_ON)
-                it.remove(TURNED_BY)
-                it.remove(PICKED)
-            } else {
-                it[TURNED_ON] = today
-                it[TURNED_BY] = by
-                it[PICKED] = LocalDate.parse(today).withDayOfMonth(1).plusMonths(by.toLong()).toString()
-            }
-        }
-        MonthWidget().update(context, glanceId)
-    }
-}
-
-/** Picks a day of the month without titles, which stays on the month it is turned to. */
-class PickMonthDayAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) {
-            val today = LocalDate.now().toString()
-            if (it[TURNED_ON] != today) it.remove(TURNED_BY)
-            it[TURNED_ON] = today
-            it[PICKED] = parameters[DayKey]!!
-        }
-        MonthWidget().update(context, glanceId)
-    }
-}
-
-/** Back to this month from whichever the widget was turned to, whenever that was. */
-class ThisMonthAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) {
-            it.remove(TURNED_ON)
-            it.remove(TURNED_BY)
-            it.remove(PICKED)
-        }
-        MonthWidget().update(context, glanceId)
     }
 }
 

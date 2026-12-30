@@ -5,10 +5,8 @@ import { scaleOf, signedIn, toneOf } from './Frame';
 import { AppKept, Card, DayLabel, Entry, listOf, PluginMark, SpanStart, timeDue, writtenDays } from './Kept';
 import { Ticked } from './NextList';
 import { languageOf } from './Say';
-import {
-  AcrossBar, Bar, BlockTone, CardView, DueRow, MonthDay, MonthGroup, MonthList, MonthLists, MonthPage, MonthTone, MonthWeek,
-} from './View';
-import { dayLists, dueOn, lists, weekdays } from './WeekList';
+import { AcrossBar, Bar, BlockTone, CardView, MonthDay, MonthPage, MonthTone, MonthWeek } from './View';
+import { dayLists, dueOn, indexed, lists, weekdays } from './WeekList';
 
 /** The “月历” card (docs/android/widgets.md#月历, docs/harmonyos.md#小组件): the month's weeks and the titles of
  * what is due on their days, done ones struck, or a dot each and what is due on the day picked under them. Which month it
@@ -308,31 +306,6 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     };
   };
   const months = (look.title ? MONTHS : [0]).map(page);
-  // Without titles, what each day in them lists.
-  const listed = (): MonthLists => {
-    const of = dayLists(l, kept, say, now, ticking, LISTED);
-    const rows: DueRow[] = [];
-    const at = new Map<string, number>();
-    const index = (row: DueRow): number => {
-      const key = JSON.stringify(row);
-      if (!at.has(key)) {
-        at.set(key, rows.length);
-        rows.push(row);
-      }
-      return at.get(key) as number;
-    };
-    const days: Record<string, MonthList> = {};
-    for (const date of months.flatMap((m) => m.weeks.flatMap((w) => w.days.map((d) => d.date)))) {
-      if (days[date] === undefined) {
-        const list = of(date);
-        days[date] = {
-          groups: list.groups.map((g): MonthGroup => ({ title: g.title, overdue: g.overdue, rows: g.rows.map(index) })),
-          oneLine: list.oneLine, title: list.title, note: list.note, more: list.more,
-        };
-      }
-    }
-    return { rows: rows, days: days };
-  };
   const names = weekdays(language);
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
@@ -355,7 +328,8 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
       today: today,
       weekdays: [0, 1, 2, 3, 4, 5, 6].map((i) => names[(i + (sunday ? 0 : 1)) % 7]),
       overdue: l.overdue.length > 0 ? say.getPluralStringValueSync($r('app.plural.overdue_count').id, l.overdue.length) : undefined,
-      lists: titled ? undefined : listed(),
+      lists: titled ? undefined :
+        indexed(months.flatMap((m) => m.weeks.flatMap((w) => w.days.map((d) => d.date))), dayLists(l, kept, say, now, ticking, LISTED)),
     } : undefined,
     told: told,
   };

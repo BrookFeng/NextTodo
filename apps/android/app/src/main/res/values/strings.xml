@@ -67,6 +67,10 @@
         <item quantity="other">%d overdue</item>
     </plurals>
     <string name="today">Today</string>
+    <string name="previous_week">Previous week</string>
+    <string name="next_week">Next week</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
     <string name="tomorrow">Tomorrow</string>
     <!-- A calendar's day under it: `Today` in a column of weekdays. -->
     <string name="today_in_week">Today</string>
