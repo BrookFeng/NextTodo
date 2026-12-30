@@ -47,7 +47,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Plugins
 
-- Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
+- Community plugins made by NextTodo are marked "Official"; pick "Official" among the categories to list only them.
 - When GitHub is out of reach, the community list, installing and updating plugins turn to a mirror by themselves, no longer stuck at "Checking"; for plugins the mirror doesn't have, a slow check offers to download in the browser.
 - Plugins' cards can change by themselves when the time comes, to the next class say; tasks can be completed and opened right on them; and a plugin can put its card on your phone's home screen or your desktop. These come as plugins update.
 - The plugin API is now 1.11.
