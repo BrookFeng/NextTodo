@@ -235,7 +235,7 @@ Pick only a date for Available from, no time: from midnight that day it is in Ne
 
 ### Birthdays and other repeating tasks are always in Next {#repeating}
 
-Done, a repeating task is listed in Next at once with its next due date. To see it only from the next day on, turn off "List a repeating task's next time at once" in "Settings → Lists and adding". To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
+Done, a repeating task is listed in Next at once with its next due date. To see it only from the next day on, turn off "List a repeating task's next time at once" in "Settings → Lists and adding". The Next widget has what is left to do today, so it lists it from the next day on either way. To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
 

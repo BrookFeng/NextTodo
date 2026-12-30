@@ -121,15 +121,15 @@ test("a “接下来” widget lists what is to be made within the days picked, 
   expect(list()).toEqual([["交报告", "买菜", "写初稿", "订机票", "体检", "读书"], {}]);
 });
 
-test("the “接下来” widget has a repeating task done today too, with the day to list it again, tomorrow, where set so", () => {
+test("the “接下来” widget has a repeating task done today with the day to list it again, tomorrow, whatever is set, but for the days to come", () => {
   const daily = { date: "2026-11-21", repeat: { every: 1, unit: "day", from: "due" } } as const;
   const tasks = [task(1, "背单词", { due: daily, completions: { count: 2, last: "2026-11-20" } }), task(2, "买菜", { due: { date: "2026-11-21" } })];
   const listed = (rest_repeats: boolean, due?: FilterDue) => {
     const board = new Board({ ...emptySnapshot(), tasks, prefs: { rest_repeats } }, { today: "2026-11-20" }, ME);
     return widgetLists(board, [{ id: 1, kind: "next", filter: chosenFilter({ ...ALL, due }) }], [])[0].tasks!.map((t) => [t.title, "back_on" in t ? t.back_on : undefined]);
   };
-  expect(listed(true)).toEqual([["背单词", "2026-11-21"], ["买菜", undefined]]);
-  for (const now of [listed(true, "week"), listed(false)]) expect(now).toEqual([["背单词", undefined], ["买菜", undefined]]);
+  for (const now of [listed(true), listed(false)]) expect(now).toEqual([["背单词", "2026-11-21"], ["买菜", undefined]]);
+  for (const now of [listed(true, "week"), listed(false, "tomorrow")]) expect(now).toEqual([["背单词", undefined], ["买菜", undefined]]);
 });
 
 test("a “接下来” widget showing a filter's page lists what can be done, then what can't yet, by its name; nothing once it is gone", () => {

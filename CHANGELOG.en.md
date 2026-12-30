@@ -23,6 +23,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - While a task is dragged or made longer on the timeline, or a stretch is picked, the hours on the left say when it starts and is due.
 - Done tasks can be dragged on the timeline and the month view too, and made longer or shorter, to when they were really done; one that can't be (another time of a repeating task, or in a view-only folder) says why.
 
+#### Widgets and quick windows
+
+- The Next widget no longer lists repeating tasks already done today; their next time is listed from the next day on, whatever "List a repeating task's next time at once" is set to. Widgets showing "Tomorrow" or "Next 7 days" still list them.
+
 #### Plugins
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.

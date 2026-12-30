@@ -850,7 +850,7 @@
     }
   },
   {
-    "name": "今天做过的重复事项立即带着下一次列出，不等明天，也就不用在零点重取",
+    "name": "今天做过的重复事项立即带着下一次列出，不等明天；小组件明天起再列，在零点重取",
     "today": "2026-11-12",
     "folders": [],
     "tasks": [
@@ -861,7 +861,7 @@
     "deps": [],
     "expect": {
       "next": ["words", "clean"],
-      "next_start": "2026-11-18",
+      "next_start": "2026-11-13",
       "filtered": [
         { "filter": {}, "next": ["words", "clean"], "waiting": ["night"] },
         { "filter": { "due": "today" }, "next": [], "waiting": [] }
@@ -1203,6 +1203,7 @@
     "deps": [],
     "expect": {
       "next": ["很久以前的", "修打印机", "交报告", "开会", "站会"],
+      "next_start": "2026-11-14",
       "recap": {
         "from": "2026-11-09",
         "to": "2026-11-15",

@@ -56,10 +56,15 @@ pub fn held<'a>(b: &Board<'a>, state: Option<FilterState>) -> Vec<&'a Task> {
     held
 }
 
-/// Whether “接下来” leaves repeating task `t` out today, but where it is picked by the days to come: done today, it is next
-/// to be done, by `due_by`, on a later one, and comes back tomorrow, as the user has set (docs/design.md#接下来).
+/// Whether repeating task `t` is done with for today: done today, it is next to be done, by `due_by`, on a later one.
+pub fn done_with(b: &Board, due_by: &HashMap<TaskId, (&Task, &Due)>, t: &Task) -> bool {
+    b.done_today(t) && making(due_by, t).is_some_and(|(date, _)| date > b.now().today.as_str())
+}
+
+/// Whether “接下来” leaves repeating task `t` out today, but where it is picked by the days to come: done with, by `due_by`, it
+/// comes back tomorrow, as the user has set (docs/design.md#接下来).
 pub fn rests(b: &Board, due_by: &HashMap<TaskId, (&Task, &Due)>, t: &Task) -> bool {
-    b.prefs().rest_repeats == Some(true) && making(due_by, t).is_some_and(|(date, _)| date > b.now().today.as_str()) && b.done_today(t)
+    b.prefs().rest_repeats == Some(true) && done_with(b, due_by, t)
 }
 
 /// Whether each task is to be done as `by` has it as of `today`, by `due_by`, the deadlines of others they are to make.

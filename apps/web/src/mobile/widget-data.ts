@@ -106,20 +106,18 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task) {
 function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[]) {
   if (!of) return [];
   const filter = pageFilter(board, of);
-  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, t, plugins), ...(t.paused && { due: null, due_by: undefined }), waiting: true }));
+  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, filter, t, plugins), ...(t.paused && { due: null, due_by: undefined }), waiting: true }));
   return [...(filter.state === "waiting" ? [] : widgetTasks(board, filter, plugins)), ...waiting];
 }
 
-/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`; and those done today
- * that are back in it tomorrow, with the day, for it to list them then with no server to ask, as a HarmonyOS card in local
- * mode has none while the app isn't running (docs/harmonyos.md#小组件). */
-function widgetTasks(board: Board, filter: NextFilter, plugins: Plugin[]) {
-  const rests = restsIn(board, filter);
-  return board.next().filter(letsThrough(board, filter)).map((t) => ({ ...listedTask(board, t, plugins), ...(rests(t) && { back_on: plus(board.now.today, 1) }) }));
-}
+/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`, those back in it tomorrow
+ * (`restsIn`) in their places. */
+const widgetTasks = (board: Board, filter: NextFilter, plugins: Plugin[]) =>
+  board.next().filter(letsThrough(board, filter)).map((t) => listedTask(board, filter, t, plugins));
 
-/** Task `t` as the `next` tool gives it for `plugins`. */
-function listedTask(board: Board, t: Task, plugins: Plugin[]) {
+/** Task `t` as the `next` tool gives it for `plugins`; one done with for today with the day the widget is to list it again, for it to
+ * do so with no server to ask, as a HarmonyOS card in local mode has none while the app isn't running (docs/harmonyos.md#小组件). */
+function listedTask(board: Board, filter: NextFilter, t: Task, plugins: Plugin[]) {
   return {
     id: t.id,
     number: t.number,
@@ -129,6 +127,7 @@ function listedTask(board: Board, t: Task, plugins: Plugin[]) {
     completions: t.completions,
     step: board.step(t),
     ...(t.tags && { tags: t.tags }),
+    ...(restsIn(board, filter, true)(t) && { back_on: plus(board.now.today, 1) }),
     ...dueBy(board, t),
     ...titleBadges(board, plugins, t),
   };

@@ -23,7 +23,7 @@ import { fromSnapshot, toSnapshot } from "./domain/data";
 import { day, formatToday } from "./domain/dates";
 import { daysBefore, plus } from "./domain/repeat";
 import { pastUntil, rescheduled } from "./domain/reschedule";
-import { widgetLabel } from "./desktop";
+import { inWidget, widgetLabel } from "./desktop";
 import { keep, keysFrom, onKept } from "./kept";
 import { pluginsHere } from "./plugins/on-device";
 import { type Paused, pausedNow, usePaused } from "./plugins/safety";
@@ -432,10 +432,10 @@ export const letsThrough = (board: Board, filter: NextFilter) => (t: Task) =>
 /** Whether a repeating task is done with for today: its time was done today, and the next is a later day's. */
 export const doneWith = (board: Board) => (t: Task) => board.doneToday(t, board.now.today) && board.making(t)!.date > board.now.today;
 
-/** Whether a task is back in “接下来” tomorrow, with its next time: one done with for today, as the user has set; but where
- * `filter` picks by the days to come (docs/design.md#接下来). */
-export function restsIn(board: Board, filter: NextFilter) {
-  const rest = board.snapshot.prefs?.rest_repeats === true && filter.due !== "tomorrow" && filter.due !== "week";
+/** Whether a task is back in “接下来” tomorrow, with its next time: one done with for today, as the user has set, and in a `widget`
+ * always; but where `filter` picks by the days to come (docs/design.md#接下来). */
+export function restsIn(board: Board, filter: NextFilter, widget = inWidget) {
+  const rest = (widget || board.snapshot.prefs?.rest_repeats === true) && filter.due !== "tomorrow" && filter.due !== "week";
   const done = doneWith(board);
   return (t: Task) => rest && done(t);
 }

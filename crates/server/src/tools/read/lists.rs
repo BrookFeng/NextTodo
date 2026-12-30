@@ -213,6 +213,10 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
                 if let Some(g) = badges.get(&t.id) {
                     v["badges"] = json!(g);
                 }
+                // For a widget to list it again then, offline too, and not before (docs/android/widgets.md#接下来).
+                if !ahead && filter::done_with(&b, &by, t) {
+                    v["back_on"] = json!(b.now().today.plus(1));
+                }
                 v
             })
             .collect()
@@ -234,14 +238,11 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     };
     let mut data = json!({ "tasks": views(&tasks), "total": total });
     if !resting.is_empty() {
-        // For a widget to list them then, offline too (docs/android/widgets.md#接下来).
-        let back_on = b.now().today.plus(1);
         let (indexes, tasks): (Vec<_>, Vec<_>) = resting.into_iter().unzip();
         data["resting"] = views(&tasks)
             .into_iter()
             .zip(indexes)
             .map(|(mut v, index)| {
-                v["back_on"] = json!(back_on);
                 v["index"] = index.into();
                 v
             })
