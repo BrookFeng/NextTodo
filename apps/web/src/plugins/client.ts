@@ -156,11 +156,40 @@ addEventListener("message", (e) => {
     told();
     return level.back();
   }
-  if (m.event === "context") Object.assign(nt, { context: m.value });
-  const heard = [...(listeners.get(m.event) ?? [])] as ((value: unknown) => unknown)[];
-  if (m.id !== undefined) return void hear(m.id, heard, m.value);
-  for (const listener of heard) listener(m.value);
+  unpressed(() => {
+    if (m.event === "context") Object.assign(nt, { context: m.value });
+    const heard = [...(listeners.get(m.event) ?? [])] as ((value: unknown) => unknown)[];
+    if (m.id !== undefined) return void hear(m.id, heard, m.value);
+    for (const listener of heard) listener(m.value);
+  });
 });
+
+/** How long a press may hold events back: about as long as one that clicks takes. */
+const PRESS_MS = 500;
+let pressed: ReturnType<typeof setTimeout> | undefined;
+let held: (() => void)[] = [];
+
+/** Does `f` now, or once the press going on is over and its click through: a page drawn again as it hears of a change makes
+ * what is under the press anew, and what is gone gets no click. Leaving a note for a button does both at once. */
+function unpressed(f: () => void) {
+  if (pressed === undefined) f();
+  else held.push(f);
+}
+
+function release() {
+  clearTimeout(pressed);
+  pressed = undefined;
+  const waiting = held;
+  held = [];
+  for (const f of waiting) queueMicrotask(f);
+}
+
+const quietly = { capture: true, passive: true };
+addEventListener("pointerdown", () => {
+  clearTimeout(pressed);
+  pressed = setTimeout(release, PRESS_MS);
+}, quietly);
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => setTimeout(release), quietly);
 
 const nt: Nt = {
   context: start.context,
