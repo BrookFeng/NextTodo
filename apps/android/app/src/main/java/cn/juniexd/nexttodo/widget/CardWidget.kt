@@ -311,28 +311,36 @@ private fun CardContent(context: Context, widget: Int, shown: CardShown) {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             card == null -> Note(context.getString(if (shown.chosen == null) R.string.pick_card else R.string.card_gone), picking(context, widget))
             else -> {
-                val onClick = open(context, "nexttodo://plugin/${card.plugin}")
-                if (LocalSize.current in shown.pictures.orEmpty()) CardImage(context, widget, shown, card, onClick) else CardBody(context, card, shown.look.scale, onClick)
+                if (LocalSize.current in shown.pictures.orEmpty()) CardImage(context, widget, shown, card) else CardBody(context, card, shown.look.scale, open(context, opened(card)))
             }
         }
     }
 }
 
-/** `card` as its plugin draws it, by the way the phone is held: tapped, it opens `onClick`, but on a button of its own. */
+/** What a tap on `card` opens. */
+private fun opened(card: PluginCard) = "nexttodo://plugin/${card.plugin}"
+
+/** `card` as its plugin draws it, by the way the phone is held. */
 @Composable
-private fun ColumnScope.CardImage(context: Context, widget: Int, shown: CardShown, card: PluginCard, onClick: Action) {
+private fun ColumnScope.CardImage(context: Context, widget: Int, shown: CardShown, card: PluginCard) {
     val colors = LocalColors.current
     val pictures = shown.pictures.orEmpty()
-    val at = { size: DpSize -> cardViews(context, widget, shown, card, size, pictures.getValue(size), colors) }
+    val at = { size: DpSize, aside: Boolean -> cardViews(context, widget, shown, card, size, aside, pictures.getValue(size), colors) }
     val aside = if (folds) null else sizesHeld(context, widget)?.second?.takeIf { it != LocalSize.current && it in pictures }
-    Box(GlanceModifier.defaultWeight().fillMaxWidth().clickable(onClick)) {
-        AndroidRemoteViews(at(LocalSize.current).let { if (aside == null) it else RemoteViews(at(aside), it) }, GlanceModifier.fillMaxSize())
+    Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
+        AndroidRemoteViews(at(LocalSize.current, false).let { if (aside == null) it else RemoteViews(at(aside, true), it) }, GlanceModifier.fillMaxSize())
     }
 }
 
-/** `picture` of `card`, of `size`, read out as the app's card, with its buttons to tap over it. */
-private fun cardViews(context: Context, widget: Int, shown: CardShown, card: PluginCard, size: DpSize, picture: CardPicture, colors: Colors): RemoteViews {
+/** `picture` of `card`, of `size`, `aside` for the phone on its side, read out as the app's card, with its buttons to tap over
+ * it: a tap anywhere else opens it. */
+private fun cardViews(context: Context, widget: Int, shown: CardShown, card: PluginCard, size: DpSize, aside: Boolean, picture: CardPicture, colors: Colors): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.widget_picture)
+    // Left open to change: the system tells such a one alone where what was tapped is. By a number of its own, as the address
+    // is the same for all that show the plugin's cards.
+    val open = Intent(Intent.ACTION_VIEW, Uri.parse(opened(card)), context, AppActivity::class.java).tellingSize(widget, aside)
+    val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+    views.setOnClickPendingIntent(R.id.card, PendingIntent.getActivity(context, 2 * widget + if (aside) 1 else 0, open, PendingIntent.FLAG_UPDATE_CURRENT or mutable))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         views.setIcon(R.id.picture, "setImageIcon", Icon.createWithBitmap(picture.day.bitmap), Icon.createWithBitmap(picture.night.bitmap))
     } else {

@@ -79,6 +79,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - Fixed desktop widgets possibly failing to open for good, with an error reading their settings, after a power cut or a crash of the computer.
+- On some phones, such as vivo, plugin cards on the home screen are no longer stretched, with circles turned into ovals; tap a card once and it fills the widget at its actual size.
 
 #### Plugins
 

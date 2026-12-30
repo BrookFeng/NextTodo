@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color as Paint
 import android.graphics.Path
 import android.os.SystemClock
+import android.util.DisplayMetrics
 import android.util.SizeF
 import android.view.View
 import android.webkit.WebView
@@ -157,6 +158,9 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
                     val radius = context.resources.getDimension(R.dimen.widget_radius)
                     canvas.clipPath(Path().apply { addRoundRect(0f, 0f, wide.toFloat(), high.toFloat(), radius, radius, Path.Direction.CW) })
                     web.draw(canvas)
+                    // Told to be larger than it is, it takes all the room there is for it in its own shape (`widget_picture`). Once
+                    // it is drawn, which goes by this too.
+                    picture.density = (density * DisplayMetrics.DENSITY_DEFAULT / 2).roundToInt()
                 }
                 Drawn(bitmap, buttons)
             }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture of ${(page.wide / density).roundToInt()} by ${(page.high / density).roundToInt()} dp drawn in ${SystemClock.elapsedRealtime() - start} ms") }
