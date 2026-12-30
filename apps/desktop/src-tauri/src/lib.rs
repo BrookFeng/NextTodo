@@ -42,7 +42,9 @@ mod widget;
 #[cfg(target_os = "macos")]
 mod window_buttons;
 
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender};
 
 use nexttodo_core::tr;
 #[cfg(target_os = "macos")]
@@ -149,28 +151,50 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Does `work` on the main thread, where the windows and the tray are, in a turn of its own, after what was asked for before it: never
+/// within a page's call, as most of it is asked for. WebView2 holds every page's calls back till the one it is giving is over, for good
+/// where a window worked on meanwhile runs messages of its own.
+fn in_turn(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    // An error only means the thread panicked, which said so.
+    let _ = TURNS.send((app.clone(), Box::new(work)));
+}
+
+/// What `in_turn` is asked for, handed to the main thread by one of its own: asked by itself, the main thread would do it at once.
+static TURNS: LazyLock<Sender<(AppHandle, Work)>> = LazyLock::new(|| {
+    let (turns, asked) = mpsc::channel::<(AppHandle, Work)>();
+    std::thread::spawn(move || {
+        for (app, work) in asked {
+            let handle = app.clone();
+            if let Err(e) = app.run_on_main_thread(move || work(&handle)) {
+                tracing::warn!("nothing done with the windows and the tray: {e}");
+            }
+        }
+    });
+    turns
+});
+
+type Work = Box<dyn FnOnce(&AppHandle) + Send>;
+
 /// The main window, at `path` of the web app: for the panel, a task or what it shows; for a
 /// reminder, its task.
 #[tauri::command]
 fn open_main(app: AppHandle, path: String) {
-    show(&app);
-    let _ = app.emit_to("main", "open", path);
-    let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
+    in_turn(&app, move |app| {
+        show(app);
+        let _ = app.emit_to("main", "open", path);
+        let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
+    });
 }
 
 /// The main window at `path` in front of the other windows, the focus left with the app in use, for a plugin's
-/// notification asking to (docs/design/plugins/runtime.md). On the main thread, where the windows are.
+/// notification asking to (docs/design/plugins/runtime.md).
 #[cfg(not(target_os = "linux"))]
 fn bring_main(app: &AppHandle, path: String) {
-    let handle = app.clone();
-    let brought = app.run_on_main_thread(move || {
-        if let Err(e) = bring(&handle, path) {
+    in_turn(app, |app| {
+        if let Err(e) = bring(app, path) {
             tracing::warn!("main window not brought to the front: {e}");
         }
     });
-    if let Err(e) = brought {
-        tracing::warn!("main window not brought to the front: {e}");
-    }
 }
 
 /// Shows the main window in front of the other windows as `show` does, but for the focus, which `set_focus` takes by
@@ -299,16 +323,6 @@ fn actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
     app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])
 }
 
-/// Puts the tray's menu and tooltip and the reminders' button in the language spoken, as it changes. The
-/// page can say its language before the tray is made, as making the windows pumps messages; it's made in it
-/// then.
-fn worded(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    card::mark(app, reminders::waiting(app))?;
-    #[cfg(not(windows))]
-    actions(app)?;
-    Ok(())
-}
-
 /// The app's name on the tray icon: the portable app may run beside the one installed, and is to be quit before its drive goes.
 fn name() -> String {
     if dirs::beside().is_some() { tr!("NextTodo 便携版") } else { "NextTodo".to_owned() }
@@ -357,13 +371,15 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
                 }
                 TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
                     DOUBLE.store(true, Ordering::Relaxed);
-                    panel::hide_panel(app.clone());
+                    panel::hide(app);
                     show(app);
                 }
                 _ => {}
             }
         })
         .build(app)?;
+    // The page may have handed the reminders over before: making the windows pumps messages.
+    card::mark(app, reminders::waiting(app));
     Ok(())
 }
 
@@ -657,6 +673,10 @@ pub fn run() {
                 WindowEvent::Destroyed => {
                     log::watch::gone(window.label());
                     sync::gone(window.app_handle(), window.label());
+                    // One came just as the card went: it is made anew.
+                    if window.label() == card::LABEL {
+                        reminders::follow(window.app_handle());
+                    }
                 }
                 WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
                 WindowEvent::Focused(true) => {

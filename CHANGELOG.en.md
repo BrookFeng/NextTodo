@@ -27,6 +27,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - While a task is dragged or made longer on the timeline, or a stretch is picked, the hours on the left say when it starts and is due.
 - Done tasks can be dragged on the timeline and the month view too, and made longer or shorter, to when they were really done; one that can't be (another time of a repeating task, or in a view-only folder) says why.
 
+#### Reminders
+
+- The reminder card on computers refreshes only when what is on it changes: left open for long, it no longer redraws over and over and takes up more and more memory.
+
 #### Widgets and quick windows
 
 - The Next widget no longer lists repeating tasks already done today; their next time is listed from the next day on. Widgets showing "Tomorrow" or "Next 7 days" still list them.
@@ -58,6 +62,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Folders and tags
 
 - Fixed an error coming up when a folder was dragged while unfolded, with tasks in it that depend on each other.
+
+#### Reminders
+
+- Fixed the reminder card on computers sometimes staying on the screen after being closed.
 
 #### Widgets and quick windows
 

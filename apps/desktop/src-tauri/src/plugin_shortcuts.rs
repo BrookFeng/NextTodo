@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::menu::MenuItem;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
-use crate::{card, panel, reminders};
+use crate::{card, panel};
 
 /// One as the main window's page has it: `of`, its plugin's name, where that isn't its title too.
 #[derive(Deserialize)]
@@ -42,9 +42,9 @@ pub fn picked(app: &AppHandle, id: &str) {
 
 /// Has the menu list `shortcuts`.
 #[tauri::command]
-pub fn set_plugin_shortcuts(app: AppHandle, shortcuts: Vec<Shortcut>) -> Result<(), String> {
+pub fn set_plugin_shortcuts(app: AppHandle, shortcuts: Vec<Shortcut>) {
     *app.state::<Listed>().0.lock().unwrap() = shortcuts;
-    card::mark(&app, reminders::waiting(&app)).map_err(|e| e.to_string())
+    card::remark(&app);
 }
 
 /// Shows the window of `shortcut` of `plugin` in the panel, open or not.

@@ -199,6 +199,8 @@
 - 做法：
   - 卡片是第三种窗口（窗口名 `reminders`）：有提醒要显示时由 Rust 创建，提醒都处理了或点了 × 就关掉，平时不占内存。页面不连同步，也不读本机的副本：卡片上的都由 Rust 给它（`reminder_cards` 命令和 `cards-changed` 事件），按钮经命令告诉 Rust。完成交给主窗口的页面提交，同在 App 里勾选（`task.update` 的 `done`，重复的事项带上这一次）。所以交接的提醒带上卡片要的：这一次、能不能完成、等几项、可做时间，同交给 Android 的（`DeviceReminder`）。
   - 窗口没有边框、不能调大小，不能获得焦点（`focusable` 为 false：Windows 上是 `WS_EX_NOACTIVATE`，macOS 上不成为 key window），macOS 上另加 `fullScreenAuxiliary`。macOS 上另有两处 tao 没有设置：点后台应用的窗口会把应用激活、主窗口带到前面，不激活的面板（NSPanel）不会，卡片调它们用的 `_setPreventsActivation:`（私有方法，窗口没有公开的办法；系统没有这个方法时照旧激活）；WebKit 不给不是 key window 的页面送鼠标移动，卡片上就没有悬停，所以给 tao 的窗口类加上 `isKeyWindow`，不能获得焦点的窗口对 WebKit 说是，AppKit 和系统照旧，焦点不动，tao 和 Tauri 的 `is_focused` 对卡片也答是（要在卡片显示前加上，WebKit 在窗口显示时才重新问）。显示前还要先让页面成为窗口的第一响应者，同 Wry 对一开始就获得焦点的窗口，不然自以为是 key window 的卡片显示时像按 Tab 进来那样挑一个，WebKit 就把第一个按钮当作用键盘选中，勾选框外多一圈焦点框。页面量出卡片的高度告诉 Rust（`place_card`），Rust 按高度摆好再显示；内容变了重新量。
+  - 内容、显不显示、响不响和摆在哪各管各的，由 Rust 按卡片上现在有什么来定（`Queue::step`）：内容真的变了才通知页面重画，主窗口一天里交接很多次，多数和卡片无关；页面画好、说了多高才摆好、弹出、响一声；全屏结束后再弹、同一条再次提醒时，页面不用重画。已经收起、正在滑出去的，页面迟到的高度不算，不会又摆回来。
+  - 摆窗口、改可见性、放声音、改托盘图标放到主线程自己的一轮里做（`follow`），不在页面的命令里做：Windows 上页面的命令是 WebView2 的事件回调，[它的文档](https://learn.microsoft.com/microsoft-edge/webview2/concepts/threading-model#reentrancy)写明，回调里再转起一层消息循环，这次回调就一直留在栈上，之后所有页面的命令都等不到答复。
 
 ## 附件
 

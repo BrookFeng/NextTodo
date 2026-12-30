@@ -546,7 +546,7 @@
   "分组": "group",
   "分组 {{group}}": "in {{group}}",
   "分组名": "Group name",
-  "切换托盘的语言": "Changing the tray's language",
+  "切换提醒按钮的语言": "Changing the language of the reminders' button",
   "切换本机模式": "Switching local mode",
   "列出天数，默认 7，最多 140": "How many days: 7 by default, up to 140",
   "列出文件夹中的子文件夹和事项": "List a folder's subfolders and tasks",

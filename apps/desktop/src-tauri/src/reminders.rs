@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use nexttodo_server::error::for_user;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(not(windows))]
 use tauri_plugin_notification::NotificationExt;
 
@@ -55,7 +55,7 @@ const HANDLED: &str = "reminder-handled";
 /// background, by the link the button would open, the page staying where it is.
 const TAPPED: &str = "notice-tapped";
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 pub struct Reminder {
     title: String,
     body: String,
@@ -91,7 +91,7 @@ impl Reminder {
 /// scheduled; `from`, the plugin's name, none where the content is hidden; `open`, the `nexttodo://page` link to
 /// the page a click opens; `actions`, its buttons, which only the card shows; `card`, false where the plugin
 /// has it a notification only.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 pub struct Notice {
     key: String,
     at: i64,
@@ -111,7 +111,7 @@ pub struct Notice {
 }
 
 /// A button of a plugin's notification: what it says, and the link to its page that says which it was.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 struct NoticeAction {
     title: String,
     open: String,
@@ -171,6 +171,9 @@ struct Queue {
     ring: bool,
     /// Whether it waits for the screen, which something full screen has.
     held: bool,
+    /// What its page was last told of, and how high it has drawn that since, to be placed so.
+    drawn: Vec<OnCard>,
+    height: Option<f64>,
 }
 
 /// The reminder card's: those shown and not handled yet, in the order they came, a task's latest, the latest
@@ -184,7 +187,7 @@ struct Cards {
 /// One on the card. Told apart by their fields, a notice first: a reminder has no `key`, `made` nor `open`,
 /// whereas it would take a notice in, keeping what it doesn't know. So the card kept before notices came on
 /// it reads as it was.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
 #[serde(untagged)]
 pub enum OnCard {
     Notice(Notice),
@@ -354,6 +357,12 @@ impl Queue {
         Some(n)
     }
 
+    /// How many reminders on the card wait to be handled, for the tray; none until the page has said which of
+    /// those kept from before it still wants.
+    fn waiting(&self) -> usize {
+        if self.handed { self.cards.shown.len() } else { 0 }
+    }
+
     /// Whether the card is to be in sight: there are reminders on it, and it wasn't closed.
     fn showing(&self) -> bool {
         !self.cards.shown.is_empty() && !self.away
@@ -372,10 +381,91 @@ impl Queue {
         }
     }
 
-    /// Has the card and the tray icon follow what is on it.
-    fn update(&self, app: &AppHandle) {
-        card::update(app, self.cards.shown.len(), self.showing());
+    /// What the card is to do now, with a window `made` for it, `placed` once its page has drawn it, and the screen `busy` with
+    /// something full screen: its page is told of what has changed on it alone, and once it has drawn that, the card comes in.
+    fn step(&mut self, made: bool, placed: bool, busy: bool) -> Step {
+        if !self.showing() {
+            self.held = false;
+            // How high it was drawn on its way out.
+            self.height = None;
+            return Step::Close;
+        }
+        if !made || self.drawn != self.cards.shown {
+            self.drawn = self.cards.shown.clone();
+            self.height = None;
+            return if made { Step::Tell } else { Step::Make };
+        }
+        let height = self.height.take();
+        if height.is_none() && !placed {
+            return Step::Come { height, show: false, ring: false };
+        }
+        self.held = busy;
+        Step::Come { height, show: !busy, ring: !busy && std::mem::take(&mut self.ring) }
     }
+}
+
+/// What the reminder card is to do.
+#[derive(Debug, PartialEq)]
+enum Step {
+    Close,
+    Make,
+    /// Have its page draw what is on it now.
+    Tell,
+    /// Be placed `height` high, where that is new, and `show` or not, `ring`ing for one come since.
+    Come {
+        height: Option<f64>,
+        show: bool,
+        ring: bool,
+    },
+}
+
+impl Step {
+    fn take(self, app: &AppHandle) -> tauri::Result<()> {
+        let Some(card) = app.get_webview_window(card::LABEL) else {
+            if self == Self::Make {
+                card::make(app);
+            }
+            return Ok(());
+        };
+        match self {
+            Self::Close => card::close(card)?,
+            Self::Make => {}
+            Self::Tell => card::tell(&card),
+            Self::Come { height, show, ring } => {
+                if let Some(height) = height {
+                    card::place(&card, height)?;
+                }
+                if show {
+                    card::show(&card)?;
+                }
+                if ring {
+                    card::ring();
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Has the tray icon and the card follow the queue.
+pub fn follow(app: &AppHandle) {
+    crate::in_turn(app, |app| {
+        let (made, placed, busy) = (app.get_webview_window(card::LABEL).is_some(), card::placed(), card::busy());
+        let state = app.state::<Reminders>();
+        let mut queue = state.queue.lock().expect("never poisoned");
+        let (waiting, held) = (queue.waiting(), queue.held);
+        let step = queue.step(made, placed, busy);
+        if queue.held && !held {
+            // From now on the thread looks again every few seconds.
+            state.changed.notify_one();
+        }
+        // With the queue let go, which the pages' calls wait for.
+        drop(queue);
+        card::mark(app, waiting);
+        if let Err(e) = step.take(app) {
+            tracing::warn!("reminder card not in step: {e}");
+        }
+    });
 }
 
 /// The link to the page the main window opens on for the plugins' notifications `noticed`, come due at `now`: the
@@ -602,7 +692,7 @@ pub fn set_reminders(
     queue.answered = queue.answered.max(fresh.unwrap_or(0));
     state.changed.notify_one();
     queue.keep_cards();
-    queue.update(&app);
+    follow(&app);
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("保存提醒"), &e))
 }
 
@@ -636,7 +726,7 @@ pub fn clear_reminders(app: AppHandle, state: State<Reminders>, made: i64) -> Re
     queue.cards = Cards::default();
     queue.told.clear();
     queue.keep_cards();
-    queue.update(&app);
+    follow(&app);
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("清除提醒"), &e))
 }
 
@@ -652,29 +742,11 @@ pub fn reminder_cards(state: State<Reminders>) -> Vec<OnCard> {
     state.queue.lock().expect("never poisoned").cards.shown.clone()
 }
 
-/// The card's page has drawn it `height` high: placed so, it shows, ringing for one come since, unless it
-/// is not to be in sight, or something full screen has the screen meanwhile, which it waits out.
+/// The card's page has drawn what is on it `height` high: placed so, it comes in, unless it is not to be in sight.
 #[tauri::command]
-pub fn place_card(card: WebviewWindow, state: State<Reminders>, height: f64) {
-    if let Err(e) = card::place(&card, height) {
-        tracing::warn!("reminder card not placed: {e}");
-    }
-    let mut queue = state.queue.lock().expect("never poisoned");
-    let held = queue.held;
-    queue.held = queue.showing() && card::busy();
-    if !queue.showing() || queue.held {
-        // From now on the thread looks again every few seconds.
-        if queue.held && !held {
-            state.changed.notify_one();
-        }
-        return;
-    }
-    if let Err(e) = card::show(&card) {
-        tracing::warn!("reminder card not shown: {e}");
-    }
-    if std::mem::take(&mut queue.ring) {
-        card::ring();
-    }
+pub fn place_card(app: AppHandle, state: State<Reminders>, height: f64) {
+    state.queue.lock().expect("never poisoned").height = Some(height);
+    follow(&app);
 }
 
 /// Closes the card: with ×, the reminders on it left to the tray; or once its page has nothing left to show.
@@ -682,7 +754,7 @@ pub fn place_card(card: WebviewWindow, state: State<Reminders>, height: f64) {
 pub fn close_card(app: AppHandle, state: State<Reminders>) {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.away = true;
-    queue.update(&app);
+    follow(&app);
 }
 
 /// Brings the card back, from the tray: not ringing, nothing having come.
@@ -690,7 +762,7 @@ pub fn show_cards(app: &AppHandle) {
     let state = app.state::<Reminders>();
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.away = false;
-    queue.update(app);
+    follow(app);
 }
 
 /// Whether there are reminders on the card, and it is closed: a click on the tray icon brings it back.
@@ -700,12 +772,8 @@ pub fn cards_away(app: &AppHandle) -> bool {
     !queue.cards.shown.is_empty() && queue.away
 }
 
-/// How many reminders on the card wait to be handled, for the tray; none until the page has said which of
-/// those kept from before it still wants.
 pub fn waiting(app: &AppHandle) -> usize {
-    let state = app.state::<Reminders>();
-    let queue = state.queue.lock().expect("never poisoned");
-    if queue.handed { queue.cards.shown.len() } else { 0 }
+    app.state::<Reminders>().queue.lock().expect("never poisoned").waiting()
 }
 
 /// Takes `task`'s reminder at `at` off the card, handled, and does `then` with it.
@@ -717,7 +785,7 @@ fn handle(app: &AppHandle, task: Option<&str>, at: i64, then: impl FnOnce(&mut Q
     then(&mut queue, r);
     state.changed.notify_one();
     queue.keep_cards();
-    queue.update(app);
+    follow(app);
 }
 
 /// “知道了”: the reminder has been seen.
@@ -778,7 +846,7 @@ fn handle_notice(app: &AppHandle, key: &str, made: i64, then: impl FnOnce(Notice
     let Some(n) = queue.notice_handled(key, made) else { return };
     then(n);
     queue.keep_cards();
-    queue.update(app);
+    follow(app);
 }
 
 /// “知道了” on a plugin's notification: off the card, its plugin not told (docs/design/plugins/runtime.md).
@@ -837,7 +905,7 @@ pub fn start(app: AppHandle) {
         loop {
             // Something full screen may have left it.
             if queue.held {
-                queue.update(&app);
+                follow(&app);
             }
             let now = now_ms();
             let due = |at: i64| at <= now && at > now - CATCH_UP_MS;
@@ -908,7 +976,7 @@ pub fn start(app: AppHandle) {
             }
             if came || carded {
                 queue.keep_cards();
-                queue.update(&app);
+                follow(&app);
             }
             // Linux's page never asks: its windows can't come to the front by themselves (`can.notifyWindow`).
             #[cfg(not(target_os = "linux"))]
@@ -1268,6 +1336,64 @@ mod tests {
     }
 
     /// What is on the card, in order: a reminder by its task, a digest as `digest`, a notice by its key and made.
+    #[test]
+    fn the_cards_page_is_told_of_what_has_changed_alone_and_the_card_comes_in_once_drawn() {
+        let mut queue = on_card();
+        assert_eq!(queue.step(false, false, false), Step::Close, "nothing on it");
+        queue.on_card(&reminder("a", 1));
+        assert_eq!(queue.step(false, false, false), Step::Make);
+        assert_eq!(queue.step(true, false, false), Step::Come { height: None, show: false, ring: false }, "its page is still to draw it");
+        queue.height = Some(120.0);
+        assert_eq!(queue.step(true, false, false), Step::Come { height: Some(120.0), show: true, ring: true });
+        // Handed over again, nothing changed: nothing of it goes to the page.
+        queue.hand(vec![reminder("a", 1)], None, true, 2);
+        assert_eq!(queue.step(true, true, false), Step::Come { height: None, show: true, ring: false });
+        queue.on_card(&reminder("b", 2));
+        assert_eq!(queue.step(true, true, false), Step::Tell);
+        assert_eq!(queue.step(true, true, false), Step::Come { height: None, show: true, ring: true });
+    }
+
+    #[test]
+    fn the_same_reminder_come_again_rings_with_nothing_drawn_anew() {
+        let mut queue = on_card();
+        queue.on_card(&reminder("a", 1));
+        queue.step(false, false, false);
+        queue.height = Some(120.0);
+        queue.step(true, false, false);
+        queue.on_card(&reminder("a", 1));
+        assert_eq!(queue.step(true, true, false), Step::Come { height: None, show: true, ring: true });
+    }
+
+    #[test]
+    fn the_card_waits_something_full_screen_out_and_then_comes_in_and_rings_by_itself() {
+        let mut queue = on_card();
+        queue.on_card(&reminder("a", 1));
+        queue.step(false, false, true);
+        queue.height = Some(120.0);
+        assert_eq!(queue.step(true, false, true), Step::Come { height: Some(120.0), show: false, ring: false });
+        assert!(queue.held);
+        assert_eq!(queue.step(true, true, true), Step::Come { height: None, show: false, ring: false });
+        assert_eq!(queue.step(true, true, false), Step::Come { height: None, show: true, ring: true });
+        assert!(!queue.held);
+    }
+
+    #[test]
+    fn closed_the_card_goes_whatever_its_page_still_says_and_comes_back_with_another() {
+        let mut queue = on_card();
+        queue.on_card(&reminder("a", 1));
+        queue.step(false, false, false);
+        queue.away = true;
+        queue.height = Some(120.0);
+        assert_eq!(queue.step(true, true, false), Step::Close);
+        queue.on_card(&reminder("b", 2));
+        assert_eq!(queue.step(false, false, false), Step::Make);
+        assert_eq!(
+            queue.step(true, false, false),
+            Step::Come { height: None, show: false, ring: false },
+            "not as high as the one before was"
+        );
+    }
+
     fn on(queue: &Queue) -> Vec<String> {
         let one = |c: &OnCard| match c {
             OnCard::Notice(n) => format!("{} {}", n.key, n.made),

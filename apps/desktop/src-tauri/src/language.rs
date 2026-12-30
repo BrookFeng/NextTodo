@@ -10,7 +10,7 @@ use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use tauri::AppHandle;
 
-use crate::dirs;
+use crate::{card, dirs};
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("language"))
@@ -37,7 +37,9 @@ pub fn start(app: &AppHandle) {
 #[tauri::command]
 pub fn set_language(app: AppHandle, language: Language) -> Result<(), String> {
     i18n::speak(language);
-    crate::worded(&app).map_err(|e| for_user(&tr!("切换托盘的语言"), e.as_ref()))?;
+    card::remark(&app);
+    #[cfg(not(windows))]
+    crate::actions(&app).map_err(|e| for_user(&tr!("切换提醒按钮的语言"), &e))?;
     if kept(&app)? == Some(language) {
         return Ok(());
     }

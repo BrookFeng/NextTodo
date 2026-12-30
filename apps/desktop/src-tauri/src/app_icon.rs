@@ -134,12 +134,12 @@ pub fn chosen(app: &AppHandle) -> tauri::image::Image<'static> {
 #[cfg(windows)]
 fn put_on(app: &AppHandle, png: Option<Vec<u8>>) -> Result<(), String> {
     let image = image(app, png)?;
-    let set = |e: tauri::Error| for_user(&tr!("更换图标"), &e);
-    app.get_webview_window("main").expect("the main window is made as the app starts").set_icon(image.clone()).map_err(set)?;
-    // The main window's page can change it before the tray is made, as making the windows pumps messages;
-    // `start` puts the saved one on the tray then.
-    match app.tray_by_id(crate::TRAY) {
-        Some(tray) => tray.set_icon(Some(crate::card::tray_icon(image, crate::reminders::waiting(app)))).map_err(set),
-        None => Ok(()),
-    }
+    crate::in_turn(app, |app| {
+        if let Err(e) = app.get_webview_window("main").expect("the main window is made as the app starts").set_icon(image) {
+            tracing::warn!("app icon not put on the main window: {e}");
+        }
+    });
+    // With the one saved.
+    crate::card::remark(app);
+    Ok(())
 }
