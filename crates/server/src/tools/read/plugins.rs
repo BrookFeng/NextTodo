@@ -12,7 +12,7 @@ use crate::tools::args::{CardsArgs, NoArgs};
 use crate::tools::text;
 use crate::tools::{Cx, Output};
 
-/// The cards of the user's plugins, or of `plugins`, without their HTML, which is for the eye, unless asked for, with the
+/// The cards of the user's plugins, or of `plugins`, as they are now, without their HTML, which is for the eye, unless asked for, with the
 /// package whose style sheet it goes with then: by when the plugins were installed, then by name
 /// (docs/design/plugins/runtime.md#卡片).
 pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiError> {
@@ -23,7 +23,8 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
         .filter(|(p, _)| args.plugins.is_empty() || args.plugins.contains(&p.id))
         .collect();
     installed.sort_by_key(|(_, k)| k.installed_at);
-    let cards = store::owned::<PluginCard>(c, cx.user)?;
+    let cards = store::owned::<PluginCard>(c, cx.user)?.into_iter().map(|c| PluginCard { card: c.card.at(cx.now), ..c });
+    let cards: Vec<_> = cards.collect();
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for (p, k) in installed {
         for card in cards.iter().filter(|card| card.plugin == p.id) {

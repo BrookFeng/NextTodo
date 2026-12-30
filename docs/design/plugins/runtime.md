@@ -71,7 +71,7 @@
   - 四周的留白是 NextTodo 的，`--nt-card-padding-x`、`--nt-card-padding-y`（接口 1.6 起）。要铺满整张卡片的底色或图，根元素用负的外边距伸进留白里，最小高度加上下两边的留白（`min-height: calc(100% + 2 * var(--nt-card-padding-y))`），圆角由卡片裁；写法见官网的[开发插件](../../../apps/site/guide/plugins.md#自己设计卡片-card-design)。
   - 动画在手机小组件里不动：画出来的是一张图，见[小组件](../../android/widgets.md#插件卡片)和[鸿蒙](../../harmonyos.md#小组件)。
 - 卡片要同步，写入算进每分钟 60 次里：不拿它每秒刷新，倒计时写成几点结束。
-- 也画在小组件里：手机的“插件卡片”小组件画用户选的一张（[小组件](../../android/widgets.md#插件卡片)），电脑的菜单栏小窗和桌面小组件的“插件卡片”视图画这台设备上的全部（[桌面 App](../../desktop.md#菜单栏小窗)）。agent 用 `cards` 工具读到（[agent 接入](../../agent.md#工具)），要了才带 `html`。
+- 也画在小组件里：手机的“插件卡片”小组件画用户选的一张（[小组件](../../android/widgets.md#插件卡片)），电脑的菜单栏小窗和桌面小组件的“插件卡片”视图画这台设备上的全部（[桌面 App](../../desktop.md#菜单栏小窗)）。agent 用 `cards` 工具读到这时的样子和还没到的 `later`（[agent 接入](../../agent.md#工具)），要了才带 `html`。
 - 读：有 `read`、没选范围的插件用 `nt.plugins.cards()` 读到这台设备上启用着的插件（连同它自己）发布的卡片 `[{plugin, name, title, text, value?, progress?, html?, css?, later?, tasks?}]`，按插件装上的先后、再按名字排。`html`（`later` 里的也是）是净化过的，`css` 是发布它的插件的 `cards.css` 净化过的，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时同数据变了一样收到 `data`。
 - 画：`<nt-plugin-card plugin="插件 ID" name="名字">` 按当前的主题画出这张卡片，样子见[界面](../../ui/plugins.md#卡片)，同样要 `read`、没选范围。没有这张卡片的（没装，在这台设备上停用了，还没发布或去掉了）什么都不画。
 - 点了：打开发布它的插件，同 `nt.ui.go("plugin", {id})`；点在卡片自己的按钮上的，见下。

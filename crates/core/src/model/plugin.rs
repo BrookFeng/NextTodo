@@ -713,6 +713,17 @@ pub struct Card {
     pub tasks: Option<CardTasks>,
 }
 
+impl Card {
+    /// As it is `now`, in milliseconds since 1970: with the last of what it says later whose time has come, and what is still to come.
+    #[must_use]
+    pub fn at(self, now: i64) -> Self {
+        let Some(LaterCards(mut come)) = self.later else { return self };
+        let to_come = come.split_off(come.partition_point(|l| l.at <= now));
+        let later = (!to_come.is_empty()).then_some(LaterCards(to_come));
+        Self { face: come.pop().map_or(self.face, |l| l.face), later, tasks: self.tasks }
+    }
+}
+
 /// A plugin's card, the user's: one for each plugin and name.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]

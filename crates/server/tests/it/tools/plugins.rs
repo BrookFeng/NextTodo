@@ -217,4 +217,12 @@ async fn agents_and_widgets_read_the_cards_by_when_their_plugins_were_installed_
     assert_eq!(drawn, [("a-week", None, None), ("today", Some("<b>3</b>"), generation[1].as_str())]);
     assert!(some["seq"].as_i64().unwrap() > 0);
     assert_eq!(text(&t.ok(&s, "cards", json!({ "plugins": ["file/other"] })).await), "没有插件发布的卡片");
+    // As it is now, with what is still to come.
+    let to_come = json!({ "at": 253_402_207_200_000_i64, "title": "课程表", "text": "今天的课上完了" });
+    let timetable =
+        json!({ "title": "课程表", "text": "高数 8:00", "later": [{ "at": 1, "title": "课程表", "text": "英语 10:00" }, to_come] });
+    assert_eq!(t.mutate(&s, json!([card(forest, 0, "trees", timetable)])).await.status, StatusCode::OK);
+    let now = t.ok(&s, "cards", json!({ "plugins": [forest] })).await;
+    assert_eq!(text(&now), "森林 · 课程表：英语 10:00");
+    assert_eq!(now["data"], json!([{ "plugin": forest, "name": "trees", "title": "课程表", "text": "英语 10:00", "later": [to_come] }]));
 }
