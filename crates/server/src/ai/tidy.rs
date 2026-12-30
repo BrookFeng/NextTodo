@@ -746,7 +746,7 @@ pub fn open_tasks(input: &str) -> Vec<Value> {
 /// As `parse`, leaving out those whose places in the answer `without` has; and the new tasks by their suggestions' places.
 pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(Vec<Suggestion>, HashMap<usize, TaskId>), String> {
     let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
-    let mut suggestions = merged(suggested(answer, without)?, &board)?;
+    let mut suggestions = merged(suggested(answer, &shown.says, without)?, &board)?;
     if shown.alone {
         // However it is told, a model may see to the others too.
         let nearby = |n: i64| shown.tasks.get(&n) == Some(&Seen::Nearby);
@@ -816,9 +816,9 @@ pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(V
     Ok((out, created))
 }
 
-/// The suggestions in the model's `answer`, but for those whose places in it `without` has, and what comes before or after a new task
-/// that goes with them.
-fn suggested(answer: &str, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, String> {
+/// The suggestions in the model's `answer`, held to what the user `says`, but for those whose places in it `without` has, and what comes
+/// before or after a new task that goes with them.
+fn suggested(answer: &str, says: &Says, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, String> {
     let mut v = object(answer)?;
     let mut places = Vec::new();
     if let Some(all) = v.get_mut("suggestions").and_then(Value::as_array_mut) {
@@ -834,6 +834,7 @@ fn suggested(answer: &str, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, 
         placed.retain_mut(|(_, s)| {
             let Some(fields) = s.as_object_mut() else { return true };
             fields.retain(|k, f| !f.is_null() && (k == "reason" || f.as_str().is_none_or(|s| !s.trim().is_empty())));
+            says.hold_hour(fields);
             fields.keys().any(|k| k != "reason")
         });
         (places, *all) = placed.into_iter().unzip();

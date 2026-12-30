@@ -27,6 +27,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Community plugins made by NextTodo are marked "Official", ahead of their categories; pick "Official" among the categories to list only them.
 
+#### AI and agents
+
+- Adding with AI handles notices of exams and meetings better: the task is the exam or meeting itself, and the number of a class period is no longer taken for an hour.
+
 #### Accounts and sync
 
 - Back in front after a while, or back online, the app at once gets what changed elsewhere.
