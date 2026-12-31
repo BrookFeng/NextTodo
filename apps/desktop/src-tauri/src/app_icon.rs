@@ -11,12 +11,14 @@ use nexttodo_server::error::for_user;
 use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Manager};
 
+use crate::dirs;
+
 /// The app's own icon, the installer's.
 const DEFAULT: &str = "emerald-dark";
 
 /// The file holding the choice, there only for an icon not the app's own.
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("app-icon"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("app-icon"))
 }
 
 fn saved(app: &AppHandle) -> Result<String, String> {
@@ -55,7 +57,7 @@ pub fn set_app_icon(app: AppHandle, icon: String) -> Result<(), String> {
     let saved = if icon == DEFAULT {
         std::fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
     } else {
-        std::fs::create_dir_all(file.parent().expect("in the config directory")).and_then(|()| std::fs::write(&file, &icon))
+        crate::kept::put(&file, &icon)
     };
     saved.map_err(|e| for_user(&tr!("保存 App 图标的设置"), &e))?;
     #[cfg(target_os = "macos")]
@@ -132,12 +134,12 @@ pub fn chosen(app: &AppHandle) -> tauri::image::Image<'static> {
 #[cfg(windows)]
 fn put_on(app: &AppHandle, png: Option<Vec<u8>>) -> Result<(), String> {
     let image = image(app, png)?;
-    let set = |e: tauri::Error| for_user(&tr!("更换图标"), &e);
-    app.get_webview_window("main").expect("the main window is made as the app starts").set_icon(image.clone()).map_err(set)?;
-    // The main window's page can change it before the tray is made, as making the windows pumps messages;
-    // `start` puts the saved one on the tray then.
-    match app.tray_by_id(crate::TRAY) {
-        Some(tray) => tray.set_icon(Some(crate::card::tray_icon(image, crate::reminders::waiting(app)))).map_err(set),
-        None => Ok(()),
-    }
+    crate::in_turn(app, |app| {
+        if let Err(e) = app.get_webview_window("main").expect("the main window is made as the app starts").set_icon(image) {
+            tracing::warn!("app icon not put on the main window: {e}");
+        }
+    });
+    // With the one saved.
+    crate::card::remark(app);
+    Ok(())
 }

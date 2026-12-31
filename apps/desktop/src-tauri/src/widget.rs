@@ -2,15 +2,16 @@
 //! shown; ticked off and added to without opening anything. Shown while the settings say so, where it
 //! was left. See docs/desktop.md#桌面小组件.
 
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
 
+use crate::dirs;
 use crate::frame::{Frame, frame_of, on_screen, set_frame};
 
 pub(crate) mod dock;
@@ -58,8 +59,10 @@ const fn docking() -> bool {
 }
 
 impl Default for Kept {
+    /// Numbered from the time on, for none to be given twice, should the file have gone: a widget's page keeps its settings by it.
     fn default() -> Self {
-        Self { next_id: 1, widgets: Vec::new(), dock: docking() }
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_secs();
+        Self { next_id: u32::try_from(now).expect("before 2106"), widgets: Vec::new(), dock: docking() }
     }
 }
 
@@ -102,22 +105,19 @@ static TURN: Mutex<()> = Mutex::new(());
 static FILE: Mutex<()> = Mutex::new(());
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("widget.json"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("widget.json"))
 }
 
 fn kept(app: &AppHandle) -> Result<Kept, String> {
-    match std::fs::read(file(app)?) {
-        Ok(json) => serde_json::from_slice::<OnDisk>(&json).map(Kept::from).map_err(|e| for_user(&tr!("读取桌面小组件的设置"), &e)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::default()),
-        Err(e) => Err(for_user(&tr!("读取桌面小组件的设置"), &e)),
-    }
+    let disk = crate::kept::json::<OnDisk>(&file(app)?).map_err(|e| for_user(&tr!("读取桌面小组件的设置"), &e))?;
+    Ok(disk.map(Kept::from).unwrap_or_default())
 }
 
 fn update<T>(app: &AppHandle, change: impl FnOnce(&mut Kept) -> Result<T, String>) -> Result<T, String> {
     let _file = FILE.lock().unwrap();
     let mut kept = kept(app)?;
     let result = change(&mut kept)?;
-    crate::write_json(&file(app)?, &kept).map_err(|e| for_user(&tr!("保存桌面小组件的设置"), &e))?;
+    crate::kept::put_json(&file(app)?, &kept).map_err(|e| for_user(&tr!("保存桌面小组件的设置"), &e))?;
     Ok(result)
 }
 
@@ -498,7 +498,7 @@ mod tests {
 
     #[test]
     fn caps_the_list_and_does_not_reuse_removed_numbers() {
-        let mut kept = Kept::default();
+        let mut kept = Kept { next_id: 1, ..Kept::default() };
         for id in 1..=6 {
             assert_eq!(kept.add(FRAME).unwrap(), format!("widget-{id}"));
         }

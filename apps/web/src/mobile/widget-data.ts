@@ -1,8 +1,10 @@
 // What the home-screen widgets show, as the server's tools give it (docs/android/widgets.md).
 
+import type { CardFace } from "../api/types/CardFace";
 import type { FileId } from "../api/types/FileId";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginCard } from "../api/types/PluginCard";
 import type { Region } from "../api/types/Region";
 import type { Task } from "../api/types/Task";
 import type { WeekStart } from "../api/types/WeekStart";
@@ -15,7 +17,7 @@ import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
 import { moveTo, nextStart, plus } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
 import type { PlacedWidget } from "../mobile";
-import { type NextFilter, type PagedFilter, WEEK_DAYS, type WidgetFilter, byDue, letsThrough, pageFilter, pageShown, pagedFilters, passes, restsIn, takesNew, waitingIn, widgetFilter } from "../next-filter";
+import { ALL, type NextFilter, type PagedFilter, WEEK_DAYS, type WidgetFilter, byDue, letsThrough, pageFilter, pagedFilters, passes, restsIn, shownIn, takesNew, waitingIn, widgetFilter } from "../next-filter";
 import { marksOf } from "../plugins/on-device";
 import { prefsOf, taskColorsOn, weekStartOf } from "../prefs";
 
@@ -32,16 +34,24 @@ export const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(byDue(filter).undated && { undated: true }),
 });
 
-/** What a widget keeping `chosen` fetches by: the page of a filter it shows, by its name, none once that is gone, with whether
- * what is added from the widget can show there; or its own filter. */
-export function widgetAsks(board: Board, chosen?: string) {
-  const id = pageShown(chosen);
-  if (id === undefined) return serverFilter(board, widgetFilter(board, chosen));
-  const of = pageOf(board, id);
-  return { page: { id, ...(of && { name: of.name, adds: takesNew(pageFilter(board, of)) }) } };
+/** What a widget keeping `chosen` fetches by: the page it shows, a filter's or a plugin's card of `plugins`, by its name, none once
+ * that is gone, with whether what is added from the widget can show there; or its own filter. */
+export function widgetAsks(board: Board, chosen: string | undefined, plugins: Plugin[]) {
+  const shows = shownIn(chosen);
+  if (!shows) return serverFilter(board, widgetFilter(board, chosen));
+  if ("card" in shows) {
+    const { plugin, name } = shows.card;
+    const card = cardOf(board, shows.card, plugins);
+    return { page: { id: name, plugin, ...(card && { name: card.title, adds: false }) } };
+  }
+  const of = pageOf(board, shows.page);
+  return { page: { id: shows.page, ...(of && { name: of.name, adds: takesNew(pageFilter(board, of)) }) } };
 }
 
 const pageOf = (board: Board, id: FilterPageId) => pagedFilters(prefsOf(board).filters).find((f) => f.page === id);
+
+const cardOf = (board: Board, { plugin, name }: Pick<PluginCard, "plugin" | "name">, plugins: Plugin[]) =>
+  plugins.some((p) => p.id === plugin) ? board.snapshot.plugin_cards.find((c) => c.plugin === plugin && c.name === name) : undefined;
 
 /** What a widget of `filter` can be switched to at its title (docs/android/widgets.md#切换文件夹): the folders ticked, or
  * those in the only one, the top ones with all listed; but those it leaves out, and for “接下来” (`next`) those hidden
@@ -59,21 +69,21 @@ export function switchOf(board: Board, filter: WidgetFilter, next: boolean) {
   };
 }
 
-/** The widgets' lists, one for each filter some list by (`chosenFilter`) and each page some show (`showingPage`), with what
+/** The widgets' lists, one for each filter some list by (`chosenFilter`) and each thing some show in its place (`showing`), with what
  * they fetch by (`widgetAsks`): the “接下来” widgets' tasks, and the others' agenda, each with what they can be switched to
  * (`switchOf`); with what `plugins` keep. */
 export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
   const listing = widgets.filter((w) => w.kind !== "card");
   return [...new Set(listing.map((w) => w.filter))].map((chosen) => {
     const by = listing.filter((w) => w.filter === chosen);
-    const page = pageShown(chosen);
+    const shows = shownIn(chosen);
     const filter = widgetFilter(board, chosen);
     return {
       ...(chosen !== undefined && { filter: chosen }),
-      ...widgetAsks(board, chosen),
+      ...widgetAsks(board, chosen, plugins),
       ...(by.some((w) => w.kind === "next") && {
-        tasks: page === undefined ? widgetTasks(board, filter, plugins) : pageTasks(board, pageOf(board, page), plugins),
-        tasks_switch: page === undefined ? switchOf(board, filter, true) : { folders: [] },
+        tasks: !shows ? widgetTasks(board, filter, plugins) : "card" in shows ? cardTasks(board, cardOf(board, shows.card, plugins), plugins) : pageTasks(board, pageOf(board, shows.page), plugins),
+        tasks_switch: shows ? { folders: [] } : switchOf(board, filter, true),
       }),
       ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins), agenda_switch: switchOf(board, filter, false) }),
     };
@@ -84,8 +94,15 @@ export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plug
  * it where nothing in it runs or loads. */
 export const widgetCards = (board: Board, plugins: Plugin[], draws: boolean) =>
   plugins.flatMap((p) =>
-    board.snapshot.plugin_cards.filter((c) => c.plugin === p.id).map(({ html, ...card }) => ({ ...card, ...(draws && html && { html, package: p.package!.file }) })),
+    board.snapshot.plugin_cards
+      .filter((c) => c.plugin === p.id)
+      .map((c) => (draws ? { ...c, ...(facesOf(c).some((f) => f.html) && { package: p.package!.file }) } : { ...bare(c), ...(c.later && { later: c.later.map(bare) }) })),
   );
+
+/** All card `c` says, now and later. */
+export const facesOf = (c: PluginCard): CardFace[] => [c, ...(c.later ?? [])];
+
+const bare = <F extends CardFace>({ html: _, ...face }: F) => face;
 
 /** What the widgets draw the cards' HTML with: the variables plugins know the look by, light and dark; and the style sheet
  * for the cards of each plugin, by its package, empty for none, `null` for one not read yet: they keep any they have. */
@@ -95,31 +112,45 @@ export interface CardLook {
   sheets: Record<FileId, string | null>;
 }
 
-/** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins/runtime.md). */
-function titleBadges(board: Board, plugins: Plugin[], t: Task) {
-  const badges = plugins.flatMap((p) => board.badges(t.id).filter((b) => b.plugin === p.id && b.place === "title").map(({ plugin, text, color }) => ({ plugin, text, color })));
+/** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins/runtime.md): of its
+ * time due on `due`. */
+function titleBadges(board: Board, plugins: Plugin[], t: Task, due = t.due?.date) {
+  const badges = plugins.flatMap((p) => board.badges(t.id, due).filter((b) => b.plugin === p.id && b.place === "title").map(({ plugin, text, color }) => ({ plugin, text, color })));
   return badges.length > 0 && { badges };
 }
 
-/** What a widget showing the page `of` a filter lists (docs/android/widgets.md#显示页面): what can be done, then what can't yet,
+/** What a widget showing the page `of` a filter lists (docs/android/widgets.md#显示内容): what can be done, then what can't yet,
  * `waiting`, those paused last, with no deadline to make for as long; none once the page is gone. */
 function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[]) {
   if (!of) return [];
   const filter = pageFilter(board, of);
-  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, t, plugins), ...(t.paused && { due: null, due_by: undefined }), waiting: true }));
+  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, filter, t, plugins), ...(t.paused && NO_DEADLINE), waiting: true }));
   return [...(filter.state === "waiting" ? [] : widgetTasks(board, filter, plugins)), ...waiting];
 }
 
-/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`; and those done today
- * that are back in it tomorrow, with the day, for it to list them then with no server to ask, as a HarmonyOS card in local
- * mode has none while the app isn't running (docs/harmonyos.md#小组件). */
-function widgetTasks(board: Board, filter: NextFilter, plugins: Plugin[]) {
-  const rests = restsIn(board, filter);
-  return board.next().filter(letsThrough(board, filter)).map((t) => ({ ...listedTask(board, t, plugins), ...(rests(t) && { back_on: plus(board.now.today, 1) }) }));
+/** What a widget showing the tasks of a plugin's `card` lists: as the plugin has them, those that can't be done yet too, `waiting`, and
+ * those only to view, not `editable`; none once the card is gone. */
+function cardTasks(board: Board, card: PluginCard | undefined, plugins: Plugin[]) {
+  const open = (card?.tasks ?? []).map((id) => board.task(id)).filter((t) => t?.done_at === null);
+  return open.map((t) => ({
+    ...listedTask(board, ALL, t!, plugins),
+    ...(board.status(t!) !== "ready" && { waiting: true }),
+    ...(!board.editable(t!.folder_id) && { editable: false }),
+    ...(t!.paused && NO_DEADLINE),
+  }));
 }
 
-/** Task `t` as the `next` tool gives it for `plugins`. */
-function listedTask(board: Board, t: Task, plugins: Plugin[]) {
+/** Of a paused task. */
+const NO_DEADLINE = { due: null, due_by: undefined };
+
+/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`, those back in it tomorrow
+ * (`restsIn`) in their places. */
+const widgetTasks = (board: Board, filter: NextFilter, plugins: Plugin[]) =>
+  board.next().filter(letsThrough(board, filter)).map((t) => listedTask(board, filter, t, plugins));
+
+/** Task `t` as the `next` tool gives it for `plugins`; one done with for today with the day the widget is to list it again, for it to
+ * do so with no server to ask, as a HarmonyOS card in local mode has none while the app isn't running (docs/harmonyos.md#小组件). */
+function listedTask(board: Board, filter: NextFilter, t: Task, plugins: Plugin[]) {
   return {
     id: t.id,
     number: t.number,
@@ -129,6 +160,7 @@ function listedTask(board: Board, t: Task, plugins: Plugin[]) {
     completions: t.completions,
     step: board.step(t),
     ...(t.tags && { tags: t.tags }),
+    ...(restsIn(board, filter, true)(t) && { back_on: plus(board.now.today, 1) }),
     ...dueBy(board, t),
     ...titleBadges(board, plugins, t),
   };
@@ -171,7 +203,7 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
     ...(t.tags && { tags: t.tags }),
     ...(!board.mine(t) && { mine: false }),
     ...(!board.editable(t.folder_id) && { editable: false }),
-    ...titleBadges(board, plugins, t),
+    ...titleBadges(board, plugins, t, more.later_due),
     ...more,
   });
   const dueOn = new Map(due);

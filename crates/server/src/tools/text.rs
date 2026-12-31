@@ -3,8 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, AiUse, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState,
-    FolderId, Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat,
+    AiJob, AiPictures, AiUse, BadgeText, BuiltIn, CardFace, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue,
+    FilterState, FolderId, Language, Manifest, NewTasks, Period, Permission, Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat,
     RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::reminders::Zone;
@@ -122,7 +122,7 @@ pub fn scope_said(paths: &[String]) -> String {
 /// Built-in plugin `b`, on where `on` says, of the user's `devices`: “农历（lunar）：所有设备”.
 /// Plugin `p` and where it is turned on: `农历（lunar）：所有设备`, `番茄钟 1.2.0（file/pomodoro）：所有手机`.
 /// A card of plugin `plugin`'s, as `cards` lists it: `番茄钟 · 今天：3 个，今天专注了 75 分钟，进度 60%`.
-pub fn card(plugin: &str, c: &PluginCard) -> String {
+pub fn card(plugin: &str, c: &CardFace) -> String {
     let mut said: Vec<String> = c.value.iter().map(|v| v.as_str().to_owned()).collect();
     said.push(c.text.as_str().to_owned());
     if let Some(p) = c.progress {

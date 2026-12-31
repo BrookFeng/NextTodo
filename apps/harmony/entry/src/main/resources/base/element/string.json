@@ -205,8 +205,8 @@
       "value": "Naming the widget"
     },
     {
-      "name": "setting_widget_titled",
-      "value": "Setting whether the widget shows titles"
+      "name": "setting_widget_shows",
+      "value": "Setting what the widget shows"
     },
     {
       "name": "setting_widget_card",
@@ -219,6 +219,22 @@
     {
       "name": "today",
       "value": "Today"
+    },
+    {
+      "name": "previous_week",
+      "value": "Previous week"
+    },
+    {
+      "name": "next_week",
+      "value": "Next week"
+    },
+    {
+      "name": "previous_month",
+      "value": "Previous month"
+    },
+    {
+      "name": "next_month",
+      "value": "Next month"
     },
     {
       "name": "tomorrow",

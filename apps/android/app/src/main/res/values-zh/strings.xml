@@ -23,6 +23,7 @@
     <string name="open_to_sign_in">打开 NextTodo 登录</string>
     <string name="pick_card">点按选择卡片</string>
     <string name="card_gone">卡片已不在，点按重新选择</string>
+    <string name="card_late">没有及时完成，请打开 App 查看</string>
     <string name="choose_card">选择卡片</string>
     <string name="no_cards">这台设备上的插件还没有发布卡片。可在“设置 → 插件”中添加习惯打卡、番茄钟这类插件。</string>
     <string name="nothing_ready">暂无可做的事项</string>
@@ -60,6 +61,10 @@
         <item quantity="other">逾期 %d</item>
     </plurals>
     <string name="today">今天</string>
+    <string name="previous_week">上一周</string>
+    <string name="next_week">下一周</string>
+    <string name="previous_month">上个月</string>
+    <string name="next_month">下个月</string>
     <string name="tomorrow">明天</string>
     <string name="today_in_week">今</string>
     <string name="weekday_date">%1$s %2$s</string>
@@ -173,7 +178,7 @@
     <string name="adding_widget">添加小组件</string>
     <string name="setting_widget_filter">设置小组件的筛选</string>
     <string name="naming_widget">设置小组件的名字</string>
-    <string name="setting_widget_titled">设置小组件是否显示标题</string>
+    <string name="setting_widget_shows">设置小组件显示的内容</string>
     <string name="setting_widget_card">设置小组件的卡片</string>
     <string name="updating_days">更新小组件的日子</string>
     <string name="updating_colors">更新小组件的颜色</string>

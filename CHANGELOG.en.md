@@ -2,6 +2,114 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.9.1528 · 2026-12-31
+
+### New features
+
+#### Tasks
+
+- Descriptions take bold, highlighted, struck-through, italic and underlined words: select them and tap a button below the edit box, or use keys on computers, such as ⌘B and ⇧⌘H (Ctrl on Windows).
+
+#### Appearance
+
+- A phone's bottom bar and sidebar can be set separately: choose the pages and their order for each in "Settings → Pages"; "Done" can go on the bottom bar too.
+
+#### Apps
+
+- A portable version for Windows: extract it and double-click, with nothing to install. Its data is kept in the same folder, to carry on a USB drive to other computers: close the window, and the drive can be ejected. It updates itself too.
+
+### Improvements
+
+#### Tasks
+
+- A time typed in the add box with neither am nor pm is taken as the one still to come today: "today 5:00", typed at 3 pm, is due at 17:00. A stretch of time going on now is today's too.
+- Links to other apps written as they are in a description, such as siyuan:// and obsidian://, can be clicked too, without writing them as Markdown links.
+- When setting a due time, the start can be set right below it: no more switching to "Start" for things that start and end on the same day.
+
+#### Calendar
+
+- With a time picked on the timeline, what you type shows right in its box; Esc lets go of the time.
+- While a task is dragged or made longer on the timeline, or a stretch is picked, the hours on the left say when it starts and is due.
+- Done tasks can be dragged on the timeline and the month view too, and made longer or shorter, to when they were really done; one that can't be (another time of a repeating task, or in a view-only folder) says why.
+- On computers, the month with titles shows each task's time where there is room for it.
+- Date pickers show the marks of tags and plugins under the dates too, such as the shifts of a roster plugin.
+
+#### Reminders
+
+- The reminder card on computers refreshes only when what is on it changes: left open for long, it no longer redraws over and over and takes up more and more memory.
+
+#### Widgets and quick windows
+
+- The Next widget no longer lists repeating tasks already done today; their next time is listed from the next day on. Widgets showing "Tomorrow" or "Next 7 days" still list them.
+- The Month widget can leave out done tasks, and calendar widgets such as Month and Week the later times of repeating ones: tap the widget in "Settings → Widgets" and turn these off under "Show"; widgets on a computer's desktop have them too.
+- The Week and Timeline widgets on phones can go to the previous and next weeks: tap the ‹ › beside the title, and "Today" to come back.
+- The Next widget can list the tasks a plugin has lined up instead, the day's plan say, scrolling and ticking off as ever: open it under "Settings → Widgets" and pick the plugin's card in "What it shows".
+
+#### Plugins
+
+- Community plugins made by NextTodo are marked "Official"; pick "Official" among the categories to list only them.
+- When GitHub is out of reach, the community list, installing and updating plugins turn to a mirror by themselves, no longer stuck at "Checking"; for plugins the mirror doesn't have, a slow check offers to download in the browser.
+- Plugins' cards can change by themselves when the time comes, to the next class say; tasks can be completed and opened right on them; and a plugin can put its card on your phone's home screen or your desktop. These come as plugins update.
+- The plugin API is now 1.11.
+
+#### Appearance
+
+- The switches in "Settings → Pages" now only decide where a page is shown: turning off "Next" or "Calendar" there no longer disables it; do that in "Settings → Plugins".
+
+#### AI and agents
+
+- Adding with AI handles notices of exams and meetings better: the task is the exam or meeting itself, and the number of a class period is no longer taken for an hour.
+
+#### Accounts and sync
+
+- Back in front after a while, or back online, the app at once gets what changed elsewhere.
+
+#### Server
+
+- The log at startup says whether the encryption key was read, a place to start when AI settings still can't sync to the server with a key set.
+
+### Fixes
+
+#### Tasks
+
+- Fixed what was being written in a title or description being lost as the privacy lock came on, when it had been changed elsewhere meanwhile.
+- Fixed a title in the details not taking a click or tap to the right of its words.
+- Fixed words in a description not shown in bold when the marks are right beside Chinese punctuation.
+- Fixed links to web addresses in descriptions taking in the Chinese punctuation and words right after them.
+
+#### Folders and tags
+
+- Fixed an error coming up when a folder was dragged while unfolded, with tasks in it that depend on each other.
+
+#### Reminders
+
+- Fixed the reminder card on computers sometimes staying on the screen after being closed.
+
+#### Widgets and quick windows
+
+- Fixed desktop widgets possibly failing to open for good, with an error reading their settings, after a power cut or a crash of the computer.
+- On some phones, such as vivo, plugin cards on the home screen are no longer stretched, with circles turned into ovals; tap a card once and it fills the widget at its actual size.
+
+#### Plugins
+
+- Fixed the keyboard not coming up by itself on Android when a plugin's page was opened by a button on its card.
+- On computers, the first click elsewhere after typing in a plugin now works, such as picking another day after writing a note in Habits.
+- Fixed pages with other plugins' cards on them, a home page say, failing altogether once their plugin was limited to chosen folders.
+
+#### Appearance
+
+- Fixed the lines between rows showing at the edges of the row under the pointer and of those selected.
+- Fixed dialogs taking two presses of Esc to close while the pointer was on one of their buttons.
+- Fixed text drawn narrow on some Android phones, since it began following the phone's font in 1.4.
+
+#### Accounts and sync
+
+- Fixed the page at times still showing old contents after syncing through a cloud drive, until the app was opened again.
+
+#### Apps
+
+- Fixed the whole app being zoomed on HarmonyOS computers when the wheel was turned with Ctrl held.
+
 ## 1.8.1491 · 2026-12-29
 
 ### New features

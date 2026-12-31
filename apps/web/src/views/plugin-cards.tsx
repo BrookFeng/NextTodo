@@ -4,17 +4,21 @@
 import { Fragment, type ReactNode, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { PluginCard } from "../api/types/PluginCard";
 import { openMain, openShortcut, widgetCardsKey, widgetLabel } from "../desktop";
+import { toBeDone } from "../domain/card-done";
+import { faceAt } from "../domain/card-face";
 import { useKept } from "../kept";
 import { usePluginsHere } from "../plugins/here";
 import { baseSheet, cleanContent } from "../plugins/plugin-html";
 import { tell } from "../plugins/told";
 import { useSession, useView } from "../session";
 import { CheckRow } from "../ui/controls";
-import { Modal, Tip } from "../ui/feedback";
+import { Modal, Tip, useFeedback } from "../ui/feedback";
+import { useNow } from "../ui/hooks";
 import { Icon, ListFilter } from "../ui/icons";
+import { useTaskActions } from "./actions";
 import { usePackageSheet } from "./badges";
-import { type CardOpens, pluginStart } from "./nav";
-import { installedName } from "./plugin-switches";
+import { type CardOpens, pluginStart, useSelection } from "./nav";
+import { installedName, wentWrong } from "./plugin-switches";
 import { tr } from "../i18n";
 
 /** The cards of the plugins on this device, by plugin, in the order they were installed, each's by name. */
@@ -26,15 +30,31 @@ export function useCardGroups() {
   });
 }
 
+/** The page of the panel and the desktop widgets with these (docs/desktop.md#菜单栏小窗): listing no tasks, it has no filter. */
+export const CARDS_PAGE = "/cards";
+
 export const NO_CARDS = tr("这台设备上的插件还没有发布卡片。可在“设置 → 插件”中添加习惯打卡、番茄钟这类插件。");
 
-const cardKey = (c: PluginCard) => `${c.plugin} ${c.name}`;
+export const cardKey = (c: Pick<PluginCard, "plugin" | "name">) => `${c.plugin} ${c.name}`;
 
-/** The cards the desktop widget `label`, or the panel, leaves out, each by its key: a plugin's new one shows. */
-function useLeftOut(label = widgetLabel): [string[], (keys: string[]) => void] {
+/** Which cards the desktop widget `label`, or the panel, shows, each by its key, and how to have it show one or not. What is kept is those
+ * it leaves out, a plugin's new one showing; or, of a widget put there for one card, `only` those it shows. */
+function useShown(label = widgetLabel) {
   const [kept, keep] = useKept(label === null ? "nexttodo.panelCards" : widgetCardsKey(label));
-  return [kept ? JSON.parse(kept) : [], (keys) => keep(JSON.stringify(keys))];
+  const picked: string[] | { only: string[] } = kept ? JSON.parse(kept) : [];
+  const [keys, only] = Array.isArray(picked) ? [picked, false] : [picked.only, true];
+  return {
+    shows: (c: PluginCard) => keys.includes(cardKey(c)) === only,
+    turn(c: PluginCard) {
+      const [key, was] = [cardKey(c), keys];
+      const to = was.includes(key) ? was.filter((k) => k !== key) : [...was, key];
+      keep(JSON.stringify(only ? { only: to } : to));
+    },
+  };
 }
+
+/** Has the desktop widget `label`, put there for it, show the card with this `key`, and no other. */
+export const showOnly = (label: string, key: string) => localStorage.setItem(widgetCardsKey(label), JSON.stringify({ only: [key] }));
 
 /** A card's title and, small, its value and the first line of its text, in a list to choose from. */
 export function CardName({ card }: { card: PluginCard }) {
@@ -49,8 +69,7 @@ export function CardName({ card }: { card: PluginCard }) {
 /** Which cards the desktop widget `label`, or the panel, shows, ticked by plugin; `head` over them. */
 export function CardPicks({ label, head, onClose }: { label?: string; head?: ReactNode; onClose(): void }) {
   const groups = useCardGroups();
-  const [out, setOut] = useLeftOut(label);
-  const turn = (key: string) => setOut(out.includes(key) ? out.filter((k) => k !== key) : [...out, key]);
+  const { shows, turn } = useShown(label);
   return (
     <Modal title={tr("显示的卡片")} onClose={onClose}>
       {head}
@@ -59,7 +78,7 @@ export function CardPicks({ label, head, onClose }: { label?: string; head?: Rea
           <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>
           <div className="group">
             {cards.map((c) => (
-              <CheckRow key={c.name} name={c.title} ticked={!out.includes(cardKey(c))} onTick={() => turn(cardKey(c))}>
+              <CheckRow key={c.name} name={c.title} ticked={shows(c)} onTick={() => turn(c)}>
                 <CardName card={c} />
               </CheckRow>
             ))}
@@ -74,9 +93,9 @@ export function CardPicks({ label, head, onClose }: { label?: string; head?: Rea
 /** The button for it in the head of the panel or of a desktop widget. */
 export function CardPicksButton() {
   const groups = useCardGroups();
-  const [out] = useLeftOut();
+  const { shows } = useShown();
   const [open, setOpen] = useState(false);
-  const some = groups.some(({ cards }) => cards.some((c) => out.includes(cardKey(c))));
+  const some = groups.some(({ cards }) => !cards.every(shows));
   return (
     <>
       <Tip label={tr("显示的卡片")}>
@@ -92,10 +111,10 @@ export function CardPicksButton() {
 export function PluginCardsBody() {
   const { board } = useView();
   const all = useCardGroups();
-  const [out] = useLeftOut();
+  const { shows } = useShown();
   const [picking, setPicking] = useState(false);
   const groups = all.flatMap(({ plugin, cards }) => {
-    const shown = cards.filter((c) => !out.includes(cardKey(c)));
+    const shown = cards.filter(shows);
     return shown.length ? [{ plugin, cards: shown }] : [];
   });
   if (!all.length) return <p className="empty">{NO_CARDS}</p>;
@@ -136,24 +155,40 @@ function buttonSheet(): CSSStyleSheet {
   }
   return buttons;
 }
-
-/** Card `card`: its HTML, if any, in a shadow root of its own with its plugin's `cards.css`, nothing till that is read;
- * read out as its title, value and text. Clicked, it opens its plugin, but on a button of its own the page that `opens`, the
- * window of a shortcut, or what the plugin's background hears of. */
+/** Card `card` as it is now: its HTML, if any, in a shadow root of its own with its plugin's `cards.css`, nothing till that is read;
+ * read out as its title, value and text. Clicked, it opens its plugin; and on a button of its own the page that `opens`, the
+ * window of a shortcut, or a task, marks one done, or has the plugin's background hear of it. */
 function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens): void }) {
-  const session = useSession();
-  const { file, manifest } = usePluginsHere().find((p) => p.id === card.plugin)!.package!;
-  const css = card.html ? manifest.cards?.css : undefined;
+  const { store, user } = useSession();
+  const { snack } = useFeedback();
+  const { select } = useSelection();
+  const { toggle } = useTaskActions();
+  const plugin = usePluginsHere().find((p) => p.id === card.plugin)!;
+  const { file, manifest } = plugin.package!;
+  const { face } = faceAt(card, useNow().getTime());
+  const { title, value, text, progress, html } = face;
+  const css = html ? manifest.cards?.css : undefined;
   const sheet = usePackageSheet(file, css);
   const own = useRef<HTMLDivElement>(null);
-  const background = !!manifest.background;
-  const open = useEffectEvent(onOpen);
+  const [writes, background] = [!!manifest.permissions?.includes("write"), !!manifest.background];
+  const pressed = useEffectEvent(({ open, item, shortcut, task, done, due, action }: DOMStringMap) => {
+    const view = store.getView();
+    if (open !== undefined) return onOpen({ page: open, item: item ?? null });
+    if (shortcut !== undefined) return void openShortcut({ plugin: card.plugin, shortcut, item });
+    if (task !== undefined) return view.board.task(task) ? select(task) : snack(tr("该事项已删除"));
+    if (done !== undefined) {
+      const t = toBeDone(view, plugin, done, due);
+      return typeof t === "string" ? snack(t) : void toggle(t);
+    }
+    void tell(user.id, card.plugin, { event: "card.action", value: { card: card.name, action: action! } }).then((error) => error !== undefined && snack(wentWrong(manifest, error)));
+  });
   useLayoutEffect(() => {
-    if (!card.html) return;
+    if (!html) return;
     const root = own.current!.shadowRoot ?? own.current!.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [baseSheet(), buttonSheet(), ...(sheet ? [sheet] : [])];
-    root.replaceChildren(...(css && !sheet ? [] : [cleanContent(card.html)]));
-    const buttons = root.querySelectorAll(`[data-open], [data-shortcut]${background ? ", [data-action]" : ""}`);
+    root.replaceChildren(...(css && !sheet ? [] : [cleanContent(html)]));
+    const does = ["open", "shortcut", "task", ...(writes ? ["done"] : []), ...(background ? ["action"] : [])];
+    const buttons = root.querySelectorAll(does.map((what) => `[data-${what}]`).join());
     // Read out as the card's button is, but for buttons of its own.
     own.current!.setAttribute("aria-hidden", String(!buttons.length));
     for (const on of buttons) {
@@ -161,13 +196,10 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens
       on.setAttribute("tabindex", "0");
     }
     const act = (e: Event) => {
-      const on = e.target instanceof Element ? e.target.closest("[role=button]") : null;
+      const on = e.target instanceof Element ? e.target.closest<HTMLElement | SVGElement>("[role=button]") : null;
       if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
-      const shortcut = on.getAttribute("data-shortcut");
-      if (on.hasAttribute("data-open")) open({ page: on.getAttribute("data-open"), item: on.getAttribute("data-item") });
-      else if (shortcut !== null) void openShortcut({ plugin: card.plugin, shortcut });
-      else void tell(session.user.id, card.plugin, { event: "card.action", value: { card: card.name, action: on.getAttribute("data-action")! } });
+      pressed(on.dataset);
     };
     root.addEventListener("click", act);
     root.addEventListener("keydown", act);
@@ -175,21 +207,21 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens
       root.removeEventListener("click", act);
       root.removeEventListener("keydown", act);
     };
-  }, [card.html, css, sheet, background, session, card.plugin, card.name]);
+  }, [html, css, sheet, writes, background]);
   return (
     <div className="group">
       <div className="plugin-card">
-        <button type="button" className="pc-open" aria-label={[card.title, card.value, card.text].filter(Boolean).join(tr("，"))} onClick={() => onOpen()} />
-        {card.html ? (
+        <button type="button" className="pc-open" aria-label={[title, value, text].filter(Boolean).join(tr("，"))} onClick={() => onOpen()} />
+        {html ? (
           <div ref={own} className="pc-own" />
         ) : (
           <>
-            <div className="pc-title">{card.title}</div>
-            {card.value && <div className="pc-value">{card.value}</div>}
-            <div className="pc-text">{card.text}</div>
-            {card.progress !== undefined && (
+            <div className="pc-title">{title}</div>
+            {value && <div className="pc-value">{value}</div>}
+            <div className="pc-text">{text}</div>
+            {progress !== undefined && (
               <div className="pc-bar">
-                <div style={{ width: `${card.progress * 100}%` }} />
+                <div style={{ width: `${progress * 100}%` }} />
               </div>
             )}
           </>

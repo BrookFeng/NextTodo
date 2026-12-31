@@ -14,6 +14,7 @@ import { playDone } from "../ui/sounds";
 import type { DeviceNotice } from "../plugins/here";
 import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
+import { useNow } from "../ui/hooks";
 import { Icon, X } from "../ui/icons";
 import { LATER, type Later, laterText, laterTime } from "./later";
 import { LINGER_MS } from "./marks";
@@ -138,7 +139,7 @@ export function ReminderCard() {
 function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: TaskReminder, how: How): void }) {
   // Whether the choices to put it off are shown, and whether that has changed since it came.
   const [snoozing, setSnoozing] = useState<boolean | null>(null);
-  const now = new Date();
+  const now = useNow();
   const task = r.task === null ? null : r;
   const done = leaving?.how === "done";
   const can = task !== null && ready(task, now) && !leaving;

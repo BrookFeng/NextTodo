@@ -19,6 +19,11 @@
 .row.selected > .row-inner { background: var(--secondary-container); }
 /* Batch operations: the box on the right, the row tinted once chosen; what cannot be chosen fades. */
 .row.chosen > .row-inner { background: var(--secondary-container); }
+/* Lit up, a row goes over the lines at its edges, its own above it and the next row's under it; between two of them the line stays. */
+.row::before { transition: opacity .15s; }
+.row:is(:active, .pressed, .selected, .chosen)::before, .row:is(:active, .pressed, .selected, .chosen) + .row::before, .row:is(:active, .pressed, .selected, .chosen) + .fold > div > .row:first-child::before, .row:is(:active, .pressed, .selected, .chosen) + .rail-list > .row:first-of-type::before { opacity: 0; }
+:is(.fold, .rail-list):has(> .row:last-child:is(.pressed, .selected, .chosen), > div > .row:last-child:is(.pressed, .selected, .chosen)) + .row::before { opacity: 0; }
+.row:is(.selected, .chosen) + .row:is(.selected, .chosen)::before { opacity: 1; }
 .folder-row, .row.job, .add-row, .rail-note, .chain { transition: opacity .2s; }
 .choosing :is(.folder-row, .row.job, .add-row, .rail-note, .chain, .row.occurrence, .row.task.off) { opacity: .4; pointer-events: none; }
 .row.task .box, .group-title .box { width: 20px; height: 20px; animation: box-in .2s var(--ease); }
@@ -93,7 +98,7 @@
 .task-meta > :is(.m-wait, .m-after) { min-width: 0; }
 :is(.m-wait, .m-after) svg { flex: none; }
 :is(.m-wait, .m-after) > span { overflow: hidden; text-overflow: ellipsis; }
-.m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
+.m-tag { display: inline-flex; align-items: center; gap: 3px; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
 :is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
 .below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }
 .m-tag.fc { color: var(--fc-accent); }
@@ -600,7 +605,9 @@ label.row { cursor: pointer; }
 /* What doesn't fit goes on to the next line, and a name longer than the line is cut. */
 .plugin-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .plugin-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: 2px; }
-.plugin-title > .m-tag { flex: none; gap: 3px; margin: 0; }
+.plugin-title > .m-tag { flex: none; margin: 0; }
+/* In a line of text, level with it: one that starts with an icon stands on the icon's foot, not on its letters'. */
+.group-note > .m-tag { vertical-align: -1px; }
 .plugin-shots img { display: block; height: 200px; border: 1px solid var(--outline-variant); border-radius: 10px; }
 /* A community plugin's first screenshot in its row: its top, as big as three lines of text and more. */
 .listed-shot { flex: none; width: 64px; height: 88px; border: 1px solid var(--outline-variant); border-radius: 8px; object-fit: cover; object-position: top; background: var(--surface-container); }

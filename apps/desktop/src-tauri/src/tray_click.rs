@@ -6,11 +6,13 @@ use std::path::PathBuf;
 
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+
+use crate::dirs;
 
 /// The file holding the choice, there only for the main window.
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("tray-click"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("tray-click"))
 }
 
 fn saved(app: &AppHandle) -> Result<bool, String> {
@@ -36,7 +38,7 @@ pub fn tray_opens_main(app: AppHandle) -> Result<bool, String> {
 pub fn set_tray_opens_main(app: AppHandle, main: bool) -> Result<(), String> {
     let file = file(&app)?;
     let done = if main {
-        std::fs::create_dir_all(file.parent().expect("in the config directory")).and_then(|()| std::fs::write(&file, "main"))
+        crate::kept::put(&file, "main")
     } else {
         std::fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
     };

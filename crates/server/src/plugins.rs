@@ -13,11 +13,12 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 #[cfg(not(target_family = "wasm"))]
 use nexttodo_core::i18n;
-use nexttodo_core::model::{Asks, FileId, FileSize, Manifest, Package, PluginId, Release};
+use nexttodo_core::model::{Asks, FileId, FileSize, Manifest, Package, PluginId, PluginVersion, Release};
 #[cfg(not(target_family = "wasm"))]
 use nexttodo_core::model::{Author, Category, Date, DeviceKind, Localized, web_link};
 use nexttodo_core::tr;
 use nexttodo_plugin_check::Refused;
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -67,6 +68,10 @@ pub struct CheckedPackage {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub release: Option<Release>,
+    /// A version before the one the user has: of the mirror, behind GitHub, or of a release taken back since.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub older: bool,
 }
 
 /// Where a package to install comes from.
@@ -177,22 +182,30 @@ pub(crate) async fn keep(st: &AppState, user: &str, package: &Repacked) -> Resul
     let plugin = fetched.as_ref().map_or_else(|| package.manifest.file_plugin(), |f| f.plugin.clone());
     let release = fetched.as_ref().map(|f| f.release.clone());
     let (file, size) = (FileId(Uuid::now_v7()), package.size);
+    let (of, version) = (plugin.clone(), package.manifest.version.clone());
     let staged = matches!(st.drive.route().await, Route::Drive(_));
     let (files, now, user, zip) = (st.files.clone(), st.clock.now(), user.to_owned(), package.zip.clone());
-    st.db
+    let older = st
+        .db
         .call(move |c| {
             let tx = c.transaction()?;
+            let older = fetched.is_some() && before_installed(&tx, &user, &of, &version)?;
             store::insert_file(&tx, file, &StoredFile { owner: user, media_type: Package::media_type(), size }, now, staged)?;
             if let Some(f) = &fetched {
                 store::set_fetched(&tx, file, f)?;
             }
             files.write(file, &zip)?;
             tx.commit()?;
-            Ok(())
+            Ok(older)
         })
         .await?;
     tracing::info!(%file, plugin = plugin.as_str(), "plugin package checked");
-    Ok(CheckedPackage { plugin, manifest: package.manifest.clone(), file, size, release })
+    Ok(CheckedPackage { plugin, manifest: package.manifest.clone(), file, size, release, older })
+}
+
+/// Whether `version` of plugin `id` is before the one `user` has.
+pub(crate) fn before_installed(c: &Connection, user: &str, id: &PluginId, version: &PluginVersion) -> rusqlite::Result<bool> {
+    Ok(store::load_plugin(c, user, id)?.and_then(|p| p.package).is_some_and(|k| k.manifest.version.newer_than(version)))
 }
 
 /// The package of the latest release of GitHub repository `said`, where it is from, and the release's tag.

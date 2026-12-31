@@ -41,6 +41,7 @@ export const OWN: Record<string, string> = {
   success: "--primary",
   warn: "--warn",
   "on-warn": "--on-warn",
+  mark: "--mark",
   error: "--error",
   "error-container": "--error-container",
   press: "--press",

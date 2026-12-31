@@ -3,7 +3,7 @@
 import { ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { app } from "../api/http";
+import { app, portable } from "../api/http";
 import { showLog } from "../desktop";
 import { NextTodo } from "../native";
 import { useKept } from "../kept";
@@ -74,7 +74,7 @@ export function About() {
                 {installed && installed !== version && <span className="folder-sub full">{tr("安装包 {{installed}}", { installed })}</span>}
                 <LastCheck />
               </span>
-              <span className="row-value">{version}</span>
+              <span className="row-value">{portable ? tr("{{version}} 便携版", { version }) : version}</span>
               <span className="chev">
                 <Icon of={RefreshCw} size={16} />
               </span>

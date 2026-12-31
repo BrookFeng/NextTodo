@@ -81,7 +81,7 @@ local/
 | 平台 | `local/` 在 |
 |---|---|
 | macOS | `~/Library/Application Support/cn.juniexd.nexttodo/local` |
-| Windows | `%APPDATA%\cn.juniexd.nexttodo\local` |
+| Windows | `%APPDATA%\cn.juniexd.nexttodo\local`；[便携版](desktop.md#便携版)在它旁边的 `nexttodo-data\local` |
 | Linux | `~/.local/share/cn.juniexd.nexttodo/local`（设了 `XDG_DATA_HOME` 的在它下面） |
 | Android | App 内部存储的 `files/local` |
 | iOS | App 沙盒里的 `Library/Application Support/local` |
@@ -242,7 +242,7 @@ local/
 ## 更新
 
 - 本机模式没有服务器可以取更新，改从 GitHub Releases 取：用固定地址 `https://github.com/JunieXD/NextTodo/releases/latest/download/<清单>` 取 `android.json`、`desktop.json`。GitHub 会转到最新 Release 里的同名文件，不调 GitHub API。GitHub 慢或连不上时，清单和安装包都改从 AtomGit 的镜像取，见[下载源](design/updates.md#下载源)。[连到电脑上的本机模式](local/lan.md)的 App 也这样取，规则同本机模式：电脑不提供安装包。
-- `deploy/build.sh` 构建时，Release 的文件里加上更新要用的全部文件：两份清单，以及 macOS 的更新包 `NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`（APK 和 Windows 安装程序本来就在）。清单里的下载地址写成这个 Release 的完整地址（`…/releases/download/v<版本>/<文件>`），不依赖跳转后的相对路径，所以清单和安装包不会对错版本。
+- `deploy/build.sh` 构建时，Release 的文件里加上更新要用的全部文件：两份清单，以及 macOS 的更新包 `NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`（APK、Windows 安装程序和便携版本来就在）。清单里的下载地址写成这个 Release 的完整地址（`…/releases/download/v<版本>/<文件>`），不依赖跳转后的相对路径，所以清单和安装包不会对错版本。
 - 只有发布 Release 才有新版本，平时部署到自己服务器的不算。
 - 比较版本号，Release 的比已装的新就提示。Android 也是，不像连服务器时只看原生版本：本机模式的网页部分不热更新，服务端也在安装包里，只改了它们的版本同样要装新 APK。连服务器时 iOS、鸿蒙和 Linux 的 App 取服务器转来的 Release 文件，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)。
 - 校验照旧：APK 由系统校验签名，桌面更新包用更新密钥校验。信任的只是这两种签名，从 GitHub 还是 AtomGit 下载都一样。
@@ -303,6 +303,7 @@ local/
 - 格式 38：文件夹可以[归档](design.md#归档)，`folder.update` 可以带 `archived`。数据库升到版本 96，文件夹记下归档的时刻（`folders.archived_at`）。
 - 格式 39：插件包可以有[声音](design/plugins/runtime.md#声音)（`plugin.json` 的 `sounds`）。数据库升到版本 97（表不变），防止旧版本接收带它们的快照或备份。AI 整理请求可以有[要插件做的](ai.md#用插件的功能) `plugins`，插件可以设 AI 怎么用它（`ai`），改动多了 `plugin.ai`，`plugin.json` 的 `agent` 可以有 `keywords`；数据库升到版本 98，记下这两项（`ai_jobs.plugins`、`plugins.ai`）。
 - 格式 40：跟着账号的设置有[重复事项做完当天列不列下一次](design.md#接下来) `rest_repeats`，[保存的筛选](design/tags.md#保存的筛选)的截止可以是别的天数（`days`）、带上没有截止的（`undated`），[回顾总结](ai.md#回顾总结)可以连待办一起写（`todo`），整理请求可以[只改几项](ai.md#ai-修改)（`tasks`），不再留下要修改已有事项的部分（去掉 `to_tidy`，已有的照常可以重试）。数据库升到版本 99（表不变，防止旧版本接收带它们的快照或备份）和 100（`ai_jobs` 加上 `tasks`，去掉 `to_tidy`）。
+- 格式 41：插件的小标签可以按重复事项的每一次写不同的字（`times`），[卡片](design/plugins/runtime.md#卡片)可以带之后的样子 `later` 和它的事项 `tasks`；插件[主题的选项](design/plugins/theme.md)可以换图标和装饰图（`icons`、`empty`、`header`）。数据库升到版本 101，记下前三样（`plugin_badges.times`、`plugin_cards.later`、`plugin_cards.tasks`）。
 
 ## 不做
 

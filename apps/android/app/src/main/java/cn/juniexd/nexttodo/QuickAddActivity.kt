@@ -83,6 +83,7 @@ class QuickAddActivity : BridgeActivity() {
         shortcut?.let { link ->
             val (plugin, id) = PluginShortcuts.of(link)
             val url = Uri.parse(bridge.appUrl).buildUpon().path(PAGE).appendQueryParameter("plugin", plugin).appendQueryParameter("shortcut", id)
+            link.getQueryParameter(PluginShortcuts.ITEM)?.let { url.appendQueryParameter("item", it) }
             return bridge.webView.loadUrl(url.build().toString())
         }
         // From another app, as the activity is exported for sharing, they may be anything.

@@ -11,10 +11,9 @@ import * as local from "../local";
 import { lockNow, usePrivacyLock } from "../lock";
 import { pageCounts, pagedFilters, readyIn, useFilter } from "../next-filter";
 import { useBuiltIn, usePrefs, useSession, useView } from "../session";
-import { Tip, useFeedback } from "../ui/feedback";
+import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
-import { useWide } from "../ui/hooks";
-import { Done, Icon } from "../ui/icons";
+import { Icon } from "../ui/icons";
 import type { PluginPageOf } from "../plugins/here";
 import { sidebarContents } from "../plugins/sidebar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
@@ -25,8 +24,8 @@ import { ArchivedTree } from "./archived";
 import { FolderGlyph, LookGlyph } from "./folder-look";
 import { FolderContextMenu, usePlaceFolder } from "./FolderMenu";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
-import { MAX, MORE, TAB, arrangedAs, joinsBar, keyAt, putAt, spotAfter } from "./page-order";
-import { type Entry, type Page, PageIcon, isPanel, isPlugins, pageKey, pageTitle, pageUrl, usePages } from "./pages";
+import { MORE, arrangedAs, keyAt, putAt, spotAfter } from "./page-order";
+import { type Entry, type Page, PageIcon, isPanel, isPlugins, pageKey, pageTitle, pageUrl, useSidebarPages } from "./pages";
 import { SidebarPanel } from "./PluginPanels";
 import { FolderName, sharer } from "./share";
 import { useUnsent } from "./status";
@@ -35,12 +34,10 @@ import { useUnsent } from "./status";
  * here then the one shown; `go` takes the page to an item's address. */
 export function Sidebar({ search, searching = false, go }: { search: ReactNode; searching?: boolean; go(to: string): void }) {
   const { board } = useView();
-  const wide = useWide();
   const [location] = useLocation();
-  const builtIn = { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") };
-  const at = searching || addedAt(location) !== undefined ? null : location === "/done" ? "done" : keyAt(location, builtIn);
-  const { bar, more, tab, shown, kept, change, here } = usePages();
-  const showing = new Set([...shown.bar, ...shown.more].map(pageKey));
+  const own = { next: useBuiltIn("next"), calendar: useBuiltIn("calendar"), done: true };
+  const at = searching || addedAt(location) !== undefined ? null : keyAt(location, own);
+  const { first, more, shown, kept, change, here } = useSidebarPages();
   const { filters } = usePrefs();
   const counts = useMemo(() => pageCounts(board, pagedFilters(filters)), [board, filters]);
   const listed = useFilter(board, "next");
@@ -76,43 +73,27 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
       </>
     );
   };
-  // “接下来” has 已完成 along, in its place with it off here; 文件夹 is the tree, 设置 at the foot.
-  const lists = (p: Entry) => p === "next" || (p !== "folders" && p !== "settings" && showing.has(pageKey(p)));
   const count = (p: Page) => (p === "next" ? readyIn(board, listed).length : typeof p === "string" || isPlugins(p) ? undefined : counts.get(p.page));
   /** The row of page or panel `p`, one to drag with all that is its; not a panel, whose web page has the presses on it. */
-  const items = (p: Exclude<Entry, typeof MORE | typeof TAB>) =>
-    lists(p) && (
-      <div key={pageKey(p)} className="sb-row" data-fixed={isPanel(p) ? "" : undefined}>
-        {isPanel(p) ? (
-          <SidebarPanel of={p} />
-        ) : isPlugins(p) ? (
-          pluginItem(p)
-        ) : (
-          <>
-            {showing.has(pageKey(p)) && item(pageUrl(p), at === pageKey(p), <PageIcon p={p} size={18} />, pageTitle(p), count(p), undefined, false, typeof p === "string" ? undefined : p.page)}
-            {p === "next" && item("/done", at === "done", <Icon of={Done} size={18} />, tr("已完成"))}
-          </>
-        )}
-      </div>
-    );
+  const items = (p: Exclude<Entry, typeof MORE>) => (
+    <div key={pageKey(p)} className="sb-row" data-fixed={isPanel(p) ? "" : undefined}>
+      {isPanel(p) ? (
+        <SidebarPanel of={p} />
+      ) : isPlugins(p) ? (
+        pluginItem(p)
+      ) : (
+        item(pageUrl(p), at === pageKey(p), <PageIcon p={p} size={18} />, pageTitle(p), count(p), undefined, false, typeof p === "string" ? undefined : p.page)
+      )}
+    </div>
+  );
   const scroll = useRef<HTMLDivElement>(null);
-  const others = more.some(lists);
-  // On a phone the tab bar's pages, then the others in their group, and the tree last wherever 文件夹 is among them: long, it
-  // would have those after it out of sight.
-  const parts: Entry[] = wide ? bar : [...bar.filter((e) => e !== "folders"), MORE];
   const list = useRef<HTMLDivElement>(null);
-  const [barKeys, moreKeys] = [bar.map(pageKey), more.map(pageKey)];
-  // As they are listed below: the heading by `MORE`, and the tree, which stay where they are.
-  const rows = parts.flatMap((e) => (e === MORE ? (others ? [MORE, ...(moreOpen ? more.filter(lists).map(pageKey) : [])] : []) : e === "folders" || (e !== TAB && lists(e)) ? pageKey(e) : []));
-  const spot = (from: number, to: number) => spotAfter(rows[moved(rows.length, from, to)[to - 1]], moreKeys, wide, !moreOpen);
-  const may = (from: number, to: number) => wide || spot(from, to).part === "more" || barKeys.includes(rows[from]) || joinsBar(rows[from], barKeys, tab);
-  const { snack } = useFeedback();
+  const parts = { first: first.map(pageKey), more: more.map(pageKey) };
+  // As they are listed below: the heading of 更多, and the tree, stay where they are.
+  const rows = shown.first.flatMap((e) => (e === MORE ? [MORE, ...(moreOpen ? shown.more.map(pageKey) : [])] : pageKey(e)));
   useRowDrag(list, ".sb-row", {
-    places: (from) => rows.flatMap((_, at) => (may(from, at) ? { at, rows: () => moved(rows.length, from, at) } : [])),
-    drop(from, to) {
-      if (!may(from, to)) return void snack(tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
-      change(arrangedAs(kept, here, putAt({ bar: barKeys, more: moreKeys }, rows[from], spot(from, to))));
-    },
+    places: (from) => rows.map((_, at) => ({ at, rows: () => moved(rows.length, from, at) })),
+    drop: (from, to) => change(arrangedAs(kept, here, putAt(parts, rows[from], spotAfter(rows[moved(rows.length, from, to)[to - 1]], parts.more, !moreOpen)))),
     canInto: () => false,
     into() {},
     deep: true,
@@ -129,33 +110,30 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
       {search}
       <div className="sb-scroll" ref={scroll}>
         <div className="sb-pages" ref={list}>
-          {parts.map((e) =>
+          {shown.first.map((e) =>
             e === "folders" ? (
               <div key={e} className="sb-row sb-tree" data-fixed="">
                 {tree}
               </div>
             ) : e === MORE ? (
-              others && (
-                <div key={MORE} className="sb-part">
-                  <div className="sb-row" data-fixed="">
-                    <div className="sb-label">
-                      <button className="fold-title" aria-expanded={moreOpen} onClick={() => setGroupClosed(board.me, "sidebar-more", moreOpen)}>
-                        {tr("更多")}
-                        <span className="chev">
-                          <Icon of={ChevronDown} size={16} />
-                        </span>
-                      </button>
-                    </div>
+              <div key={MORE} className="sb-part">
+                <div className="sb-row" data-fixed="">
+                  <div className="sb-label">
+                    <button className="fold-title" aria-expanded={moreOpen} onClick={() => setGroupClosed(board.me, "sidebar-more", moreOpen)}>
+                      {tr("更多")}
+                      <span className="chev">
+                        <Icon of={ChevronDown} size={16} />
+                      </span>
+                    </button>
                   </div>
-                  <Fold open={moreOpen}>{more.map(items)}</Fold>
                 </div>
-              )
+                <Fold open={moreOpen}>{shown.more.map(items)}</Fold>
+              </div>
             ) : (
-              e !== TAB && items(e)
+              items(e)
             ),
           )}
         </div>
-        {!wide && tree}
       </div>
       <div className="sb-foot">
         {local.inLocalMode() ? <LocalFoot on={at === "settings"} go={go} /> : <Foot on={at === "settings"} go={go} sub={null} />}

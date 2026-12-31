@@ -2,11 +2,12 @@
 // whose names and attributes are promised, drawn inside by NextTodo, which plugins can't restyle. Runs in
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 
-import { type Editing, editing, fit, reveal } from "../ui/md-edit";
+import { type Editing, type Toggle, editing, fit, isFormat, keysOf, reveal, sideways } from "../ui/md-edit";
 import { toggleTick } from "../ui/md-lists";
 import { still } from "../ui/motion";
-import type { Data, Nt, PluginCard, SwipeAction } from "./api";
-import type { Start, ToFrame } from "./protocol";
+import { faceAt } from "../domain/card-face";
+import type { Data, Nt, SwipeAction } from "./api";
+import type { CardOf, Start, ToFrame } from "./protocol";
 
 declare const nt: Nt;
 
@@ -63,6 +64,11 @@ const ICONS: Record<string, string> = {
   "list-indent-increase": '<path d="M21 5H11"/><path d="M21 12H11"/><path d="M21 19H11"/><path d="m3 8 4 4-4 4"/>',
   "square-check": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m16 9-5.5 5.5L8 12"/>',
   "undo-2": '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
+  "bold": '<path d="M6 12h9a4 4 0 010 8H7a1 1 0 01-1-1V5a1 1 0 011-1h7a4 4 0 010 8"/>',
+  "italic": '<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>',
+  "underline": '<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/>',
+  "strikethrough": '<path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/>',
+  "highlighter": '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
   "layout-grid": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   "target": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
@@ -195,8 +201,9 @@ function define(name: string, watched: string[], draw: (host: HTMLElement) => st
         this.redraw();
         setUp?.(this, root);
       }
-      attributeChangedCallback() {
-        this.redraw();
+      // Said again as it is, it stays: drawn anew while it is pressed, it would get no click.
+      attributeChangedCallback(_: string, was: string | null, now: string | null) {
+        if (was !== now) this.redraw();
       }
       redraw() {
         const inner = roots.get(this)?.querySelector(".in");
@@ -237,11 +244,12 @@ define(
 
 define(
   "nt-button",
-  ["variant", "disabled"],
+  ["variant", "disabled", "aria-label"],
   (h) => {
     const variant = h.getAttribute("variant");
     const look = variant === "tonal" ? "tonal" : variant === "text" || variant === "danger" ? "" : "filled";
-    return `<button class="press ${look}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`;
+    const label = h.getAttribute("aria-label");
+    return `<button class="press ${look}" ${h.hasAttribute("disabled") ? "disabled" : ""} ${label === null ? "" : `aria-label="${text(label)}"`}><slot></slot></button>`;
   },
   `:host { display: inline-flex; } .in { display: contents; }
    button { position: relative; flex: auto; min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
@@ -975,22 +983,24 @@ class NtTask extends HTMLElement {
 }
 customElements.define("nt-task", NtTask);
 
-/** The cards of the plugins here, shared by those the frame shows, read again once they change; those shown, wherever
- * they are, in the plugin's own shadow roots too. */
-let cards: Promise<PluginCard[]> | undefined;
+/** Those shown, wherever they are, in the plugin's own shadow roots too: read again as something changes. */
 const shownCards = new Set<NtPluginCard>();
 nt.on("data", () => {
-  cards = undefined;
   for (const card of shownCards) void card.draw();
 });
 
-/** Card `name` of plugin `plugin`, as NextTodo draws one (docs/ui/plugins.md#卡片): its HTML, if any, in a shadow root
+/** How often a card that says something else later looks at the time, at least: a timer stands still while a computer sleeps. */
+const LOOK_MS = 60_000;
+
+/** Card `name` of plugin `plugin`, as NextTodo draws one (docs/ui/plugins.md#卡片), as it is now: its HTML, if any, in a shadow root
  * of its own with that plugin's style sheet, which reaches nothing else; nothing where there is no such card. Opens that
- * plugin when clicked. With `read`. */
+ * plugin when clicked. One of another plugin's with `read` and no scope: where the user has set one since, say, it says why it
+ * isn't shown, in its place, and the rest of the page goes on. */
 class NtPluginCard extends HTMLElement {
   static observedAttributes = ["plugin", "name"];
   #root: ShadowRoot | undefined;
   #asked = 0;
+  #changing: ReturnType<typeof setTimeout> | undefined;
   connectedCallback() {
     shownCards.add(this);
     if (!this.#root) {
@@ -1009,19 +1019,29 @@ class NtPluginCard extends HTMLElement {
   }
   disconnectedCallback() {
     shownCards.delete(this);
+    clearTimeout(this.#changing);
   }
   attributeChangedCallback() {
     void this.draw();
+  }
+  /** Draws it again `at` then, while it shows. */
+  #changes(at: number) {
+    clearTimeout(this.#changing);
+    this.#changing = setTimeout(() => (Date.now() < at ? this.#changes(at) : void this.draw()), Math.min(at - Date.now(), LOOK_MS));
   }
   async draw() {
     if (!this.#root) return;
     const asked = ++this.#asked;
     const [plugin, name] = [this.getAttribute("plugin"), this.getAttribute("name")];
-    const c = (await (cards ??= nt.plugins.cards())).find((c) => c.plugin === plugin && c.name === name);
+    const got = plugin && name ? await (nt.plugins as unknown as { card: CardOf }).card(plugin, name).catch((e: Error) => e) : undefined;
     // What later attributes asked for is on its way.
     if (asked !== this.#asked) return;
+    const card = got instanceof Error ? undefined : got;
+    const { face: c, until } = card ? faceAt(card, Date.now()) : {};
+    if (until !== undefined && this.isConnected) this.#changes(until);
+    const why = got instanceof Error ? `<div class="why">${text(got.message)}</div>` : "";
     const drawn = !c
-      ? ""
+      ? why
       : `<div class="card" role="button" tabindex="0" aria-label="${text([c.title, c.value, c.text].filter(Boolean).join(nt.context.language === "en" ? ", " : "，"))}">${
           c.html
             ? '<div class="own"></div>'
@@ -1030,8 +1050,9 @@ class NtPluginCard extends HTMLElement {
     this.#root.innerHTML = `<style>
       :host { display: block; }
       ${COMMON}
-      .card { --nt-card-padding-x: var(--nt-space); --nt-card-padding-y: 12px;
-        position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
+      .card { --nt-card-padding-x: var(--nt-space); --nt-card-padding-y: 12px; cursor: pointer; }
+      .why { font-size: 13px; overflow-wrap: anywhere; color: var(--nt-text-variant); }
+      :is(.card, .why) { position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint;
         background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       .card::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--nt-press); opacity: 0; transition: opacity .15s; pointer-events: none; }
@@ -1044,26 +1065,34 @@ class NtPluginCard extends HTMLElement {
       .text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
       nt-progress { margin-top: 10px; }
     </style>${drawn}`;
-    if (!c?.html) return;
+    if (!card || !c?.html) return;
     const own = this.#root.querySelector(".own")!.attachShadow({ mode: "closed" });
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(c.css ?? "");
+    sheet.replaceSync(card.css ?? "");
     own.adoptedStyleSheets = [sheet];
     own.innerHTML = c.html;
-    // Its buttons that open a page or a shortcut of its plugin's: what one doing something would do is its plugin's alone to be told of.
-    for (const on of own.querySelectorAll("[data-open], [data-shortcut]")) {
+    // Its buttons that open something: what one doing something would do is for its plugin and the user alone.
+    const opens = "[data-open], [data-shortcut], [data-task]";
+    for (const on of own.querySelectorAll(opens)) {
       on.setAttribute("role", "button");
       on.setAttribute("tabindex", "0");
     }
     const open = (e: Event) => {
-      const on = e.target instanceof Element ? e.target.closest("[data-open], [data-shortcut]") : null;
+      const on = e.target instanceof Element ? e.target.closest<HTMLElement | SVGElement>(opens) : null;
       if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
       e.preventDefault();
       e.stopPropagation();
-      const [page, item] = [on.getAttribute("data-open"), on.getAttribute("data-item")];
+      const { open: page, shortcut, task, item } = on.dataset;
+      const { plugin } = card;
       const opened =
-        page === null ? nt.ui.go("shortcut", { plugin: c.plugin, id: on.getAttribute("data-shortcut")! }) : nt.ui.go("page", { plugin: c.plugin, id: page, ...(item !== null && { item }) });
-      opened.catch(() => nt.ui.go("plugin", { id: c.plugin }));
+        page !== undefined
+          ? nt.ui.go("page", { plugin, id: page, ...(item !== undefined && { item }) })
+          : shortcut !== undefined
+            ? nt.ui.go("shortcut", { plugin, id: shortcut, ...(item !== undefined && { item }) })
+            : nt.ui.open(task!);
+      // Gone since: a task, as NextTodo says; a page or a shortcut, to its plugin all the same.
+      const only = page === undefined && shortcut === undefined;
+      opened.catch((e: Error) => (only ? nt.ui.toast(e.message) : nt.ui.go("plugin", { id: plugin })));
     };
     own.addEventListener("click", open);
     own.addEventListener("keydown", open);
@@ -1122,6 +1151,7 @@ class NtMarkdown extends HTMLElement {
       p { margin: 6px 0; }
       :is(ul, ol) { margin: 6px 0; padding-left: 20px; }
       a { color: var(--nt-primary); text-decoration: underline; cursor: pointer; }
+      mark { padding: 1px 2px; border-radius: 3px; background: var(--nt-mark); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
       pre { overflow-x: auto; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--nt-surface-container); }
       code { font: 13px ui-monospace, Menlo, monospace; background: var(--nt-surface-container); padding: 1px 5px; border-radius: 5px; }
       pre code { padding: 0; background: none; }
@@ -1144,7 +1174,7 @@ class NtMarkdown extends HTMLElement {
 customElements.define("nt-markdown", NtMarkdown);
 
 /** `nt-editor`'s row without `tools`, as a description's. */
-const TOOLS = "check bullet number outdent indent | undo";
+const TOOLS = "check bullet number outdent indent bold mark strike italic underline | undo";
 /** NextTodo's buttons in the row: icon, name, name in English. */
 const OWN_TOOLS: Record<string, [string, string, string]> = {
   check: ["square-check", "清单", "Checklist"],
@@ -1152,6 +1182,11 @@ const OWN_TOOLS: Record<string, [string, string, string]> = {
   number: ["list-ordered", "编号", "Numbered"],
   outdent: ["list-indent-decrease", "减少缩进", "Decrease indent"],
   indent: ["list-indent-increase", "增加缩进", "Increase indent"],
+  bold: ["bold", "粗体", "Bold"],
+  mark: ["highlighter", "高亮", "Highlight"],
+  strike: ["strikethrough", "删除线", "Strikethrough"],
+  italic: ["italic", "斜体", "Italic"],
+  underline: ["underline", "下划线", "Underline"],
   undo: ["undo-2", "撤销", "Undo"],
 };
 
@@ -1176,6 +1211,7 @@ class NtEditor extends HTMLElement {
   #copy: HTMLTextAreaElement;
   #tools: HTMLElement;
   #editing: Editing | null = null;
+  #sideways = () => {};
   #undoable = false;
   #sized = new ResizeObserver(() => fit(this.#box, this.#copy));
   constructor() {
@@ -1192,15 +1228,22 @@ class NtEditor extends HTMLElement {
       .tools { display: flex; padding: 0 6px; border-top: .5px solid var(--nt-outline-variant); background-color: var(--nt-group); }
       .tools[hidden] { display: none; }
       :host(:focus-within) .tools { position: sticky; bottom: 0; }
+      .row { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --before: #000; --after: #000;
+        -webkit-mask-image: linear-gradient(to right, var(--before), #000 28px calc(100% - 28px), var(--after)); mask-image: linear-gradient(to right, var(--before), #000 28px calc(100% - 28px), var(--after)); }
+      .row::-webkit-scrollbar { display: none; }
+      .row[data-before] { --before: transparent; }
+      .row[data-after] { --after: transparent; }
+      .row > * { flex: none; }
       .end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
       button { display: grid; place-items: center; min-width: var(--tool); height: var(--tool); padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+      @media (pointer: fine) { .row .tool:not(.own) { min-width: 26px; } }
       .own { padding: 0 6px; }
       .own ::slotted(:not(nt-icon)) { padding-inline: 6px; }
       button:disabled { opacity: .38; cursor: default; }
       button:not(:disabled):active { background-color: var(--nt-press); }
       @media (hover: hover) { @supports (color: color-mix(in srgb, red, red)) { button:not(:disabled):hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 8%, transparent); } } }
       button:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
-    </style><div class="editor"><textarea class="box"></textarea><textarea class="box copy" tabindex="-1" aria-hidden="true"></textarea><div class="tools"></div></div>`;
+    </style><div class="editor"><textarea class="box"></textarea><textarea class="box copy" tabindex="-1" aria-hidden="true"></textarea><div class="tools"><div class="row"></div><span class="end"></span></div></div>`;
     [this.#box, this.#copy] = this.#root.querySelectorAll("textarea");
     this.#tools = this.#root.querySelector(".tools")!;
     this.#box.addEventListener("input", () => {
@@ -1227,12 +1270,14 @@ class NtEditor extends HTMLElement {
   }
   connectedCallback() {
     this.#start();
+    this.#sideways = sideways(this.#root.querySelector(".row")!);
     this.#sized.observe(this.#copy);
     NtEditor.#connected.add(this);
   }
   disconnectedCallback() {
     this.#editing!.stop();
     this.#editing = null;
+    this.#sideways();
     this.#sized.disconnect();
     NtEditor.#connected.delete(this);
   }
@@ -1244,7 +1289,7 @@ class NtEditor extends HTMLElement {
   }
   #start() {
     this.#editing?.stop();
-    this.#editing = editing(this.#box, (can) => this.#canUndo(can));
+    this.#editing = editing(this.#box, (can) => this.#canUndo(can), (nt.format as unknown as { toggle: Toggle }).toggle);
     this.#canUndo(false);
   }
   #canUndo(can: boolean) {
@@ -1256,6 +1301,7 @@ class NtEditor extends HTMLElement {
     const e = this.#editing!;
     if (name === "check" || name === "bullet" || name === "number") e.list(name);
     else if (name === "outdent" || name === "indent") e.indent(name === "indent" ? 1 : -1);
+    else if (isFormat(name)) void e.format(name);
     else if (name === "undo") e.undo();
     else if (name === "done") {
       this.#box.blur();
@@ -1272,8 +1318,9 @@ class NtEditor extends HTMLElement {
       if (own) {
         b.className = "tool";
         b.innerHTML = svg(own[0], 20);
-        b.title = en ? own[2] : own[1];
-        aria(b, "label", b.title);
+        const label = en ? own[2] : own[1];
+        b.title = name === "undo" || isFormat(name) ? `${label} ${keysOf(name)}` : label;
+        aria(b, "label", label);
         b.disabled = name === "undo" && !this.#undoable;
       } else if (name === "done") {
         b.className = "done";
@@ -1295,10 +1342,8 @@ class NtEditor extends HTMLElement {
     };
     const names = (part = "") => part.split(/\s+/).filter(Boolean);
     const [left, right] = (this.getAttribute("tools") ?? TOOLS).split("|");
-    const end = document.createElement("span");
-    end.className = "end";
-    end.append(...names(right).map(button));
-    this.#tools.replaceChildren(...names(left).map(button), end);
+    this.#tools.querySelector(".row")!.replaceChildren(...names(left).map(button));
+    this.#tools.querySelector(".end")!.replaceChildren(...names(right).map(button));
     this.#tools.hidden = !names(left).length && !names(right).length;
   }
 }

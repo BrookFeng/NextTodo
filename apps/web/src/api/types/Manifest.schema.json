@@ -1279,6 +1279,17 @@
             "type": "string"
           }
         },
+        "empty": {
+          "description": "Since 1.11, as the two after it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemeImages"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "folders": {
           "type": [
             "object",
@@ -1326,6 +1337,97 @@
             },
             "yellow": {
               "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "header": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemeImages"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "icons": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "add": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "attachment": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "back": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "calendar": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "close": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "delete": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "done": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "due": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "filter": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "folder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "from": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "graph": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "list": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "more": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "next": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "people": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "plugins": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "reminder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "repeat": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "search": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "settings": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "start": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "tag": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "undo": {
+              "$ref": "#/$defs/PackagePath"
             }
           },
           "additionalProperties": false
@@ -1730,6 +1832,17 @@
             "type": "string"
           }
         },
+        "empty": {
+          "description": "Since 1.11, as the two after it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemeImages"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "folders": {
           "type": [
             "object",
@@ -1777,6 +1890,97 @@
             },
             "yellow": {
               "type": "string"
+            }
+          },
+          "additionalProperties": false
+        },
+        "header": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemeImages"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "icons": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "add": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "attachment": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "back": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "calendar": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "close": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "delete": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "done": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "due": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "filter": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "folder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "from": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "graph": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "list": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "more": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "next": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "people": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "plugins": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "reminder": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "repeat": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "search": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "settings": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "start": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "tag": {
+              "$ref": "#/$defs/PackagePath"
+            },
+            "undo": {
+              "$ref": "#/$defs/PackagePath"
             }
           },
           "additionalProperties": false

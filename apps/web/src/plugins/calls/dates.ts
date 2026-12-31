@@ -9,6 +9,7 @@ import { lunarDate, lunarText } from "../../domain/lunar";
 import { nextDue } from "../../domain/repeat";
 import { checkDate, checkDescription, checkTime } from "../../domain/text";
 import { tr } from "../../i18n";
+import type { Toggle } from "../../ui/md-edit";
 import type { CalendarDay } from "../api";
 import { readValue } from "../ops";
 import { type CallsOf, checked, Refused } from "./asking";
@@ -45,4 +46,5 @@ export const dateCalls = {
   "format.date": (_, args) => dateOf(day(checked(args[0], checkDate)), new Date()),
   "format.due": (_, args) => dueLabel(due(args[0]), new Date(), args[1] === true),
   "format.markdown": async (_, args) => (await import("../markdown")).markdownHtml(checked(args[0], checkDescription)),
+  "format.toggle": async (_, args) => (await import("../../ui/md-formats")).toggleFormat(...(args as Parameters<Toggle>)),
 } satisfies CallsOf;

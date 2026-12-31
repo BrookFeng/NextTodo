@@ -9,7 +9,7 @@ pub use held::{says_again, shared};
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
-use nexttodo_core::model::{Date, Tag};
+use nexttodo_core::model::{Date, Tag, Time};
 use nexttodo_core::tags::take_tags;
 use serde_json::Value;
 
@@ -160,8 +160,9 @@ pub struct Says {
     said: HashSet<&'static str>,
     /// The text, in lowercase, with what the user wrote of how it is to be read; none a machine can't read.
     text: Option<String>,
-    /// The day it was written.
+    /// The day it was written, and the time.
     today: Option<Date>,
+    now: Option<Time>,
     /// The near days it names, with their dates.
     days: Vec<(String, Date)>,
     /// The tags in it, `#宝宝`, as quick add takes them.
@@ -194,7 +195,9 @@ impl Says {
         let more = list("notes").map(|n| &n["text"]).chain(tasks.flat_map(|t| [&t["title"], &t["description"]]));
         let text = std::iter::once(asked.as_str()).chain(more.filter_map(Value::as_str)).collect::<Vec<_>>().join("\n").to_lowercase();
         let pictured = list("attachments").any(|a| a["image"] == true) || list("pictures").next().is_some();
-        let today = input["local_time"].as_str().and_then(|at| Date::try_from(at.split_whitespace().next()?.to_owned()).ok());
+        let mut written = input["local_time"].as_str().unwrap_or_default().split_whitespace().map(str::to_owned);
+        let today = written.next().and_then(|day| Date::try_from(day).ok());
+        let now = written.next().and_then(|time| Time::try_from(time).ok());
         let me = list("people").find(|p| p["me"] == true).and_then(|p| p["username"].as_str()).map(str::to_owned);
         let picked = input["day"].as_str().map(Picked::of);
         let mut says = Self { tags: take_tags(&asked).1, exact: exact(&asked), picked, me, ..Self::any() };
@@ -236,13 +239,13 @@ impl Says {
         if !pictured && let Some(today) = &today {
             says.days = days_named(&asked.to_lowercase(), today);
         }
-        Self { today, ..says }
+        Self { today, now, ..says }
     }
 
     /// All there may be to say.
     pub fn any() -> Self {
         let said = WORDS.iter().map(|(what, _)| *what).collect();
-        Self { said, text: None, today: None, days: vec![], tags: vec![], exact: vec![], names: vec![], picked: None, me: None }
+        Self { said, text: None, today: None, now: None, days: vec![], tags: vec![], exact: vec![], names: vec![], picked: None, me: None }
     }
 
     /// Whether a machine reads it: what words it has none of, it doesn't say.

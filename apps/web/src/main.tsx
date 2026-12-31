@@ -43,6 +43,7 @@ import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
 import { followLockedInPlace, followThrough } from "./widget";
 import { measureTextScale } from "./text-scale";
+import { holdZoom } from "./hold-zoom";
 import { followZoom } from "./zoom";
 import { startSafety } from "./plugins/safety";
 
@@ -71,6 +72,7 @@ watchPinches();
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
 if (desktop.windows10) document.documentElement.classList.add("windows10");
+if (app === "harmony") holdZoom();
 if (app === "harmony" && harmonyComputer) drawHarmonyTitleBar();
 if (app === "desktop" && desktopOs === "Windows" && !desktop.inPanel && !desktop.inReminderCard) drawWindowsTitleBar();
 // Before any plugin's frame, which keeps the touch-action it finds as it is made (styles/base.css).

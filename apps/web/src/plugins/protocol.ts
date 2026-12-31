@@ -2,8 +2,8 @@
 // NextTodo knows which plugin and place a message is from by the frame it came from, never by what it says.
 
 import type { Theme } from "../api/types/Theme";
-import type { ChosenFace } from "../chosen-font";
-import type { Context, ErrorCode, Events, Nt } from "./api";
+import type { ChosenFace } from "../chosen-face";
+import type { Context, ErrorCode, Events, Nt, PluginCard } from "./api";
 
 /** The functions of `T` that answer later, by where they are in it: `ui.toast`. */
 type Named<T, In extends string = ""> = {
@@ -11,8 +11,11 @@ type Named<T, In extends string = ""> = {
 }[keyof T & string];
 
 /** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
- * once it ends, and to end it; to stop a sound `ui.sound` started; and to stop a `fetch`. */
-export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop";
+ * once it ends, and to end it; to stop a sound `ui.sound` started; to stop a `fetch`; and what `nt-editor` and `nt-plugin-card` ask. */
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop" | "format.toggle" | "plugins.card";
+
+/** Card `name` of `plugin`, for `nt-plugin-card`: none where there is no such one. */
+export type CardOf = (plugin: string, name: string) => Promise<PluginCard | undefined>;
 
 /** What `nt.fetch` asks for, as the frame's `Request` has it. */
 export interface Fetching {
@@ -56,8 +59,8 @@ export type FromFrame =
   | { nt: "ran"; id: number; ok: unknown }
   | { nt: "ran"; id: number; error: string }
   | { nt: "ran"; id: number; unhandled: true }
-  /** The listeners of the event with this `id` are done, the promises they returned settled. */
-  | { nt: "heard"; id: number };
+  /** The listeners of the event with this `id` are done, the promises they returned settled; `error`, what one threw. */
+  | { nt: "heard"; id: number; error?: string };
 
 export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }
@@ -127,4 +130,6 @@ export interface Start {
   redirect: string;
   /** How loud what it plays itself is to be, as `loud` says later. */
   level: number;
+  /** Not to be zoomed by Ctrl with the wheel, as NextTodo's own page isn't (hold-zoom.ts). */
+  held: boolean;
 }

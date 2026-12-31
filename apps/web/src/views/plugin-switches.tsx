@@ -48,6 +48,9 @@ export const said = (l: Localized) => l[language] ?? Object.values(l)[0]!;
 
 export const installedName = (m: Manifest) => said(m.name);
 
+/** What the user is told of `error`, thrown as the plugin of `m` did what a button of its badge or card said. */
+export const wentWrong = (m: Manifest, error: string) => tr("{{name}}：{{error}}", { name: installedName(m), error: error.trim() || tr("操作未完成") });
+
 /** What plugin `m` may do, as installing it says (docs/design/plugins/permissions.md); as the agents' tools say it
  * (`permissions` in crates/server/src/tools/text.rs). Updating from `before`, what that didn't ask for is marked
  * new. */

@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::account::device_named;
 use super::{Write, WriteCx};
 use crate::error::ApiError;
-use crate::plugins::CheckedPackage;
+use crate::plugins::{CheckedPackage, before_installed};
 use crate::store;
 use crate::tools::args::{AutoUpdateArgs, EnableArgs, OnArg, PluginAiArgs, RollbackArgs, ScopeArgs, UninstallArgs};
 use crate::tools::find_folder;
@@ -48,6 +48,11 @@ pub fn scope(w: &WriteCx, a: ScopeArgs) -> Result<Write, ApiError> {
 
 /// Installs the plugin `checked` is a package of, or updates the one installed.
 pub fn install(w: &WriteCx, checked: &CheckedPackage, on: Option<OnArg>) -> Result<Write, ApiError> {
+    // As it is now: through a drive, another device may have changed it since the package was checked.
+    if checked.release.is_some() && before_installed(w.c, w.user, &checked.plugin, &checked.manifest.version)? {
+        let m = tr!("最新的版本 {{version}} 比已安装的旧，不更新", version = checked.manifest.version.as_str());
+        return Err(ApiError::invalid(m, Some("repo".into())));
+    }
     let on = on.map(|on| enabled(w, on)).transpose()?;
     let CheckedPackage { plugin, manifest, file, size, .. } = checked.clone();
     Ok(vec![Op::PluginInstall { plugin, manifest: Box::new(manifest), file, size, on }].into())

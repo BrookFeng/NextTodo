@@ -12,7 +12,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import cn.juniexd.nexttodo.BackPage
+import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.NextTodoPlugin
+import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.RunLog
 import com.getcapacitor.JSObject
 import java.util.concurrent.ConcurrentHashMap
@@ -26,23 +28,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What plugins' cards on the home screen want of the page (docs/android/widgets.md#卡片上的按钮): their plugins' backgrounds to do
- * as a button tapped says or to bring the cards up to date, or what the cards are drawn with. Each goes to the app's page or,
- * that not running, to the one with no window. On the main thread, but for what others call. */
+ * as a button tapped says or to bring the cards up to date, a task marked done, or what the cards are drawn with. Each goes to the
+ * app's page or, that not running, to the one with no window. On the main thread, but for what others call. */
 internal object CardCalls {
-    /** Those under way, each by the number the page knows it by: over once the page says so. */
-    private val going = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
+    /** Those under way, each by the number the page knows it by: over once the page says so, with why it isn't done, if it isn't. */
+    private val going = ConcurrentHashMap<Int, CompletableDeferred<String?>>()
     private val last = AtomicInteger()
 
-    /** The button each widget shows as busy, by its id. */
-    private val busy = ConcurrentHashMap<Int, String>()
+    /** What the button each widget shows as busy does, by its id. */
+    private val busy = ConcurrentHashMap<Int, CardButton.Does>()
 
     /** How long a tap may take before its button shows it. */
     private const val SOON_MS = 350L
 
-    /** How long one is waited for, less than the system lets a broadcast take. */
+    /** How long one is waited for, less than the system lets a broadcast take; and how much of that the page has. */
     private const val MOST_MS = 9_000L
+    private const val PAGE_MS = 8_000L
 
-    fun busy(widget: Int): String? = busy[widget]
+    fun busy(widget: Int): CardButton.Does? = busy[widget]
 
     /** Whether any is under way. */
     val waiting get() = going.isNotEmpty()
@@ -50,27 +53,44 @@ internal object CardCalls {
     /** The cards the widgets show have changed: none waits any longer. */
     fun answered() = busy.clear()
 
-    /** Call `id` is done with. */
-    fun done(id: Int) = going.remove(id)?.complete(Unit)
+    /** Call `id` is done with, or `error` says why it isn't done. */
+    fun done(id: Int, error: String?) = going.remove(id)?.complete(error)
 
-    /** What tapping button `action` of `plugin`'s card `card` on `widget` sends. */
-    fun intent(context: Context, widget: Int, plugin: String, card: String, action: String): PendingIntent {
+    /** What tapping the button of `plugin`'s card `card` on `widget` that `does` something sends. */
+    fun intent(context: Context, widget: Int, plugin: String, card: String, does: CardButton.Tapped): PendingIntent {
         // The address tells one button's from another's, which would otherwise be one `PendingIntent`.
-        val at = Uri.Builder().scheme("nexttodo").authority("tap").appendPath("$widget").appendPath(plugin).appendPath(card).appendPath(action).build()
-        val intent = Intent(context, CardTapReceiver::class.java).setData(at).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        val at = Uri.Builder().scheme("nexttodo").authority("tap").appendPath("$widget").appendPath(plugin).appendPath(card)
+        when (does) {
+            is CardButton.Act -> at.appendQueryParameter(ACTION, does.action)
+            is CardButton.Done -> at.appendQueryParameter(DONE, does.task).apply { does.due?.let { appendQueryParameter(DUE, it) } }
+        }
+        val intent = Intent(context, CardTapReceiver::class.java).setData(at.build()).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    suspend fun tap(context: Context, widget: Int, plugin: String, card: String, action: String) {
+    /** The button at `at`, as `intent` has it, tapped. */
+    suspend fun tap(context: Context, at: Uri) {
+        val (id, plugin, card) = at.pathSegments
+        val widget = id.toInt()
+        val does = at.getQueryParameter(DONE)?.let { CardButton.Done(it, at.getQueryParameter(DUE)) } ?: CardButton.Act(at.getQueryParameter(ACTION)!!)
         val turning = CoroutineScope(Dispatchers.Main).launch {
             delay(SOON_MS)
-            busy[widget] = action
+            busy[widget] = does
             redraw(context, Kind.CARD)
         }
-        call(context, heard(plugin, "card.action", JSObject().put("card", card).put("action", action)))
+        val wanted = when (does) {
+            is CardButton.Act -> heard(plugin, "card.action", JSObject().put("card", card).put("action", does.action))
+            is CardButton.Done -> JSObject().put("plugin", plugin).put("done", does.task).put("due", does.due)
+        }
+        val error = call(context, wanted)
         turning.cancel()
-        if (busy.remove(widget, action)) redraw(context, Kind.CARD)
+        if (busy.remove(widget, does)) redraw(context, Kind.CARD)
+        error?.let { Widget.toast(context, it) }
     }
+
+    private const val ACTION = "action"
+    private const val DONE = "done"
+    private const val DUE = "due"
 
     /** Has those of `plugins` with cards on the home screen bring them up to date. */
     suspend fun refresh(context: Context, plugins: Collection<String>) = withContext(Dispatchers.Main) {
@@ -83,35 +103,37 @@ internal object CardCalls {
     /** That `plugin`'s background is to hear `event`, an event of the plugins' interface. */
     private fun heard(plugin: String, event: String, value: JSObject? = null) = JSObject().put("plugin", plugin).put("event", event).put("value", value)
 
-    /** Asks the page for `call` and waits till that is done. */
-    private suspend fun call(context: Context, call: JSObject) {
+    /** Asks the page for `call` and waits till that is done; why it isn't, as the page says, or for all that is known here. */
+    private suspend fun call(context: Context, call: JSObject): String? {
         val start = SystemClock.elapsedRealtime()
         val id = last.incrementAndGet()
-        val done = CompletableDeferred<Unit>()
+        val done = CompletableDeferred<String?>()
         going[id] = done
-        call.put("id", id)
+        call.put("id", id).put("until", System.currentTimeMillis() + PAGE_MS)
         // The one with no window, while it is there: it has the backgrounds till it goes.
         val there = !BackPage.there && NextTodoPlugin.awake() && NextTodoPlugin.cardCall(call)
         if (!there) BackPage.call(context, call)
-        val over = try {
-            withTimeoutOrNull(MOST_MS) { done.await() } != null
+        try {
+            withTimeoutOrNull(MOST_MS) { done.await() }
         } finally {
             // Also with the work it was asked for by stopped.
             going.remove(id)
             if (!waiting) BackPage.rest()
         }
-        RunLog.say("${call.getString("event") ?: "cards handed over"}, in ${if (there) "the app's page" else "the page with no window"}: ${if (over) "done" else "not done"} in ${SystemClock.elapsedRealtime() - start} ms")
+        val what = if (call.has("done")) "a task marked done" else call.getString("event") ?: "cards handed over"
+        val outcome = if (!done.isCompleted) "not over" else if (done.await() == null) "done" else "turned down"
+        RunLog.say("$what, in ${if (there) "the app's page" else "the page with no window"}: $outcome in ${SystemClock.elapsedRealtime() - start} ms")
+        return if (done.isCompleted) done.await() else Language.speaking(context).getString(R.string.card_late)
     }
 }
 
 /** A button of a plugin's card tapped. */
 class CardTapReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val (widget, plugin, card, action) = intent.data!!.pathSegments
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                CardCalls.tap(context.applicationContext, widget.toInt(), plugin, card, action)
+                CardCalls.tap(context.applicationContext, intent.data!!)
             } finally {
                 pending.finish()
             }

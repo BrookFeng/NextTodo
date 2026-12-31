@@ -1,5 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -52,39 +53,51 @@ import cn.juniexd.nexttodo.PluginShortcuts
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
+import cn.juniexd.nexttodo.reminders.Reminders
 import java.time.LocalDate
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), with how it draws it itself, `html`, should it, and the ID of
- * the package `of` which that is, whose style sheet it goes with. */
-data class PluginCard(val plugin: String, val name: String, val title: String, val text: String, val value: String?, val progress: Float?, val html: String? = null, val of: String? = null) {
+/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as it is now, with how it draws it itself, `html`, should it, and the
+ * ID of the package `of` which that is, whose style sheet it goes with; and when it says something else, `until`, should it. */
+data class PluginCard(
+    val plugin: String, val name: String, val title: String, val text: String, val value: String?, val progress: Float?, val html: String? = null, val of: String? = null, val until: Long? = null,
+) {
     companion object {
-        /** One of the `cards` tool's data. */
-        fun of(c: JSONObject) = PluginCard(
-            c.getString("plugin"),
-            c.getString("name"),
-            c.getString("title"),
-            c.getString("text"),
-            c.optString("value").ifEmpty { null },
-            if (c.has("progress")) c.getDouble("progress").toFloat() else null,
-            c.optString("html").ifEmpty { null },
-            c.optString("package").ifEmpty { null },
-        )
+        /** One of the `cards` tool's data, as it is `now`: the last of what it says `later` whose time has come, or as it was put up. */
+        fun of(c: JSONObject, now: Long): PluginCard {
+            val later = c.optJSONArray("later")?.let { a -> (0 until a.length()).map(a::getJSONObject) }.orEmpty()
+            val face = later.lastOrNull { it.getLong("at") <= now } ?: c
+            return PluginCard(
+                c.getString("plugin"),
+                c.getString("name"),
+                face.getString("title"),
+                face.getString("text"),
+                face.optString("value").ifEmpty { null },
+                if (face.has("progress")) face.getDouble("progress").toFloat() else null,
+                face.optString("html").ifEmpty { null },
+                c.optString("package").ifEmpty { null },
+                later.map { it.getLong("at") }.firstOrNull { it > now },
+            )
+        }
     }
 }
 
 /** What a “插件卡片” widget shows: the card it was set to show, `chosen` (the plugin and the card's name), as kept,
  * `card`, none should it be gone; or that the app is signed out. With the look the user chose. And the card as its plugin
- * draws it, should it, in each of the widget's sizes; whether its buttons that tell its plugin can be tapped, `acts`, and which of them is `busy`. */
+ * draws it, should it, in each of the widget's sizes; whether its buttons that tell its plugin can be tapped, `acts`, and what the one that
+ * is `busy` does. */
 data class CardShown(
     val signedIn: Boolean, val chosen: Pair<String, String>?, val card: PluginCard?, val look: Look, val palettes: Palettes, val speaking: Context,
-    val acts: Boolean = false, val busy: String? = null, val pictures: Map<DpSize, CardPicture>? = null,
+    val acts: Boolean = false, val busy: CardButton.Does? = null, val pictures: Map<DpSize, CardPicture>? = null,
 )
 
 /** The cards of the plugins on the device, for the “插件卡片” widgets, and the one each shows
@@ -157,8 +170,22 @@ object Cards {
         return CardDress(look.getJSONObject("light").toString(), look.getJSONObject("dark").toString(), sheet)
     }
 
+    /** Has the widgets drawn again as the first of the cards they show comes to say something else, offline too: not waking the phone for
+     * it, none seeing them meanwhile, as `Agenda.redrawAt`. Each time one is drawn, as also after the phone starts. */
+    private fun drawAgain(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val alarm = PendingIntent.getBroadcast(context, 0, Intent(context, CardWidgetReceiver::class.java).setAction(CardWidgetReceiver.CHANGES), PendingIntent.FLAG_IMMUTABLE)
+        val at = ids(context).mapNotNull { shown(context, it).card?.until }.minOrNull()
+        when {
+            at == null -> alarms.cancel(alarm)
+            Reminders.exact(context) -> alarms.setExact(AlarmManager.RTC, at, alarm)
+            else -> alarms.setWindow(AlarmManager.RTC, at, Agenda.WINDOW_MS, alarm)
+        }
+    }
+
     /** `shown` for the widget `id`, with the card as its plugin draws it, should it. */
     private suspend fun drawn(context: Context, id: Int, shown: CardShown): CardShown {
+        drawAgain(context)
         val html = shown.card?.html ?: return shown
         val dress = shown.card.of?.let { dress(context, it) } ?: return shown
         return shown.copy(pictures = CardPictures.of(context, id, html, dress, shown.look, Colors(shown.look, shown.palettes).dark))
@@ -196,7 +223,7 @@ object Cards {
         }
     }
 
-    private suspend fun draw(context: Context, why: String) {
+    suspend fun draw(context: Context, why: String) {
         CardCalls.answered()
         RunLog.say("card widgets drawn: $why")
         redraw(context, Kind.CARD)
@@ -248,7 +275,8 @@ object Cards {
      * of a later change than the app's copy may have. */
     private fun cards(context: Context, names: JSONObject): List<PluginCard> {
         val cards = JSONArray(prefs(context).getString(CARDS, "[]"))
-        return (0 until cards.length()).map { PluginCard.of(cards.getJSONObject(it)) }.filter { names.has(it.plugin) }
+        val now = System.currentTimeMillis()
+        return (0 until cards.length()).map { PluginCard.of(cards.getJSONObject(it), now) }.filter { names.has(it.plugin) }
     }
 
     /** The cards to pick from, as the app lists them (`useCardGroups`): under their plugins' names, the plugins as
@@ -311,28 +339,36 @@ private fun CardContent(context: Context, widget: Int, shown: CardShown) {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             card == null -> Note(context.getString(if (shown.chosen == null) R.string.pick_card else R.string.card_gone), picking(context, widget))
             else -> {
-                val onClick = open(context, "nexttodo://plugin/${card.plugin}")
-                if (LocalSize.current in shown.pictures.orEmpty()) CardImage(context, widget, shown, card, onClick) else CardBody(context, card, shown.look.scale, onClick)
+                if (LocalSize.current in shown.pictures.orEmpty()) CardImage(context, widget, shown, card) else CardBody(context, card, shown.look.scale, open(context, opened(card)))
             }
         }
     }
 }
 
-/** `card` as its plugin draws it, by the way the phone is held: tapped, it opens `onClick`, but on a button of its own. */
+/** What a tap on `card` opens. */
+private fun opened(card: PluginCard) = "nexttodo://plugin/${card.plugin}"
+
+/** `card` as its plugin draws it, by the way the phone is held. */
 @Composable
-private fun ColumnScope.CardImage(context: Context, widget: Int, shown: CardShown, card: PluginCard, onClick: Action) {
+private fun ColumnScope.CardImage(context: Context, widget: Int, shown: CardShown, card: PluginCard) {
     val colors = LocalColors.current
     val pictures = shown.pictures.orEmpty()
-    val at = { size: DpSize -> cardViews(context, widget, shown, card, size, pictures.getValue(size), colors) }
+    val at = { size: DpSize, aside: Boolean -> cardViews(context, widget, shown, card, size, aside, pictures.getValue(size), colors) }
     val aside = if (folds) null else sizesHeld(context, widget)?.second?.takeIf { it != LocalSize.current && it in pictures }
-    Box(GlanceModifier.defaultWeight().fillMaxWidth().clickable(onClick)) {
-        AndroidRemoteViews(at(LocalSize.current).let { if (aside == null) it else RemoteViews(at(aside), it) }, GlanceModifier.fillMaxSize())
+    Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
+        AndroidRemoteViews(at(LocalSize.current, false).let { if (aside == null) it else RemoteViews(at(aside, true), it) }, GlanceModifier.fillMaxSize())
     }
 }
 
-/** `picture` of `card`, of `size`, read out as the app's card, with its buttons to tap over it. */
-private fun cardViews(context: Context, widget: Int, shown: CardShown, card: PluginCard, size: DpSize, picture: CardPicture, colors: Colors): RemoteViews {
+/** `picture` of `card`, of `size`, `aside` for the phone on its side, read out as the app's card, with its buttons to tap over
+ * it: a tap anywhere else opens it. */
+private fun cardViews(context: Context, widget: Int, shown: CardShown, card: PluginCard, size: DpSize, aside: Boolean, picture: CardPicture, colors: Colors): RemoteViews {
     val views = RemoteViews(context.packageName, R.layout.widget_picture)
+    // Left open to change: the system tells such a one alone where what was tapped is. By a number of its own, as the address
+    // is the same for all that show the plugin's cards.
+    val open = Intent(Intent.ACTION_VIEW, Uri.parse(opened(card)), context, AppActivity::class.java).tellingSize(widget, aside)
+    val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+    views.setOnClickPendingIntent(R.id.card, PendingIntent.getActivity(context, 2 * widget + if (aside) 1 else 0, open, PendingIntent.FLAG_UPDATE_CURRENT or mutable))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         views.setIcon(R.id.picture, "setImageIcon", Icon.createWithBitmap(picture.day.bitmap), Icon.createWithBitmap(picture.night.bitmap))
     } else {
@@ -345,8 +381,10 @@ private fun cardViews(context: Context, widget: Int, shown: CardShown, card: Plu
         val does = b.does
         val tapped = when (does) {
             is CardButton.Open -> opening(context, card.plugin, does)
-            is CardButton.Shortcut -> PendingIntent.getActivity(context, 0, PluginShortcuts.intent(context, card.plugin, does.id), PendingIntent.FLAG_IMMUTABLE)
-            is CardButton.Act -> if (shown.acts) CardCalls.intent(context, widget, card.plugin, card.name, does.action) else continue
+            is CardButton.Shortcut -> PendingIntent.getActivity(context, 0, PluginShortcuts.intent(context, card.plugin, does.id, does.item), PendingIntent.FLAG_IMMUTABLE)
+            is CardButton.Task -> opening(context, "nexttodo://task/${Uri.encode(does.id)}")
+            is CardButton.Done -> CardCalls.intent(context, widget, card.plugin, card.name, does)
+            is CardButton.Act -> if (shown.acts) CardCalls.intent(context, widget, card.plugin, card.name, does) else continue
         }
         val button = RemoteViews(context.packageName, R.layout.widget_card_button)
         val (left, top) = b.left / size.width.value to b.top / size.height.value
@@ -357,7 +395,7 @@ private fun cardViews(context: Context, widget: Int, shown: CardShown, card: Plu
         button.setContentDescription(R.id.button, b.label)
         if (b.round) button.setInt(R.id.button, "setBackgroundResource", R.drawable.widget_card_button_round)
         button.setOnClickPendingIntent(R.id.button, tapped)
-        if (does is CardButton.Act && does.action == shown.busy) button.setBusy(context, colors)
+        if (does == shown.busy) button.setBusy(context, colors)
         views.addView(R.id.buttons, button)
     }
     return views
@@ -366,8 +404,11 @@ private fun cardViews(context: Context, widget: Int, shown: CardShown, card: Plu
 /** Opens the app on the page of `plugin` that `button` does, as links open it (apps/web/src/mobile/links.ts). */
 private fun opening(context: Context, plugin: String, button: CardButton.Open): PendingIntent {
     val on = listOfNotNull("page" to button.page, button.item?.let { "item" to it }).joinToString("&") { (name, value) -> "$name=${Uri.encode(value)}" }
-    return PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://plugin/$plugin?$on"), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+    return opening(context, "nexttodo://plugin/$plugin?$on")
 }
+
+private fun opening(context: Context, link: String) =
+    PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(link), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
 /** Has the wheel on a button turn, its tap under way. */
 private fun RemoteViews.setBusy(context: Context, colors: Colors) {
@@ -445,6 +486,19 @@ private fun Progress(progress: Float, width: Dp) {
 class CardWidgetReceiver : OwedReceiver() {
     override val glanceAppWidget = CardWidget()
 
+    /** The alarm `Cards.drawAgain` set. */
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != CHANGES) return super.onReceive(context, intent)
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                Cards.draw(context, "the time")
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
     /** Resized on a phone that folds, a card its plugin draws is drawn anew: Glance only lays out again what there is. */
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
         Owed.add(context, listOf(appWidgetId))
@@ -465,5 +519,9 @@ class CardWidgetReceiver : OwedReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         Widget.removed(context, appWidgetIds)
+    }
+
+    companion object {
+        const val CHANGES = "cn.juniexd.nexttodo.CARD_CHANGES"
     }
 }

@@ -300,7 +300,7 @@ export function useTaskActions(): RowActions & {
     reschedule(task: Task, date: string, time?: string | null) {
       const t = board().task(task.id);
       // Done or moved on elsewhere while a day was being picked, say.
-      if (!t || t.done_at !== null || !sameDue(t, task)) return;
+      if (!t || (t.done_at === null) !== (task.done_at === null) || !sameDue(t, task)) return;
       if (pastUntil(t, date)) return snack(tr("重复到不能早于截止"));
       const op = rescheduled(board(), t, date, time);
       const r = op && commit([op]);

@@ -261,9 +261,12 @@ export class Board {
     return this.handles.get(t);
   }
 
-  /** The plugins' badges on task `t`, in the order the plugins were installed. */
-  badges(t: TaskId): PluginBadge[] {
-    return this.badged.get(t) ?? [];
+  /** The plugins' badges on task `t`, in the order the plugins were installed: as they are of its time due on `due`, the one now
+   * without, which some say another text of (`times`), without what they are drawn as, which is of the text they have. */
+  badges(t: TaskId, due: string | undefined = this.task(t)?.due?.date): PluginBadge[] {
+    const badges = this.badged.get(t) ?? [];
+    if (due === undefined || !badges.some((b) => b.times?.[due])) return badges;
+    return badges.map((b) => (b.times?.[due] ? { ...b, text: b.times[due], html: undefined } : b));
   }
 
   /** The records of the times repeating task `t` was done, the latest first. */
@@ -507,15 +510,14 @@ export class Board {
 
   /** When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
    * open tasks after it again, which may change what is ready and the deadlines those before it are
-   * to make (`dueBy`), or one of the user's done today is back in 接下来 (`listedIn`): the date, and the time if it
-   * has one. Shown with what is ready, so that what shows it can be fetched again then. */
+   * to make (`dueBy`), or one of the user's done today is back in 接下来, in the widgets at least (`restsIn`): the date, and
+   * the time if it has one. Shown with what is ready, so that what shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
-    const rest = this.snapshot.prefs?.rest_repeats === true;
     for (const t of this.snapshot.tasks) {
       if (!this.active(t)) continue;
       if ((this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
-      if (rest && this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
+      if (this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;

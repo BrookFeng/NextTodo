@@ -2,7 +2,6 @@
 //! (docs/desktop.md#窗口和图标).
 
 use std::error::Error;
-use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -11,6 +10,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow, Window};
 
+use crate::dirs;
 use crate::frame::{self, Frame};
 
 /// How long it stays put before it is kept.
@@ -24,15 +24,11 @@ struct Kept {
 }
 
 fn file(app: &AppHandle) -> tauri::Result<PathBuf> {
-    Ok(app.path().app_config_dir()?.join("window.json"))
+    Ok(dirs::config(app)?.join("window.json"))
 }
 
 fn kept(app: &AppHandle) -> Result<Kept, Box<dyn Error>> {
-    match std::fs::read(file(app)?) {
-        Ok(json) => Ok(serde_json::from_slice(&json)?),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::default()),
-        Err(e) => Err(e.into()),
-    }
+    Ok(crate::kept::json(&file(app)?)?.unwrap_or_default())
 }
 
 /// Puts the window, made hidden, where it was left; where the system puts it if that screen is gone or
@@ -80,7 +76,7 @@ fn keep(window: &Window) -> Result<(), Box<dyn Error>> {
     let mut kept = kept(app)?;
     kept.maximized = now.maximized;
     kept.frame = now.frame.or(kept.frame);
-    crate::write_json(&file(app)?, &kept)?;
+    crate::kept::put_json(&file(app)?, &kept)?;
     Ok(())
 }
 

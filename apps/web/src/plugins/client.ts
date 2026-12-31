@@ -3,18 +3,22 @@
 // (vite.config.ts, `?script`).
 
 import type { Events, Nt } from "./api";
+import { faceOf } from "../chosen-face";
 import { goBy } from "../zoned-date";
+import { holdZoom } from "../hold-zoom";
+import type { Toggle } from "../ui/md-edit";
 import { takeOver } from "./own-sounds";
-import type { Backdrop, Call, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
+import type { Backdrop, Call, CardOf, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 if (start.zone !== null) goBy(start.zone);
+if (start.held) holdZoom();
 
 /** How long the text waits for the phone's own fonts, which every frame reads anew: unseen, rather than change before
  * the user's eyes. */
 const FONTS_MS = 800;
-for (const { family, url, weight, unicodeRange } of start.faces) {
-  const face = new FontFace(family, `url(${JSON.stringify(url)})`, { display: "block", weight, unicodeRange });
+for (const chosen of start.faces) {
+  const face = faceOf(chosen, "block");
   document.fonts.add(face);
   setTimeout(() => (face.display = "swap"), FONTS_MS);
 }
@@ -111,6 +115,9 @@ const MOST_LEVELS = 20;
 const told = () => send({ nt: "levels", titles: levels.map((l) => l.title) });
 const handlers = new Map<string, (args: never) => unknown>();
 
+/** What `e`, thrown by the plugin, says. */
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 async function run(id: number, action: string, args: unknown) {
   const handler = handlers.get(action);
   if (!handler) return send({ nt: "ran", id, unhandled: true });
@@ -118,16 +125,18 @@ async function run(id: number, action: string, args: unknown) {
   try {
     send({ nt: "ran", id, ok: (await handler(args as never)) ?? null });
   } catch (e) {
-    send({ nt: "ran", id, error: e instanceof Error ? e.message : String(e) });
+    send({ nt: "ran", id, error: why(e) });
   }
 }
 
-/** Calls `heard` with `value`, and says so once all they do is done. What goes wrong in one is reported as anywhere else. */
+/** Calls `heard` with `value`, and says so once all they do is done, or what went wrong in one, which is reported as anywhere else too. */
 async function hear(id: number, heard: ((value: unknown) => unknown)[], value: unknown) {
   try {
     await Promise.all(heard.map((listener) => listener(value)));
-  } finally {
     send({ nt: "heard", id });
+  } catch (e) {
+    send({ nt: "heard", id, error: why(e) });
+    throw e;
   }
 }
 
@@ -152,11 +161,40 @@ addEventListener("message", (e) => {
     told();
     return level.back();
   }
-  if (m.event === "context") Object.assign(nt, { context: m.value });
-  const heard = [...(listeners.get(m.event) ?? [])] as ((value: unknown) => unknown)[];
-  if (m.id !== undefined) return void hear(m.id, heard, m.value);
-  for (const listener of heard) listener(m.value);
+  unpressed(() => {
+    if (m.event === "context") Object.assign(nt, { context: m.value });
+    const heard = [...(listeners.get(m.event) ?? [])] as ((value: unknown) => unknown)[];
+    if (m.id !== undefined) return void hear(m.id, heard, m.value);
+    for (const listener of heard) listener(m.value);
+  });
 });
+
+/** How long a press may hold events back: about as long as one that clicks takes. */
+const PRESS_MS = 500;
+let pressed: ReturnType<typeof setTimeout> | undefined;
+let held: (() => void)[] = [];
+
+/** Does `f` now, or once the press going on is over and its click through: a page drawn again as it hears of a change makes
+ * what is under the press anew, and what is gone gets no click. Leaving a note for a button does both at once. */
+function unpressed(f: () => void) {
+  if (pressed === undefined) f();
+  else held.push(f);
+}
+
+function release() {
+  clearTimeout(pressed);
+  pressed = undefined;
+  const waiting = held;
+  held = [];
+  for (const f of waiting) queueMicrotask(f);
+}
+
+const quietly = { capture: true, passive: true };
+addEventListener("pointerdown", () => {
+  clearTimeout(pressed);
+  pressed = setTimeout(release, PRESS_MS);
+}, quietly);
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => setTimeout(release), quietly);
 
 const nt: Nt = {
   context: start.context,
@@ -182,7 +220,7 @@ const nt: Nt = {
   },
   badges: { set: (...args: unknown[]) => call("badges.set", ...args), list: () => call("badges.list") },
   marks: { set: (...args: unknown[]) => call("marks.set", ...args), list: (from: string, to: string) => call("marks.list", from, to) },
-  cards: { set: (...args: unknown[]) => call("cards.set", ...args), list: () => call("cards.list") },
+  cards: { set: (...args: unknown[]) => call("cards.set", ...args), list: () => call("cards.list"), pin: (name) => call("cards.pin", name) },
   sidebar: { set: (page, content) => call("sidebar.set", page, content), get: (page) => call("sidebar.get", page) },
   notify: {
     schedule: (n) => call("notify.schedule", n),
@@ -195,7 +233,7 @@ const nt: Nt = {
     confirm: (text) => call("ui.confirm", text),
     pickTask: () => call("ui.pickTask"),
     pickFolder: () => call("ui.pickFolder"),
-    pickDate: () => call("ui.pickDate"),
+    pickDate: (options) => call("ui.pickDate", options),
     pickLook: (look) => call("ui.pickLook", look),
     choose: (options, { at, value }) => {
       const { x, y, width, height } = at.getBoundingClientRect();
@@ -291,6 +329,10 @@ const nt: Nt = {
     markdown: (text) => call("format.markdown", text),
   },
 };
+// For `nt-editor` alone (components.ts): the parser it takes is large, and NextTodo has it.
+Object.assign(nt.format, { toggle: ((...of) => call("format.toggle", ...of)) satisfies Toggle });
+// For `nt-plugin-card` alone, which shows some that `nt.plugins` doesn't give.
+Object.assign(nt.plugins, { card: ((...of) => call("plugins.card", ...of)) satisfies CardOf });
 Object.defineProperty(globalThis, "nt", { value: nt });
 
 // Using it is not being idle, for the privacy lock: said at most once a second. Its focus moving is said each
@@ -311,7 +353,7 @@ addEventListener("keydown", (e) => {
 // One without an error is only a notice, as ui/failures.tsx has it: the ResizeObserver's, which fitting what is on the
 // page to its width often brings on, says some sizes are told in the next frame.
 addEventListener("error", (e) => e.error != null && send({ nt: "error", message: String(e.message) }));
-addEventListener("unhandledrejection", (e) => send({ nt: "error", message: String(e.reason instanceof Error ? e.reason.message : e.reason) }));
+addEventListener("unhandledrejection", (e) => send({ nt: "error", message: why(e.reason) }));
 
 addEventListener("load", () => {
   // Nothing shown, none of the room around it either.

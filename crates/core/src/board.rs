@@ -464,6 +464,11 @@ impl<'a> Board<'a> {
         self.viewed.get(&f?).copied()
     }
 
+    /// Whether the user can change what is in folder `f`: not in one shared to view, nor in a plugin's view-only one.
+    pub fn editable(&self, f: Option<FolderId>) -> bool {
+        self.viewed(f).is_none() && self.share(f).is_none_or(|s| s.edits(self.me))
+    }
+
     /// Whether what is in folder `f` shows in `place`: anywhere but in a plugin's folder that leaves it out
     /// (docs/design/plugins/folders.md).
     pub fn shows(&self, f: Option<FolderId>, place: Show) -> bool {
@@ -873,8 +878,8 @@ impl<'a> Board<'a> {
 
     /// When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
     /// open tasks after it again, which may change what is ready and the deadlines those before it
-    /// are to make (`due_by`), or one of the user's done today is back in 接下来 (`filter::rests`): the date, and the
-    /// time if it has one. Shown with what is ready, so that what shows it can be fetched again then.
+    /// are to make (`due_by`), or one of the user's done today is back in 接下来, in the widgets at least (`filter::done_with`):
+    /// the date, and the time if it has one. Shown with what is ready, so that what shows it can be fetched again then.
     pub fn next_start(&self) -> Option<(Date, Option<Time>)> {
         let starts = self
             .tasks
@@ -890,9 +895,8 @@ impl<'a> Board<'a> {
             })
             .filter_map(|(id, _)| again(self.tasks[id]));
         let first = starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min();
-        let rests =
-            self.prefs.rest_repeats == Some(true) && self.tasks.values().any(|t| self.active(t) && self.mine(t) && self.done_today(t));
-        let back = rests.then(|| (self.now.today.plus(1), None));
+        let done = self.tasks.values().any(|t| self.active(t) && self.mine(t) && self.done_today(t));
+        let back = done.then(|| (self.now.today.plus(1), None));
         first.map(|(date, time)| (date.clone(), time.cloned())).into_iter().chain(back).min()
     }
 

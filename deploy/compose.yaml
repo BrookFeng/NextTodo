@@ -16,6 +16,7 @@ services:
       # Encrypts the API keys of AI organizing kept on the server; without it they stay on devices.
       NEXTTODO_SECRET_KEY: ${NEXTTODO_SECRET_KEY:-}
     stop_grace_period: 10s
+    # Synology's Container Manager shows no logs with this part in: take it out there.
     logging:
       driver: json-file
       options:

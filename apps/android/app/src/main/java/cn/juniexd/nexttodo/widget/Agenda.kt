@@ -188,7 +188,7 @@ object Agenda {
     }
 
     /** How late the alarm may come without the permission for exact ones: the least the system allows. */
-    private const val WINDOW_MS = 10 * 60_000L
+    const val WINDOW_MS = 10 * 60_000L
 
     /** Draws the widgets again, `anyway` or should what they show of the time no longer hold. */
     suspend fun redraw(context: Context, anyway: Boolean = false) = update(context, if (anyway) "set anew" else "the time") { anyway }
@@ -229,8 +229,8 @@ object Agenda {
         update(context, "the app's list") { prefs ->
             if (Server.token(context) != token || Widget.chosen(prefs) != chosen) return@update false
             val head = Widget.head(prefs)
-            Switch.write(filter.write(prefs.edit()), switch).apply()
             val (kept, changed) = keep(prefs, data, seq)
+            if (kept) Switch.write(filter.write(prefs.edit()), switch).apply()
             taken = taken || kept
             changed || Widget.head(prefs) != head
         }
@@ -325,7 +325,7 @@ object Agenda {
      * being completed is not kept among those due, or it would be there twice as the lists come. */
     fun week(context: Context, id: Int, month: Boolean = false): Week {
         val prefs = Widget.of(context, id)
-        val titled = Widget.titled(prefs)
+        val titled = Widget.shows(prefs, Widget.TITLED)
         val switch = Switch.read(prefs)
         val ticked = if (month && titled) emptyList() else Widget.ticked(context, id).filter { switch.has(it.entry.folder) }
         val ended = ended(prefs)
@@ -370,10 +370,21 @@ object Agenda {
         return overdue + past.distinct() to all.toList()
     }
 
+    /** What is kept, but for what the widget is set not to show (`Widget.shows`). */
+    private fun data(prefs: SharedPreferences) = JSONObject(prefs.getString(DATA, EMPTY)!!).apply {
+        val later = Widget.shows(prefs, Widget.LATER)
+        val ended = !Widget.shows(prefs, Widget.TITLED) || Widget.shows(prefs, Widget.ENDED)
+        if (later && ended) return@apply
+        for (day in objects(getJSONArray("days"))) {
+            if (!later) day.put("tasks", JSONArray(objects(day.getJSONArray("tasks")).filterNot { it.optBoolean("later") }))
+            if (!ended) day.remove("done")
+        }
+    }
+
     /** What is kept, in the folder the widget is switched to: the tasks overdue, and those due each day; but for those done here, unless
      * `ticked` off and being completed, which stay where they are meanwhile. */
     private fun kept(prefs: SharedPreferences, ticked: List<Entry> = emptyList()): Kept {
-        val data = JSONObject(prefs.getString(DATA, EMPTY)!!)
+        val data = data(prefs)
         val done = Done.of(prefs)
         val switch = Switch.read(prefs)
         val entries = { list: JSONArray -> entries(objects(list)).filter { switch.has(it.folder) && (it.later || !Done.hides(done, it.id, it.occurrence) || ticked.any(it::same)) } }
@@ -382,7 +393,7 @@ object Agenda {
 
     /** What was due each day and has ended, as kept. */
     private fun ended(prefs: SharedPreferences): Map<LocalDate, List<Entry>> {
-        val days = objects(JSONObject(prefs.getString(DATA, EMPTY)!!).getJSONArray("days"))
+        val days = objects(data(prefs).getJSONArray("days"))
         return days.mapNotNull { d -> d.optJSONArray("done")?.let { LocalDate.parse(d.getString("date")).let { date -> date to entries(objects(it), endedOn = date) } } }.toMap()
     }
 
@@ -390,7 +401,7 @@ object Agenda {
      * as kept, done here or not, a later time of a repeating one on a day gone by too; or one that has `ended`
      * then, but for one given up. On the day each time is due, not the others its span covers. */
     private fun marked(prefs: SharedPreferences, ended: Map<LocalDate, List<Entry>>, marks: List<String>): Map<LocalDate, String> {
-        val data = JSONObject(prefs.getString(DATA, EMPTY)!!)
+        val data = data(prefs)
         val due = entries(objects(data.getJSONArray("overdue"))) + objects(data.getJSONArray("days")).flatMap { d -> entries(objects(d.getJSONArray("tasks"))) }
         val gone = ended.values.flatten().filter { !it.dropped }
         return (due + gone).groupBy { it.due.date }.mapNotNull { (day, entries) -> marks.firstOrNull { tag -> entries.any { tag in it.tags } }?.let { day to it } }.toMap()

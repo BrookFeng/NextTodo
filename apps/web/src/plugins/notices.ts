@@ -20,6 +20,8 @@ export interface Notice {
   card?: false;
   /** Opens the main window on its page as it comes, where the device can. */
   window?: true;
+  /** The page tapping it opens, on `item` of it, not the plugin's first. */
+  open?: { page: string; item?: string };
   made: number;
 }
 
@@ -74,7 +76,7 @@ export function scheduled(user: string, plugin: PluginId, generation: FileId) {
   const now = Date.now();
   return kept(user, now)
     .filter((n) => n.plugin === plugin && n.generation === generation && n.at > now)
-    .map(({ id, at, title, body, actions, card, window }) => ({ id, at, title, ...(body && { body }), ...(actions && { actions }), ...(card === false && { card }), ...(window && { window }) }));
+    .map(({ id, at, title, body, actions, card, window, open }) => ({ id, at, title, ...(body && { body }), ...(actions && { actions }), ...(card === false && { card }), ...(window && { window }), ...(open && { open }) }));
 }
 
 /** The notification `t` was tapped on, as the user still has it: not cancelled, nor scheduled again since, with that

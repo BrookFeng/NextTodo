@@ -59,7 +59,7 @@ struct Index {
         .javaScriptProxy({
           object: this.bridge,
           name: 'NextTodoHarmony',
-          methodList: [],
+          methodList: ['addsCards'],
           asyncMethodList: ['call'],
           controller: this.controller,
           permission: BRIDGE_FOR,

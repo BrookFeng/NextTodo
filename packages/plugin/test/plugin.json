@@ -3,7 +3,7 @@
   "description": { "zh": "用遍插件的接口，主仓库的检查按当前的类型编译它", "en": "Uses all of the plugin API, built against the current types by the checks" },
   "author": { "name": "NextTodo" },
   "version": "1.0.0",
-  "api": "1.10",
+  "api": "1.11",
   "categories": ["tool"],
   "icon": "icon.svg",
   "screens": ["phone", "computer"],
@@ -52,7 +52,7 @@
         { "id": "roomy", "name": { "zh": "宽松", "en": "Roomy" }, "on": { "style": { "rows": { "density": "relaxed" } } } },
         { "id": "paper", "name": { "zh": "纸色", "en": "Paper" }, "choices": [
           { "id": "green", "name": { "zh": "浅绿", "en": "Green" } },
-          { "id": "white", "name": { "zh": "白", "en": "White" }, "light": { "surface": "#FFFFFF" }, "images": { "light": "paper.png", "dark": "paper.png" } }
+          { "id": "white", "name": { "zh": "白", "en": "White" }, "light": { "surface": "#FFFFFF" }, "images": { "light": "paper.png", "dark": "paper.png" }, "header": { "light": "paper.png", "dark": "paper.png" }, "empty": { "light": "paper.png", "dark": "paper.png" }, "icons": { "add": "icon.svg" } }
         ] }
       ] }
   ],

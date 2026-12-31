@@ -4,6 +4,8 @@
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
+
+use crate::dirs;
 #[cfg(not(target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -85,7 +87,7 @@ pub fn open(app: &AppHandle) {
 pub fn toggle(app: &AppHandle) {
     let panel = app.get_webview_window(LABEL).expect("made as the app starts");
     if panel.is_visible().unwrap_or(false) && !panel.is_minimized().unwrap_or(false) {
-        hide_panel(app.clone());
+        hide(app);
     } else {
         open(app);
     }
@@ -96,8 +98,7 @@ pub fn toggle(app: &AppHandle) {
 /// would leave the focus to the main window, which macOS brings forward. Should that app be gone, or
 /// not take the focus, it just hides; as it does without the focus, pinned, where giving it away would
 /// take it from where it is.
-#[tauri::command]
-pub fn hide_panel(app: AppHandle) {
+pub fn hide(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     if app.get_webview_window(LABEL).expect("made as the app starts").is_focused().unwrap_or(false) {
         let from = *FROM.lock().unwrap();
@@ -111,6 +112,11 @@ pub fn hide_panel(app: AppHandle) {
         CLOSING.store(false, Ordering::Relaxed);
     }
     let _ = crate::seen::hide(&app.get_webview_window(LABEL).expect("made as the app starts"));
+}
+
+#[tauri::command]
+pub fn hide_panel(app: AppHandle) {
+    crate::in_turn(&app, hide);
 }
 
 /// A click on the icon. On Windows the tray takes the focus first, which hides the panel: that click
@@ -195,7 +201,7 @@ fn asking(panel: &tauri::WebviewWindow) -> bool {
 
 /// The file there while it is pinned (docs/desktop.md#置顶).
 fn pin_file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("panel-pinned"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("panel-pinned"))
 }
 
 fn pinned(app: &AppHandle) -> Result<bool, String> {

@@ -11,7 +11,9 @@ mod certificate;
 mod cli;
 #[cfg(not(target_os = "linux"))]
 mod clipboard;
+mod dirs;
 mod frame;
+mod kept;
 mod lan;
 mod language;
 mod local;
@@ -19,6 +21,8 @@ mod log;
 mod main_window;
 mod panel;
 mod plugin_shortcuts;
+#[cfg(any(windows, test))]
+mod portable;
 #[cfg(windows)]
 mod processes;
 mod proxy;
@@ -27,6 +31,8 @@ mod reveal;
 mod safety;
 mod seen;
 mod shortcut;
+#[cfg(windows)]
+mod start;
 mod sync;
 #[cfg(windows)]
 mod title_bar;
@@ -36,7 +42,9 @@ mod widget;
 #[cfg(target_os = "macos")]
 mod window_buttons;
 
+use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender};
 
 use nexttodo_core::tr;
 #[cfg(target_os = "macos")]
@@ -45,7 +53,6 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 #[cfg(not(windows))]
@@ -81,9 +88,14 @@ fn webview(window: &tauri::Window) -> Option<tauri::WebviewWindow> {
 /// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, pages reaching a
 /// server on the local network without the user being asked (docs/desktop.md#连接服务器), timers going on in a hidden
 /// window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
-/// And on Windows 10, its page is told so.
+/// Its page is told of Windows 10, and what the portable app runs from, whose folder has the pages' data too.
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     let builder = if windows_10() { builder.initialization_script("window.nexttodoWindows10 = true;") } else { builder };
+    #[cfg(windows)]
+    let builder = match dirs::beside().zip(portable::runs_from()) {
+        Some((dir, from)) => builder.data_directory(dir.to_owned()).initialization_script(format!("window.nexttodoPortable = \"{from}\";")),
+        None => builder,
+    };
     builder
         .on_new_window(|url, _| {
             // The page decides which links open, and asks first for those to other apps (docs/ui.md#其他);
@@ -139,36 +151,50 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Writes `value` to `file` whole, then puts it in its place: a write cut short leaves the last one as it was.
-fn write_json(file: &std::path::Path, value: &impl serde::Serialize) -> std::io::Result<()> {
-    let part = file.with_extension("json.part");
-    std::fs::create_dir_all(file.parent().expect("in a directory"))?;
-    std::fs::write(&part, serde_json::to_vec(value).expect("plain data"))?;
-    std::fs::rename(&part, file)
+/// Does `work` on the main thread, where the windows and the tray are, in a turn of its own, after what was asked for before it: never
+/// within a page's call, as most of it is asked for. WebView2 holds every page's calls back till the one it is giving is over, for good
+/// where a window worked on meanwhile runs messages of its own.
+fn in_turn(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
+    // An error only means the thread panicked, which said so.
+    let _ = TURNS.send((app.clone(), Box::new(work)));
 }
+
+/// What `in_turn` is asked for, handed to the main thread by one of its own: asked by itself, the main thread would do it at once.
+static TURNS: LazyLock<Sender<(AppHandle, Work)>> = LazyLock::new(|| {
+    let (turns, asked) = mpsc::channel::<(AppHandle, Work)>();
+    std::thread::spawn(move || {
+        for (app, work) in asked {
+            let handle = app.clone();
+            if let Err(e) = app.run_on_main_thread(move || work(&handle)) {
+                tracing::warn!("nothing done with the windows and the tray: {e}");
+            }
+        }
+    });
+    turns
+});
+
+type Work = Box<dyn FnOnce(&AppHandle) + Send>;
 
 /// The main window, at `path` of the web app: for the panel, a task or what it shows; for a
 /// reminder, its task.
 #[tauri::command]
 fn open_main(app: AppHandle, path: String) {
-    show(&app);
-    let _ = app.emit_to("main", "open", path);
-    let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
+    in_turn(&app, move |app| {
+        show(app);
+        let _ = app.emit_to("main", "open", path);
+        let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
+    });
 }
 
 /// The main window at `path` in front of the other windows, the focus left with the app in use, for a plugin's
-/// notification asking to (docs/design/plugins/runtime.md). On the main thread, where the windows are.
+/// notification asking to (docs/design/plugins/runtime.md).
 #[cfg(not(target_os = "linux"))]
 fn bring_main(app: &AppHandle, path: String) {
-    let handle = app.clone();
-    let brought = app.run_on_main_thread(move || {
-        if let Err(e) = bring(&handle, path) {
+    in_turn(app, |app| {
+        if let Err(e) = bring(app, path) {
             tracing::warn!("main window not brought to the front: {e}");
         }
     });
-    if let Err(e) = brought {
-        tracing::warn!("main window not brought to the front: {e}");
-    }
 }
 
 /// Shows the main window in front of the other windows as `show` does, but for the focus, which `set_focus` takes by
@@ -297,14 +323,9 @@ fn actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
     app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])
 }
 
-/// Puts the tray's menu and tooltip and the reminders' button in the language spoken, as it changes. The
-/// page can say its language before the tray is made, as making the windows pumps messages; it's made in it
-/// then.
-fn worded(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    card::mark(app, reminders::waiting(app))?;
-    #[cfg(not(windows))]
-    actions(app)?;
-    Ok(())
+/// The app's name on the tray icon: the portable app may run beside the one installed, and is to be quit before its drive goes.
+fn name() -> String {
+    if dirs::beside().is_some() { tr!("NextTodo 便携版") } else { "NextTodo".to_owned() }
 }
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
@@ -316,7 +337,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(TRAY)
         .icon(icon)
         .icon_as_template(true)
-        .tooltip("NextTodo")
+        .tooltip(name())
         .menu(&menu(app, 0)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -350,18 +371,36 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
                 }
                 TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
                     DOUBLE.store(true, Ordering::Relaxed);
-                    panel::hide_panel(app.clone());
+                    panel::hide(app);
                     show(app);
                 }
                 _ => {}
             }
         })
         .build(app)?;
+    // The page may have handed the reminders over before: making the windows pumps messages.
+    card::mark(app, reminders::waiting(app));
     Ok(())
 }
 
 pub fn run() {
     log::start();
+    let mut context = tauri::generate_context!();
+    let mut autostart = tauri_plugin_autostart::Builder::new().arg(HIDDEN);
+    // The portable app runs beside the one installed on the computer, should there be one, as another app.
+    if dirs::beside().is_some() {
+        context.config_mut().identifier.push_str(".portable");
+        autostart = autostart.app_name("NextTodo.portable");
+        // Not in its folder, as opened there: programs it opens links and files in start where it is, and would hold its drive,
+        // the app quit, for as long as they run.
+        if let Err(e) = std::env::set_current_dir(std::env::temp_dir()) {
+            tracing::warn!("the app's folder not left: {e}");
+        }
+    }
+    #[cfg(windows)]
+    if !start::ready() {
+        return;
+    }
     nexttodo_server::proxy::follow(proxy::find);
     // Making the windows as the app starts pumps messages, which can bring the app started anew before the
     // main window is there; the app shows it once made, unless started at login.
@@ -391,7 +430,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
+        .plugin(autostart.build())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, pressed, event| {
@@ -446,6 +485,8 @@ pub fn run() {
             language::set_language,
             updates::update,
             updates::restart,
+            #[cfg(windows)]
+            portable::quit_closed,
             #[cfg(target_os = "linux")]
             proxy::desktop_proxy,
             certificate::certificate_invalid,
@@ -509,6 +550,10 @@ pub fn run() {
         })
         .setup(|app| {
             log::open(app.handle());
+            #[cfg(windows)]
+            if let Some(data) = dirs::beside() {
+                portable::watch(app.handle().clone(), data);
+            }
             attachments::start(app.handle());
             // An AppImage brings a new command line with an update: the copy installed follows.
             #[cfg(target_os = "linux")]
@@ -617,6 +662,8 @@ pub fn run() {
                     if window.label() == "main" {
                         // The page locks, unless set not to: opening the window again is opening the app (docs/design.md#隐私锁).
                         let _ = window.emit_to("main", "closed", ());
+                        #[cfg(windows)]
+                        portable::closed(window.app_handle());
                         // Out of the Dock with the window, till `show` has both back.
                         #[cfg(target_os = "macos")]
                         let _ = window.app_handle().set_activation_policy(ActivationPolicy::Accessory);
@@ -626,6 +673,10 @@ pub fn run() {
                 WindowEvent::Destroyed => {
                     log::watch::gone(window.label());
                     sync::gone(window.app_handle(), window.label());
+                    // One came just as the card went: it is made anew.
+                    if window.label() == card::LABEL {
+                        reminders::follow(window.app_handle());
+                    }
                 }
                 WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
                 WindowEvent::Focused(true) => {
@@ -649,7 +700,7 @@ pub fn run() {
                 _ => {}
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("the app starts")
         .run(|app, event| match event {
             // Once the main window and the tray are there, and after a development build has put the default
@@ -659,6 +710,7 @@ pub fn run() {
             // Clicking the Dock icon brings the window back.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show(app),
+            RunEvent::ExitRequested { api, .. } => updates::finish(app, &api),
             // Unless something else has the server just then, which a goodbye is not worth waiting for.
             RunEvent::Exit => {
                 if let Ok(mut running) = app.state::<local::Server>().0.try_lock() {

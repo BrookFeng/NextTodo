@@ -195,10 +195,15 @@ async fn next_has_a_repeating_task_done_today_back_tomorrow_where_set_so_unless_
     assert_eq!((numbers(&data["tasks"]), resting), (vec![3], vec![(Some(4), Some(0)), (Some(2), Some(2)), (Some(1), Some(3))]));
     let then = t.ok(&s, "next", json!({ "today": "2026-11-13" })).await["data"].clone();
     assert_eq!(numbers(&then["tasks"]), [4, 3, 2, 1], "where they are once back");
-    // By default they are there at once.
+    // By default they are there at once, with the day for the widgets, which list them then.
     t.ok(&s, "set_prefs", json!({ "rest_repeats": false })).await;
     let data = t.ok(&s, "next", json!({ "today": "2026-11-12" })).await["data"].clone();
-    assert_eq!((numbers(&data["tasks"]), data.get("resting")), (vec![4, 3, 2, 1], None));
+    let back: Vec<_> = data["tasks"].as_array().unwrap().iter().map(|t| t["back_on"].as_str()).collect();
+    let tomorrow = Some("2026-11-13");
+    assert_eq!((numbers(&data["tasks"]), back, data.get("resting")), (vec![4, 3, 2, 1], vec![tomorrow, None, tomorrow, tomorrow], None));
+    assert_eq!(data["next_start"].as_str(), tomorrow);
+    let ahead = t.ok(&s, "next", json!({ "today": "2026-11-12", "within": 7 })).await["data"].clone();
+    assert!(ahead["tasks"].as_array().unwrap().iter().all(|t| t.get("back_on").is_none()));
 }
 
 #[tokio::test]

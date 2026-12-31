@@ -18,7 +18,7 @@ import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
 import {
-  addWidget, clearWidgets, goBy, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetTitled, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
+  addWidget, clearWidgets, goBy, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetShows, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
 } from './Widgets';
 import { log } from '../widgets/RunLog';
 
@@ -212,7 +212,7 @@ export const nextTodoPlugin: Plugin = {
   'addWidget': work($r('app.string.adding_widget'), addWidget),
   'setWidgetCard': work($r('app.string.setting_widget_card'), setWidgetCard),
   'setWidgetName': work($r('app.string.naming_widget'), setWidgetName),
-  'setWidgetTitled': work($r('app.string.setting_widget_titled'), setWidgetTitled),
+  'setWidgetShows': work($r('app.string.setting_widget_shows'), setWidgetShows),
   'setWidgetFilter': work($r('app.string.setting_widget_filter'), setWidgetFilter),
   'updateWidgets': work($r('app.string.updating_widgets'), updateWidgets),
   'clearWidgets': work($r('app.string.updating_widgets'), clearWidgets),

@@ -19,7 +19,17 @@ pub struct Config {
     pub token: String,
 }
 
+/// The portable app's folder for all it keeps (docs/desktop.md#便携版), this being in its `bin`; none in an installed one, which has no
+/// such folder.
+fn beside() -> Option<PathBuf> {
+    let dir = std::env::current_exe().ok()?.parent()?.parent()?.join("nexttodo-data");
+    (cfg!(windows) && dir.is_dir()).then_some(dir)
+}
+
 fn config_path() -> anyhow::Result<PathBuf> {
+    if let Some(dir) = beside() {
+        return Ok(dir.join("cli.json"));
+    }
     let base = match std::env::var_os("XDG_CONFIG_HOME") {
         Some(dir) => PathBuf::from(dir),
         None => std::env::home_dir().context(tr!("无法找到用户主目录"))?.join(".config"),
@@ -89,6 +99,8 @@ fn local_dir() -> anyhow::Result<PathBuf> {
     const APP: &str = "cn.juniexd.nexttodo";
     if cfg!(target_os = "macos") {
         Ok(std::env::home_dir().context(tr!("无法找到用户主目录"))?.join("Library/Application Support").join(APP).join("local"))
+    } else if let Some(dir) = beside() {
+        Ok(dir.join("local"))
     } else if cfg!(windows) {
         Ok(PathBuf::from(std::env::var_os("APPDATA").context(tr!("缺少 APPDATA 环境变量"))?).join(APP).join("local"))
     } else {

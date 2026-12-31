@@ -11,6 +11,7 @@ import { plus, shifted } from "../domain/repeat";
 import { type Block, type Drawn, resized, type Slot, spanOf, stretch } from "../domain/timegrid";
 import { edgeStep, hearDrags, scrollerOf, SLOP } from "./drag";
 import { haptic } from "../ui/haptics";
+import { tr } from "../i18n";
 
 /** How near the calendar's side, and how long there, turns the page. */
 const EDGE = 32;
@@ -23,8 +24,22 @@ const DAY = 24 * 60;
 /** Where a block or a frame goes down a day: over half hours `[from, to)`. */
 export const across = (from: number, to: number) => ({ top: `calc(${from} * var(--hour) / 2 + 1px)`, height: `calc(${to - from} * var(--hour) / 2 - 2px)` });
 
-/** Whether `t` may be dragged in the calendar. */
-export const movable = (board: Board, t: Task) => t.done_at === null && !t.dropped && !!t.due && board.editable(t.folder_id);
+/** Whether `t` may be dragged in the calendar: one ended too where it is `drawn` on the day it is due, put to when it was
+ * really done, say, but for a repeating one, whose last time is on record there; not in a day's list, which has those done that
+ * day but due on another. */
+export const movable = (board: Board, t: Task, drawn: boolean) =>
+  !!t.due && board.editable(t.folder_id) && (t.done_at === null || (drawn && !t.due.repeat && !t.completions));
+
+/** Why block `b` can't be dragged; none where it can. */
+function stays(board: Board, b: Block): string | undefined {
+  if (b.later) return tr("重复事项仅可拖动当前的一次");
+  if (!board.editable(b.task.folder_id)) return tr("只读文件夹中的事项不可拖动");
+  return b.record || !movable(board, b.task, true) ? tr("重复事项完成的一次不可拖动") : undefined;
+}
+
+/** What names, on what block `b` is drawn as, the task to drag (docs/ui/drag.md): as it is now, not another time of it; and says why
+ * it can't be, for trying to to tell. */
+export const dragOf = (board: Board, b: Block) => ({ "data-task": b.later || b.record ? undefined : b.task.id, "data-stays": stays(board, b) });
 
 /** What a block on the time grid of `t` as it is now goes by, due at a time, the `part` of its span it is:
  * from the start of its span within a day. None for a span of a day or more, which is not in the half hours. */
@@ -40,11 +55,12 @@ const drawn = (t: Task, part: Block["part"]): Drawn | undefined => {
 };
 
 /** Whether the block of `t` on the time grid, the `part` of its span it is, may be made longer or shorter. */
-export const sizable = (board: Board, t: Task, part: Block["part"]) => movable(board, t) && !!drawn(t, part);
+export const sizable = (board: Board, t: Task, part: Block["part"]) => movable(board, t, true) && !!drawn(t, part);
 
 /** Whether `now` changed elsewhere since it was `was` in a way that what was dragged would undo: its due
- * date or time, its span's start or when it can be done from moved, or done once more. */
+ * date or time, its span's start or when it can be done from moved, or done once more, ended or open again. */
 const moved = (now: Task, was: Task) =>
+  (now.done_at === null) !== (was.done_at === null) ||
   now.due?.date !== was.due?.date ||
   now.due?.time !== was.due?.time ||
   now.due?.from?.date !== was.due?.from?.date ||
@@ -57,9 +73,44 @@ const moved = (now: Task, was: Task) =>
  * scrolls scrolled from there. */
 const covered = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".detail-pane, .pane-edge");
 
+/** The times a frame in the time grid `el` stands for, beside its hours, level with where it starts and ends (docs/ui/drag.md):
+ * the hours they would lie on make way. */
+function timesBeside(el: HTMLElement) {
+  const hours = el.querySelector<HTMLElement>(".tg-hours")!;
+  const [top, bottom] = [0, 1].map(() => Object.assign(document.createElement("span"), { className: "at" }));
+  hours.append(top, bottom);
+  let said = "";
+  return {
+    /** `start` by half hour `from`, `end` by `to`; one not given is on another day, or there is none. */
+    say(from: number, to: number, start: string | undefined, end: string | undefined) {
+      const now = [from, to, start, end].join();
+      if (now === said) return;
+      said = now;
+      for (const [label, slot, time] of [[top, from, start], [bottom, to, end]] as const) {
+        label.textContent = time ?? "";
+        label.style.top = `calc(${slot} * var(--hour) / 2)`;
+      }
+      const shown = [top, bottom].filter((s) => s.textContent);
+      for (const s of hours.querySelectorAll<HTMLElement>("span:not(.at)")) s.toggleAttribute("data-under", shown.some((t) => Math.abs(t.offsetTop - s.offsetTop) < s.offsetHeight));
+    },
+    remove() {
+      top.remove();
+      bottom.remove();
+      for (const s of hours.querySelectorAll("[data-under]")) s.removeAttribute("data-under");
+    },
+  };
+}
+
+type Times = ReturnType<typeof timesBeside>;
+
+/** `minutes` from the start of a day, which may be before it or in the next, as the time on their own. */
+const timeOn = (minutes: number) => timeAt(minutes - Math.floor(minutes / DAY) * DAY);
+
 export interface CalendarDrag {
-  /** The task an element's `data-task` names, if it may be dragged. */
-  can(id: string): Task | undefined;
+  /** The task an element's `data-task` names, if it may be dragged from there, `drawn` on the day it is due or listed. */
+  can(id: string, drawn: boolean): Task | undefined;
+  /** Says why what was to be dragged stays: an element's `data-stays`. */
+  say(why: string): void;
   /** Turns the page `by` one. */
   turn(by: number): void;
   /** Let go on `date`: at `time`, with none for `null`, as it was for none given. */
@@ -67,6 +118,9 @@ export interface CalendarDrag {
   /** Dragged at an edge: its span to start at `start` (as it does for none) and be due at `due`, on their days. */
   resize(t: Task, start: string | undefined, due: string): void;
 }
+
+/** Whether `row` is what a task is drawn as in the calendar, rather than its row in a day's list. */
+const isDrawn = (row: HTMLElement) => row.matches(".tg-block, .tg-label");
 
 /** Drags in `page` what has a `data-task` to what has a `data-day`: a day of the time grid (`.tg-col`)
  * by the half hour, its row for the day alone (`data-allday`), or a day elsewhere; and a block's
@@ -82,6 +136,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     let l: {
       task: Task;
       row: HTMLElement;
+      drawn: boolean;
       ghost: HTMLElement;
       /** Where the pointer took the row, from its top left corner; where it was held still to, until it
        * moves: let go of there, a block shows its handles; at a side, the page does not turn. */
@@ -92,6 +147,9 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       slots: number;
       last: number;
       at: (slot: number) => number;
+      /** The times it would have there, as it is drawn: from the first of its half hours, and to the last. */
+      times: (slot: number) => [start: string | undefined, end: string | undefined];
+      beside?: Times;
       x: number;
       y: number;
       on: HTMLElement | null;
@@ -133,9 +191,12 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         s.frame ??= Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
         if (s.frame.parentElement !== column) column.append(s.frame);
         Object.assign(s.frame.style, { ...across(s.slot, s.slot + s.slots), left: "2px", right: "2px" });
+        (s.beside ??= timesBeside(el)).say(s.slot, s.slot + s.slots, ...s.times(s.slot));
       } else {
         s.slot = undefined;
         s.frame?.remove();
+        s.beside?.remove();
+        s.beside = undefined;
       }
       if (was && s.on && (s.on !== was || s.slot !== at)) haptic("tick");
       // The page, which stays as what it holds slides in.
@@ -164,10 +225,16 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       s.following = requestAnimationFrame(follow);
     };
 
-    const { stop } = hearDrags(el, "[data-task]", {
-      can: (row) => !!latest.current.can(row.dataset.task!),
+    const { stop } = hearDrags(el, "[data-task], [data-stays]", {
+      can: (row) => !!row.dataset.stays || !!latest.current.can(row.dataset.task!, isDrawn(row)),
+      refuse(row) {
+        const why = row.dataset.stays;
+        if (why) latest.current.say(why);
+        return !!why;
+      },
       lift(row, x, y, held) {
-        const task = latest.current.can(row.dataset.task!)!;
+        const drawn = isDrawn(row);
+        const task = latest.current.can(row.dataset.task!, drawn)!;
         const box = row.getBoundingClientRect();
         const ghost = row.cloneNode(true) as HTMLElement;
         ghost.classList.add("cal-ghost");
@@ -178,16 +245,22 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         row.dataset.lifted = "";
         const column = row.closest<HTMLElement>(".tg-col");
         const due = task.due?.time;
-        let placed = { slots: 1, last: SLOTS - 1, at: (slot: number) => slot * 30 };
+        const at = (slot: number) => slot * 30;
+        let placed: Pick<NonNullable<typeof l>, "slots" | "last" | "at" | "times"> = { slots: 1, last: SLOTS - 1, at, times: (slot) => [timeOn(at(slot)), undefined] };
         if (column && due) {
           const grid = column.getBoundingClientRect();
           const half = grid.height / SLOTS;
           const slots = Math.max(1, Math.round(box.height / half));
           const from = Math.round((box.top - grid.top) / half);
-          const at = (slot: number) => minutesOf(due) + (slot - from) * 30;
+          const by = (slot: number) => (slot - from) * 30;
+          const at = (slot: number) => minutesOf(due) + by(slot);
+          // Its piece of a span across midnight starts or ends it alone.
+          const [part, start] = [row.dataset.part, task.due?.from?.time];
+          const times = (slot: number): [string | undefined, string | undefined] =>
+            start ? [part === "tail" ? undefined : timeOn(minutesOf(start) + by(slot)), part === "head" ? undefined : timeOn(at(slot))] : [timeOn(at(slot)), undefined];
           // Due by 23:59 that day, but for a span, which may come to end the next.
           const last = task.due?.from ? SLOTS - slots : Math.min(SLOTS - slots, from + Math.floor((DAY - 1 - minutesOf(due)) / 30));
-          placed = { slots, last, at };
+          placed = { slots, last, at, times };
         }
         // The day it was taken by, for a span moved as many days as the pointer is: under it on a bar, else the day
         // it is drawn or listed on (`data-on`, the calendar's list of the day, not a place to drop on); none for
@@ -195,7 +268,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         const listed = row.closest<HTMLElement>("[data-day], [data-on]");
         const by = row.classList.contains("tg-span") ? dayAt(x, y)?.dataset.day : (listed?.dataset.day ?? listed?.dataset.on);
         const whole = !!row.closest(".tg-allday .tg-span");
-        l = { task, row, ghost, grab: { x: x - box.left, y: y - box.top }, held: held ? { x, y } : null, ...placed, x, y, on: null, frame: null, side: 0, following: 0, by, whole };
+        l = { task, row, drawn, ghost, grab: { x: x - box.left, y: y - box.top }, held: held ? { x, y } : null, ...placed, x, y, on: null, frame: null, side: 0, following: 0, by, whole };
         aim();
         l.following = requestAnimationFrame(follow);
       },
@@ -213,18 +286,19 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         clearTimeout(s.turning);
         s.ghost.remove();
         s.frame?.remove();
+        s.beside?.remove();
         delete s.row.dataset.lifted;
         if (s.on) delete s.on.dataset.drop;
         // Held and let go of still, a block on the time grid shows its handles, to make it longer or shorter.
         if (drop && s.held && s.row.querySelector(".tg-edge")) return hold(s.row);
         // Done, given up or moved meanwhile, elsewhere: the time lifted is gone.
-        const now = latest.current.can(s.task.id);
+        const now = latest.current.can(s.task.id, s.drawn);
         if (!drop || !s.on || !now || moved(now, s.task)) return;
         const on = s.by && now.due ? shifted(now.due.date, s.by, s.on.dataset.day!) : s.on.dataset.day!;
         // A span moved in the half hours may come to end on another day, its piece kept within its day.
         const minutes = s.slot !== undefined ? s.at(s.slot) : 0;
         const day = plus(on, Math.floor(minutes / DAY));
-        const at = s.slot !== undefined ? timeAt(minutes - Math.floor(minutes / DAY) * DAY) : "allday" in s.on.dataset && !s.whole ? null : undefined;
+        const at = s.slot !== undefined ? timeOn(minutes) : "allday" in s.on.dataset && !s.whole ? null : undefined;
         // Put back where it was, it stays as it is: one due some days after its prerequisites, too.
         if (day === now.due?.date && (at === undefined || (at ?? undefined) === now.due.time)) return;
         latest.current.drop(now, day, at);
@@ -254,6 +328,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       task: Task;
       drawn: Drawn;
       frame: HTMLElement;
+      beside: Times;
       x: number;
       y: number;
       to: ReturnType<typeof resized>;
@@ -264,7 +339,10 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     const aimSize = (s: NonNullable<typeof sizing>) => {
       const column = s.frame.parentElement!.getBoundingClientRect();
       s.to = resized(s.drawn, s.edge, Math.round(((s.y - column.top) / column.height) * SLOTS));
-      Object.assign(s.frame.style, across(...spanOf(s.to ? { ...s.drawn, time: s.to.due, start: s.to.start ?? s.drawn.start } : s.drawn)));
+      const to: Drawn = s.to ? { ...s.drawn, time: s.to.due, start: s.to.start ?? s.drawn.start } : s.drawn;
+      const [from, end] = spanOf(to);
+      Object.assign(s.frame.style, across(from, end));
+      s.beside.say(from, end, ...(to.start || to.part ? ([to.start, to.part === "head" ? undefined : to.time] as const) : ([to.time, undefined] as const)));
     };
     const followSize = () => {
       const s = sizing!;
@@ -278,7 +356,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       const edge = (e.target as Element).closest<HTMLElement>(".tg-block > .tg-edge");
       if (!edge || !e.isPrimary || e.button !== 0 || sizing || l) return;
       const block = edge.closest<HTMLElement>("[data-task]")!;
-      const task = latest.current.can(block.dataset.task!);
+      const task = latest.current.can(block.dataset.task!, true);
       const at = task && drawn(task, block.dataset.part as Block["part"]);
       // On a phone, once held: an edge is too thin to find under a finger, which scrolls the grid there.
       if (!at || (e.pointerType !== "mouse" && !("sizing" in block.dataset))) return;
@@ -290,7 +368,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       const frame = Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
       Object.assign(frame.style, { left: block.style.left, width: block.style.width });
       block.parentElement!.append(frame);
-      sizing = { id: e.pointerId, block, edge: edge.dataset.edge as "top" | "bottom", task: task!, drawn: at, frame, x: e.clientX, y: e.clientY, to: null, following: 0 };
+      sizing = { id: e.pointerId, block, edge: edge.dataset.edge as "top" | "bottom", task: task!, drawn: at, frame, beside: timesBeside(el), x: e.clientX, y: e.clientY, to: null, following: 0 };
       followSize();
     };
     const stopSizing = (done: boolean) => {
@@ -298,9 +376,10 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       sizing = null;
       cancelAnimationFrame(s.following);
       s.frame.remove();
+      s.beside.remove();
       delete s.block.dataset.lifted;
       // Done, given up or moved meanwhile, elsewhere: what was dragged is gone.
-      const now = latest.current.can(s.task.id);
+      const now = latest.current.can(s.task.id, true);
       if (done && s.to && now && !moved(now, s.task)) latest.current.resize(now, s.to.start, s.to.due);
     };
     const sizeTo = (e: PointerEvent) => {
@@ -362,6 +441,7 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
     let l: {
       column: HTMLElement;
       frame: HTMLElement;
+      beside: Times;
       /** The half hour that stays, and the last to the other side of it. */
       from: number;
       to: number;
@@ -385,7 +465,10 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       else if (s.edge === "top") s.to = Math.min(slotAt(s.column, s.y - s.off, true), s.from);
       else s.to = Math.max(slotAt(s.column, s.y - s.off, true) - 1, s.from);
       if (s.edge && s.to !== was) haptic("tick");
-      Object.assign(s.frame.style, across(Math.min(s.from, s.to), Math.max(s.from, s.to) + 1));
+      const [first, last] = [Math.min(s.from, s.to), Math.max(s.from, s.to)];
+      Object.assign(s.frame.style, across(first, last + 1));
+      const { from, time } = stretch(first, last);
+      s.beside.say(first, last + 1, from, time);
     };
     // Each frame, as what scrolls keeps scrolling near its top or bottom.
     const follow = () => {
@@ -394,13 +477,13 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       aim();
       s.following = requestAnimationFrame(follow);
     };
-    const start = (at: Omit<NonNullable<typeof l>, "frame" | "following">) => {
+    const start = (at: Omit<NonNullable<typeof l>, "frame" | "beside" | "following">) => {
       const frame = Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
       Object.assign(frame.style, { left: "2px", right: "2px" });
       at.column.append(frame);
       // What was picked before makes way (dates.css).
       el.dataset.stretching = "";
-      l = { ...at, frame, following: 0 };
+      l = { ...at, frame, beside: timesBeside(el), following: 0 };
       follow();
     };
     const end = (drop: boolean) => {
@@ -409,6 +492,7 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       l = null;
       cancelAnimationFrame(s.following);
       s.frame.remove();
+      s.beside.remove();
       delete el.dataset.stretching;
       // Not where the week turned meanwhile, its days gone.
       if (drop && s.column.isConnected) latest.current(s.column.dataset.day!, stretch(s.from, s.to), "sizing" in s.frame.dataset);

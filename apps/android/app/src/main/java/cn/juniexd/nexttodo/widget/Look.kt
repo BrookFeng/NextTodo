@@ -304,11 +304,12 @@ internal val LocalColors = staticCompositionLocalOf { Colors(Look(), Palettes.EM
 /** The header as `look` has it: the title, which `onTitle` opens, the refresh button, and the add
  * button where the widget has `add`. Lower with the buttons alone, which keep to the right; the space
  * before them still opens what the title does, as the widget leaves no gap (see `EDGE`). With folders to
- * `switch` among, the title lists them (`Folders`), and the space after it does what `onTitle` does. With nothing
+ * `switch` among, the title lists them (`Folders`), and the space after it does what `onTitle` does. Of a week turned
+ * `by` so many, the title is between the arrows. With nothing
  * in it, only the space above the list, which does too: the list's own padding would take a tap there
  * and do nothing. */
 @Composable
-internal fun Header(context: Context, look: Look, title: String, onTitle: Action, refresh: Action, add: Action?, switch: Switch = Switch()) {
+internal fun Header(context: Context, look: Look, title: String, onTitle: Action, refresh: Action, add: Action?, switch: Switch = Switch(), by: Int? = null) {
     val height = headerHeight(look, add != null && look.add)
     if (height == TOP) {
         Box(GlanceModifier.fillMaxWidth().height(TOP).clickable(onTitle)) {}
@@ -322,16 +323,24 @@ internal fun Header(context: Context, look: Look, title: String, onTitle: Action
     }
     Row(GlanceModifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
         val rest = GlanceModifier.defaultWeight().fillMaxHeight()
-        if (look.title && switch.folders.isNotEmpty()) {
+        val lists = switch.folders.isNotEmpty()
+        if (look.title && (lists || by != null)) {
+            // While the folders are listed, no days are there to turn.
+            val away = by != null && by != 0 && !switch.picking
+            val beside = (if (by == null) EDGE else BACK + ON) + (if (away) todayWide(context, look.scale) else 0.dp) + (if (lists) ARROW else 0.dp)
             // As wide as it is written; cut off, it takes all there is.
-            val fits = EDGE + wide(context, title, TITLE_SP * look.scale, colors.face(FontWeight.Bold)) + ARROW <= LocalSize.current.width - buttonsWide(look, add != null)
+            val fits = beside + wide(context, title, TITLE_SP * look.scale, colors.face(FontWeight.Bold)) <= LocalSize.current.width - buttonsWide(look, add != null)
+            by?.let { TurnArrow(context, Pages.WEEKS, it, -1, look.scale, top, bottom, still = switch.picking) }
             Row(
-                (if (fits) GlanceModifier.fillMaxHeight() else rest).padding(start = EDGE, top = top, bottom = bottom).clickable(actionRunCallback<PickFolderAction>()),
+                (if (fits) GlanceModifier.fillMaxHeight() else rest).padding(start = if (by == null) EDGE else 0.dp, top = top, bottom = bottom)
+                    .clickable(if (lists) actionRunCallback<PickFolderAction>() else onTitle),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 said(if (fits) GlanceModifier else GlanceModifier.defaultWeight())
-                Arrow(context, switch.picking)
+                if (lists) Arrow(context, switch.picking)
             }
+            by?.let { TurnArrow(context, Pages.WEEKS, it, 1, look.scale, top, bottom, still = switch.picking) }
+            if (away) BackToday(context, look.scale, top, bottom)
             if (fits) Box(rest.clickable(onTitle)) {}
         } else {
             Box(rest.padding(start = EDGE, top = top, bottom = bottom).clickable(onTitle), contentAlignment = Alignment.CenterStart) { if (look.title) said(GlanceModifier) }

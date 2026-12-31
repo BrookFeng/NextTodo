@@ -147,6 +147,81 @@ test("a server not reached is offline through the tries that follow, but one mad
   socket.stop();
 });
 
+/** The page out of sight for `ms`, or in sight again. */
+const hide = () => {
+  Object.assign(document, { visibilityState: "hidden" });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+const show = () => {
+  Object.assign(document, { visibilityState: "visible" });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+const changes = (ws: FakeSocket, seq: number) => ws.onmessage!({ data: JSON.stringify({ type: "changes", seq, changes: [] }) });
+
+test("back after a while out of sight, the page connects anew: the connection it had may have died without a word", async () => {
+  const { socket, store, statuses } = connect();
+  await settled();
+  made[0].onopen!();
+  changes(made[0], 3);
+  // A glance at another app, and what it had is still good.
+  hide();
+  await vi.advanceTimersByTimeAsync(10_000);
+  show();
+  expect(made.length).toBe(1);
+  hide();
+  await vi.advanceTimersByTimeAsync(3600_000);
+  expect(made.length).toBe(1);
+  show();
+  await settled();
+  expect([made.length, made[0].closed]).toEqual([2, true]);
+  made[1].onopen!();
+  // From what it has on.
+  expect(made[1].sent[0]).toMatchObject({ type: "hello", since: 3 });
+  // Its own again, not answered yet, is left to be.
+  hide();
+  await vi.advanceTimersByTimeAsync(15_000);
+  hide();
+  show();
+  expect(made.length).toBe(2);
+  changes(made[1], 7);
+  expect([store.since, statuses.at(-1)]).toEqual([7, "online"]);
+  expect(statuses).not.toContain("offline");
+  socket.stop();
+});
+
+test("a page opened out of sight connects anew too, first seen after a while", async () => {
+  Object.assign(document, { visibilityState: "hidden" });
+  const { socket } = connect();
+  await settled();
+  made[0].onopen!();
+  changes(made[0], 3);
+  await vi.advanceTimersByTimeAsync(3600_000);
+  show();
+  await settled();
+  expect(made.length).toBe(2);
+  socket.stop();
+});
+
+test("back online, on another network say, the page connects anew, once in sight", async () => {
+  const { socket } = connect();
+  await settled();
+  made[0].onopen!();
+  changes(made[0], 3);
+  page.dispatchEvent(new Event("online"));
+  await settled();
+  expect(made.length).toBe(2);
+  made[1].onopen!();
+  changes(made[1], 3);
+  hide();
+  page.dispatchEvent(new Event("online"));
+  await settled();
+  expect(made.length).toBe(2);
+  show();
+  await settled();
+  expect(made.length).toBe(3);
+  socket.stop();
+});
+
 test("a connection that does not open is told of, for whether the server is reached otherwise; one lost after is not", async () => {
   const { socket, unopened } = connect();
   await settled();

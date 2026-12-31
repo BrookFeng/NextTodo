@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use nexttodo_core::model::{Date, Tag, Time};
 use serde_json::{Map, Value};
 
-use super::{CLAUSE_ENDS, Picked, Says, digit, is_han};
+use super::{CLAUSE_ENDS, Picked, Says, digit, hours, is_han, pair};
 use crate::tools::typed::{BY_DAYS_OFF, DueText, FESTIVALS, lunar_day_of, number};
 
 /// What things to do begin with, of one character: enough to tell several of them from one with several things in it.
@@ -36,6 +36,10 @@ impl Says {
         }
         if self.has("an hour") && !times.iter().any(|t| t.contains(':')) {
             doubts.push("原文说了几点，却没有一项的时间写了几点".to_owned());
+        }
+        // `第 3、4 节`, whose hours only a timetable tells.
+        if hours(said) == 0 && pair(said, |a, b| digit(a) && b == '节') && times.iter().any(|t| t.contains(':')) {
+            doubts.push("第几节课不是几点：原文没说几点的，时间只写日期，节次写进标题或描述".to_owned());
         }
         let none = |field: &str| tasks.iter().all(|t| t[field].is_null());
         let then = tasks.len() == 1 && self.reminds_then(&text(&tasks[0], "due"));
@@ -229,9 +233,34 @@ impl Says {
         if let Some(picked) = &self.picked {
             picked.fill(fields, self.has("day"));
         }
+        self.hold_hour(fields);
         self.hold_repeat(fields);
         let span = DueText::try_from(text(fields, "due")).is_ok_and(|d| d.from.is_some());
         each(fields.get_mut("remind"), if span { from_start } else { at_due });
+    }
+
+    /// The due date in `fields`: at an hour of today that is gone, the evening's.
+    pub fn hold_hour(&self, fields: &mut Map<String, Value>) {
+        if let Some(evening) = self.evening(&text(fields, "due")) {
+            fields.insert("due".into(), evening.into());
+        }
+    }
+
+    /// `due` twelve hours later, where it is of today and has gone by, a span once it is over, that is still to come, and the text says
+    /// nothing of the morning nor has it to the letter, `05:00`: `今天五点` at three in the afternoon.
+    fn evening(&self, due: &str) -> Option<String> {
+        let (said, today, now) = (self.text.as_deref()?, self.today.as_ref()?, self.now.as_ref()?);
+        let clocks = due.strip_prefix(today.as_str())?.trim();
+        let hours = clocks.split('-').map(|at| Time::try_from(at.trim().to_owned()).ok()).collect::<Option<Vec<_>>>()?;
+        let later = |at: &Time| {
+            let (h, m) = at.as_str().split_once(':')?;
+            let h = h.parse::<u32>().ok().filter(|h| (1..12).contains(h))? + 12;
+            Some(format!("{h}:{m}"))
+        };
+        let evening = hours.iter().map(later).collect::<Option<Vec<_>>>()?;
+        let morning = ["早", "晨", "上午", "am"].iter().any(|w| said.contains(w)) || hours.iter().any(|at| said.contains(at.as_str()));
+        (self.has("an hour") && !morning && hours.last()? <= now && evening.last()?.as_str() > now.as_str())
+            .then(|| format!("{} {}", today.as_str(), evening.join("-")))
     }
 
     /// Whether the text asks to be reminded of the one thing `due` as it is.
@@ -571,6 +600,11 @@ mod tests {
                 "升级 Node（参考 https://example.com/node-22），再跑 pnpm install --no-frozen-lockfile",
                 json!({ "title": "升级 Node，重新生成 lockfile" }),
                 json!({ "title": "升级 Node", "description": "参考 https://example.com/node-22\n```\npnpm install --no-frozen-lockfile\n```" }),
+            ),
+            (
+                "周五第 3、4 节高数小测",
+                json!({ "title": "高数小测（第 3、4 节）", "due": "2026-11-06 10:00-11:40" }),
+                json!({ "title": "高数小测（第 3、4 节）", "due": "2026-11-06" }),
             ),
             (
                 "签完合同三天内付款",
@@ -920,6 +954,25 @@ mod tests {
             (HOUR, "每天早上七点跑步", json!({ "due": "2026-11-05 07:00", "repeat": "1d" }), Some("2026-11-05 07:00")),
         ] {
             assert_eq!(due(picked, text, written).as_deref(), want, "{picked}: {text}");
+        }
+    }
+
+    #[test]
+    fn an_hour_of_today_that_is_gone_is_the_evenings_still_to_come() {
+        let due = |text: &str, due: &str| held(says(text), json!({ "title": "开会", "due": due }))["due"].clone();
+        for (text, was, is) in [
+            ("今天五点开会", "2026-11-04 05:00", "2026-11-04 17:00"),
+            ("今天 5 点到 6 点半开会", "2026-11-04 05:00-06:30", "2026-11-04 17:00-18:30"),
+            // Going on.
+            ("今天 4 点到 5 点开会", "2026-11-04 04:00-05:00", "2026-11-04 16:00-17:00"),
+            // Said to be of the morning, or to the letter; gone in the evening too; another day's.
+            ("今天早上五点开会", "2026-11-04 05:00", "2026-11-04 05:00"),
+            ("今天 05:00 开会", "2026-11-04 05:00", "2026-11-04 05:00"),
+            ("今天三点开会", "2026-11-04 03:00", "2026-11-04 03:00"),
+            ("明天五点开会", "2026-11-05 05:00", "2026-11-05 05:00"),
+            ("今天开会", "2026-11-04", "2026-11-04"),
+        ] {
+            assert_eq!(due(text, was), is, "{text}");
         }
     }
 

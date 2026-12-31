@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use tauri::menu::MenuItem;
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
-use crate::{card, panel, reminders};
+use crate::{card, panel};
 
 /// One as the main window's page has it: `of`, its plugin's name, where that isn't its title too.
 #[derive(Deserialize)]
@@ -36,25 +36,29 @@ pub fn items(app: &AppHandle) -> tauri::Result<Vec<MenuItem<Wry>>> {
 /// Item `id` of the menu is picked: one of these, or none.
 pub fn picked(app: &AppHandle, id: &str) {
     if let Some((plugin, shortcut)) = id.strip_prefix(ITEM).and_then(|of| of.split_once(' ')) {
-        open_plugin_shortcut(app.clone(), plugin.to_owned(), shortcut.to_owned());
+        open_plugin_shortcut(app.clone(), plugin.to_owned(), shortcut.to_owned(), None);
     }
 }
 
 /// Has the menu list `shortcuts`.
 #[tauri::command]
-pub fn set_plugin_shortcuts(app: AppHandle, shortcuts: Vec<Shortcut>) -> Result<(), String> {
+pub fn set_plugin_shortcuts(app: AppHandle, shortcuts: Vec<Shortcut>) {
     *app.state::<Listed>().0.lock().unwrap() = shortcuts;
-    card::mark(&app, reminders::waiting(&app)).map_err(|e| e.to_string())
+    card::remark(&app);
 }
 
-/// Shows the window of `shortcut` of `plugin` in the panel, open or not.
+/// Shows the window of `shortcut` of `plugin` in the panel, open or not, on an `item` of the plugin's own.
 #[tauri::command]
-pub fn open_plugin_shortcut(app: AppHandle, plugin: String, shortcut: String) {
+pub fn open_plugin_shortcut(app: AppHandle, plugin: String, shortcut: String, item: Option<String>) {
     #[derive(Clone, Serialize)]
     struct Of {
         plugin: String,
         shortcut: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        item: Option<String>,
     }
-    panel::open(&app);
-    let _ = app.emit_to(panel::LABEL, "shortcut", Of { plugin, shortcut });
+    crate::in_turn(&app, |app| {
+        panel::open(app);
+        let _ = app.emit_to(panel::LABEL, "shortcut", Of { plugin, shortcut, item });
+    });
 }

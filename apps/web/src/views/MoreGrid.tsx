@@ -15,7 +15,7 @@ import { lensDragged } from "../ui/lens";
 import { SLOP, edgeStep, hearDrags, moved } from "./drag";
 import { settingsUrl } from "./nav";
 import { keyAt } from "./page-order";
-import { type Page, PageIcon, isPage, isPlugins, pageKey, pageTitle, usePages } from "./pages";
+import { type Page, PageIcon, isPage, isPlugins, pageKey, pageTitle, useTabPages } from "./pages";
 import { named } from "./PluginPages";
 
 /** The tab bar's item: page `of`, which a tap opens, or with none “更多”. On a page behind it (`on`), or with none, a tap
@@ -102,9 +102,9 @@ function MoreGrid({ open, from, item, onPick, onClose }: { open: boolean; from: 
  * to put it elsewhere, the others making way, let go out of the panel to put it back. */
 function Tiles({ onPick }: { onPick(p: Page, here: boolean): void }) {
   const [location] = useLocation();
-  const { shown, arrange } = usePages();
+  const { shown, arrange, done } = useTabPages();
   const pages = shown.more.filter(isPage);
-  const at = keyAt(location, { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") });
+  const at = keyAt(location, { next: useBuiltIn("next"), calendar: useBuiltIn("calendar"), done });
   const list = useRef<HTMLDivElement>(null);
   const latest = useRef({ pages, arrange });
   useEffect(() => {

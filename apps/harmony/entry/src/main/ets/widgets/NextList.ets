@@ -121,7 +121,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
       meta: (short ? [dueText] : [folder, doneToday ? say.getStringSync($r('app.string.done_today').id) : undefined, dueText])
         .filter((s) => s !== undefined).join(' · '),
       late: t.due !== undefined && t.due_by !== undefined ? say.getStringSync($r('app.string.later_than_follow_up').id) : undefined,
-      complete: JSON.stringify(new Completing(t.id, t.title, at)),
+      complete: t.waiting !== true && t.editable !== false ? JSON.stringify(new Completing(t.id, t.title, at)) : undefined,
       badges: badgeViews(t.badges, look, kept.colors),
       light: tones(t, light),
       dark: tones(t, dark),
@@ -155,7 +155,8 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     refresh: look.refresh && !low(card),
     add: look.add && !low(card) && page?.adds !== false,
     adds: 'nexttodo://page/' + (page !== undefined ? `filters/${page.id}` : into !== undefined ? `folders/${into}` : '') + '?add',
-    opens: page === undefined ? 'nexttodo://home' : 'nexttodo://page/' + (page.name === undefined ? `settings/widget?widget=${id}` : `filters/${page.id}`),
+    opens: page === undefined ? 'nexttodo://home' : page.name === undefined ? `nexttodo://page/settings/widget?widget=${id}` :
+      page.plugin !== undefined ? `nexttodo://plugin/${page.plugin}` : `nexttodo://page/filters/${page.id}`,
     scale: scale,
     oneLine,
     narrow: narrow(card),
@@ -169,7 +170,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
 /** What a card says with nothing to list, by the page it shows, or when `filter` has its tasks due. */
 function nothing(filter: Chosen | undefined): Resource {
   if (filter?.page !== undefined) {
-    return filter.page.name === undefined ? $r('app.string.page_gone') : $r('app.string.nothing_picked');
+    return filter.page.name !== undefined ? $r('app.string.nothing_picked') : filter.page.plugin === undefined ? $r('app.string.page_gone') : $r('app.string.card_gone');
   }
   if (filter?.undated) {
     return $r('app.string.nothing_picked');

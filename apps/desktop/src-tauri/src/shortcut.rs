@@ -7,8 +7,10 @@ use std::path::PathBuf;
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
+
+use crate::dirs;
 
 /// What a shortcut opens.
 #[derive(Clone, Copy, PartialEq, Deserialize)]
@@ -31,7 +33,7 @@ fn file(app: &AppHandle, opens: Opens) -> Result<PathBuf, String> {
         Opens::Panel => "shortcut",
         Opens::Main => "main-shortcut",
     };
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join(name))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join(name))
 }
 
 fn saved(app: &AppHandle, opens: Opens) -> Result<Option<Shortcut>, String> {
@@ -93,13 +95,11 @@ pub fn set_shortcut(app: AppHandle, opens: Opens, keys: Option<String>) -> Resul
     }
     stop(was)?;
     shortcuts.register(shortcut).map_err(|_| tr!("该快捷键无法使用，可能已被其他应用占用，请更换"))?;
-    std::fs::create_dir_all(file.parent().expect("in the config directory"))
-        .and_then(|()| std::fs::write(&file, shortcut.to_string()))
-        .map_err(|e| {
-            // Taking one ends with the saved one registered again.
-            let _ = shortcuts.unregister(shortcut);
-            for_user(&tr!("保存快捷键"), &e)
-        })
+    crate::kept::put(&file, shortcut.to_string()).map_err(|e| {
+        // Taking one ends with the saved one registered again.
+        let _ = shortcuts.unregister(shortcut);
+        for_user(&tr!("保存快捷键"), &e)
+    })
 }
 
 /// Stops them while the settings take a new one, so that pressing the same keys there opens nothing; starts them again

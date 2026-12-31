@@ -189,13 +189,8 @@ enum Seen {
 /// Of the tasks a job is of alone, those still to do where they were, for it to change; all of them in the place its folder is in.
 pub fn left<'a>(job: &AiJob, board: &Board<'a>) -> Vec<&'a Task> {
     let place = |f| board.share(f).map(|s| s.folder_id);
-    let there = |t: &&'a Task| t.done_at.is_none() && editable(board, t.folder_id) && place(t.folder_id) == place(job.folder_id);
+    let there = |t: &&'a Task| t.done_at.is_none() && board.editable(t.folder_id) && place(t.folder_id) == place(job.folder_id);
     job.tasks.iter().filter_map(|&t| board.task(t)).filter(there).collect()
-}
-
-/// Whether the user can change what is in folder `f`.
-fn editable(board: &Board, f: Option<FolderId>) -> bool {
-    board.share(f).is_none_or(|s| s.edits(board.me())) && board.viewed(f).is_none()
 }
 
 /// The chat for `job`, a tidying of its folder in `snap`, or of tasks in it alone, with the user's `notes` along the way to it;
@@ -210,7 +205,7 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>, vision
     let here = |f: Option<FolderId>| board.share(f).map(|s| s.folder_id) == place;
     let tree = board.folder_tree();
     let inside: Vec<Option<FolderId>> = if alone {
-        tree.into_iter().filter(|&f| f != job.folder_id && here(f) && editable(&board, f)).collect()
+        tree.into_iter().filter(|&f| f != job.folder_id && here(f) && board.editable(f)).collect()
     } else {
         tree.into_iter().filter(|&f| f != job.folder_id && board.in_subtree(f, job.folder_id)).collect()
     };
@@ -746,7 +741,7 @@ pub fn open_tasks(input: &str) -> Vec<Value> {
 /// As `parse`, leaving out those whose places in the answer `without` has; and the new tasks by their suggestions' places.
 pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(Vec<Suggestion>, HashMap<usize, TaskId>), String> {
     let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
-    let mut suggestions = merged(suggested(answer, without)?, &board)?;
+    let mut suggestions = merged(suggested(answer, &shown.says, without)?, &board)?;
     if shown.alone {
         // However it is told, a model may see to the others too.
         let nearby = |n: i64| shown.tasks.get(&n) == Some(&Seen::Nearby);
@@ -816,9 +811,9 @@ pub fn read(answer: &str, shown: &Shown, without: &BTreeSet<usize>) -> Result<(V
     Ok((out, created))
 }
 
-/// The suggestions in the model's `answer`, but for those whose places in it `without` has, and what comes before or after a new task
-/// that goes with them.
-fn suggested(answer: &str, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, String> {
+/// The suggestions in the model's `answer`, held to what the user `says`, but for those whose places in it `without` has, and what comes
+/// before or after a new task that goes with them.
+fn suggested(answer: &str, says: &Says, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, String> {
     let mut v = object(answer)?;
     let mut places = Vec::new();
     if let Some(all) = v.get_mut("suggestions").and_then(Value::as_array_mut) {
@@ -834,6 +829,7 @@ fn suggested(answer: &str, without: &BTreeSet<usize>) -> Result<Vec<Suggested>, 
         placed.retain_mut(|(_, s)| {
             let Some(fields) = s.as_object_mut() else { return true };
             fields.retain(|k, f| !f.is_null() && (k == "reason" || f.as_str().is_none_or(|s| !s.trim().is_empty())));
+            says.hold_hour(fields);
             fields.keys().any(|k| k != "reason")
         });
         (places, *all) = placed.into_iter().unzip();

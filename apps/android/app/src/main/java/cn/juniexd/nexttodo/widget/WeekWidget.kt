@@ -7,7 +7,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -16,21 +15,16 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
-import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -67,32 +61,29 @@ class WeekWidget : GlanceAppWidget() {
         val first = Widget.firstShown(context, widget) { Agenda.week(context, widget) }
         provideContent {
             val week = Owed.shown(widget, first, changes)
-            // Past midnight, today again.
-            val picked = currentState(PICKED)?.takeIf { currentState(TURNED_ON) == week.now.toLocalDate().toString() }?.let(LocalDate::parse)
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { WeekContent(week.speaking, week, picked) } }
+            val turned = turnedOf(week)
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { WeekContent(week.speaking, week.turned(turned.by), turned) } }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, null) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, Turned(0, null)) }
     }
 }
 
-/** The day picked, in the widget's own state. */
-internal val PICKED = stringPreferencesKey("picked")
-
-internal val DayKey = ActionParameters.Key<String>("day")
+/** The seven days `by` weeks on. */
+internal fun Week.turned(by: Int) = copy(days = days.map { it.plusWeeks(by.toLong()) })
 
 @Composable
-private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
+private fun WeekContent(context: Context, week: Week, turned: Turned) {
     val now = week.now
     val today = now.toLocalDate()
-    val day = picked?.takeIf { it in week.days } ?: today
+    val day = turned.picked?.takeIf { it in week.days } ?: today.plusWeeks(turned.by.toLong())
     val look = week.look
-    val calendar = open(context, "nexttodo://calendar")
+    val calendar = open(context, if (turned.by == 0) "nexttodo://calendar" else "nexttodo://calendar/week/$day")
     Card {
-        Header(context, look, week.title ?: context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, day), week.switch)
+        Header(context, look, week.title ?: context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, day), week.switch, turned.by)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
@@ -101,7 +92,7 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
             Folders(context, week.switch, look.scale)
             return@Card
         }
-        Days(week, day, today, look.scale, { actionRunCallback<PickDayAction>(actionParametersOf(DayKey to it.toString())) })
+        Days(week, day, today, look.scale, ::pick)
         DayTasks(context, week, day, calendar, headerHeight(look, look.add) + daysHeight(context, look.scale))
     }
 }
@@ -154,20 +145,19 @@ private fun daysHeight(context: Context, scale: Float) = textLine(context, 12f *
 
 /** The seven days, side by side, each doing what `pick` gives for it: what day of the week, `五`, `Fri`, or
  * `今`, `Today`; its number, filled in the day `picked`, should there be one; and, with `dots`, a dot for each of up to three tasks due
- * on it, red for one overdue. After a `gutter` as wide as the time grid's hours, should there be one,
- * which opens what its action does. */
+ * on it, red for one overdue. After a `gutter`, should there be one. */
 @Composable
-internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float, pick: (LocalDate) -> Action, dots: Boolean = true, gutter: Pair<Dp, Action>? = null) {
+internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float, pick: (LocalDate) -> Action, dots: Boolean = true, gutter: Gutter? = null) {
     val colors = LocalColors.current
     // Each day from edge to edge of its share of the width, the first and last to the widget's: no gap
     // (see `EDGE`).
     val box = (if (dots) 40.dp else 32.dp) * scale
     val weekdays = week.speaking.weekdays()
     Row(GlanceModifier.fillMaxWidth()) {
-        gutter?.let { (width, action) ->
+        gutter?.let {
             // Laid out as a day with nothing in it, as tall: what fills the row's height takes all there is.
-            Column(GlanceModifier.width(width).padding(vertical = 2.dp).clickable(action)) {
-                Text("", style = TextStyle(fontSize = 12.sp * scale, fontFamily = colors.font))
+            Column(GlanceModifier.width(it.width).padding(top = 2.dp, end = 4.dp, bottom = 2.dp).clickable(it.opens), horizontalAlignment = Alignment.End) {
+                Text(it.month, style = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font), maxLines = 1)
                 Spacer(GlanceModifier.height(box))
             }
         }
@@ -212,6 +202,10 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
         }
     }
 }
+
+/** Before the days, as wide as the time grid's hours under it: the `month` they are in, should the numbers not tell, and what
+ * a tap there `opens`. */
+internal class Gutter(val width: Dp, val month: String, val opens: Action)
 
 /** 休 or 班, as `holiday` has it, in a circle as the app's (docs/ui/calendar.md#日历); `picked` and `faint`
  * as `Colors.holiday` has them. One view, as the letter alone was, its padding making it round: the month
@@ -308,16 +302,6 @@ private fun DayEntry(context: Context, said: DaySaid, lines: Int, first: Boolean
         } else {
             CompositionLocalProvider(LocalColors provides colors) { if (todo) Circle(R.drawable.ic_widget_check, colors.mark(entry.folder).first) else Dashed() }
         }
-    }
-}
-
-class PickDayAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) {
-            it[PICKED] = parameters[DayKey]!!
-            it[TURNED_ON] = LocalDate.now().toString()
-        }
-        WeekWidget().update(context, glanceId)
     }
 }
 

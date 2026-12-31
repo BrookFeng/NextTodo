@@ -60,6 +60,8 @@ export interface Snack {
   more?: { label: string; onClick: () => void };
   /** News that other news doesn't take the place of while it shows: what this device can't run any more. */
   first?: boolean;
+  /** It goes as this aborts, what it tells of being over. */
+  until?: AbortSignal;
   /** Called once it is drawn: one another took the place of before then never was. */
   onShown?: () => void;
 }
@@ -176,7 +178,9 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
         if (shown.action === tr("撤销") && !shown.news && localStorage.getItem(UNDO_SNACKS) === "off") return;
         if (cardGone) return void NextTodo.notifyRefused({ text: shown.text });
         if (shown.news && !shown.first && showing.current?.first) return;
-        show({ ...shown, key: Date.now() });
+        const now = { ...shown, key: Date.now() };
+        show(now);
+        shown.until?.addEventListener("abort", () => showing.current === now && show(null));
       },
       committed() {
         if (showing.current?.action === tr("撤销")) show(null);
@@ -207,6 +211,9 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
     away.current = outside;
     if (outside) cancel.current?.();
   }, [outside]);
+  // As the page goes, locked say, so does the dialog, unanswered: what waits for the answer has an edit to save, maybe.
+  const gone = useEffectEvent(() => cancel.current?.());
+  useEffect(() => () => gone(), []);
   const close = () => show(null);
   const act = () => {
     close();
@@ -603,7 +610,7 @@ function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, childre
 
 /** Says what a button without words does, in a bubble on hovering it with a mouse; also its name for
  * screen readers. */
-export function Tip({ label, children }: { label: string; children: ReactElement }) {
+export function Tip({ label, keys, children }: { label: string; keys?: string; children: ReactElement }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   return (
@@ -619,6 +626,7 @@ export function Tip({ label, children }: { label: string; children: ReactElement
       <Tooltip.Portal container={root}>
         <Tooltip.Content className="tip" sideOffset={6} collisionBoundary={safe} collisionPadding={8}>
           {label}
+          {keys && <kbd>{keys}</kbd>}
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>

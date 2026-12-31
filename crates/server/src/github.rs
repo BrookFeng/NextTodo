@@ -3,13 +3,15 @@
 //! only counted waits for what the hour has to spare. Packages
 //! are downloaded from the website, which is not a call of the API, or else from the mirror; when the API turns the
 //! server away for the hour, files come from where GitHub serves them as they are, and the latest release's tag
-//! from the website.
+//! from the website. Out of GitHub's reach, the list, the blocklist and the latest releases come from the index the
+//! mirror has, signed.
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use minisign_verify::{PublicKey, Signature};
 use nexttodo_core::model::{MAX_FILE_SIZE, PluginId};
 use nexttodo_core::tr;
 use serde::Deserialize;
@@ -23,6 +25,17 @@ use crate::plugins::Counted;
 pub const LIST: &str = "JunieXD/nexttodo-plugins";
 /// Where the mirror of the plugins' packages has the releases' files (docs/design/plugins/install.md#镜像).
 const MIRROR: &str = "https://atomgit.com/JunieXD/nexttodo-plugins/releases/download";
+/// The public half of the key the mirror's indexes are signed with, minisign's: the other is on the maintainer's server
+/// alone (deploy/mirror.sh).
+const INDEX_KEY: &str = "RWRudC1pbmRleLE1tKEUbebs6muUPhLYWdM9BNLc3Ly+n5eGmumhTSER";
+/// The mirror has an index for each of these, in seconds, in a release tagged by when it starts, in UTC,
+/// `index-2026-12-30T06` (deploy/mirror/mirror.py).
+const INDEX_EVERY: i64 = 6 * 3600;
+/// An index as old as this isn't taken: it would lack what was turned off since.
+const INDEX_LASTS: i64 = 3 * 24 * 3600;
+
+/// How long GitHub is passed over once it was out of reach, what the mirror has being asked of it first.
+const PASSED_OVER: Duration = Duration::from_secs(10 * 60);
 
 const A_DAY: Duration = Duration::from_secs(24 * 3600);
 /// How long the list is kept: a plugin merged into it shows within this.
@@ -42,11 +55,15 @@ pub struct GitHub {
     web: String,
     /// `MIRROR`.
     mirror: String,
+    /// `INDEX_KEY`.
+    key: PublicKey,
     agent: ureq::Agent,
     /// What it answered, by what was asked.
     kept: Mutex<HashMap<String, Answer>>,
     /// What the API said it allows more this hour, and when it allows more again; none before it said.
     left: Mutex<Option<Left>>,
+    /// Until when GitHub is passed over.
+    away: Mutex<Option<Instant>>,
     /// Asked from the user's own device, in local mode, rather than from a server.
     on_device: bool,
 }
@@ -80,6 +97,38 @@ pub struct Package {
     pub url: String,
     /// `sha256:<hex>`, as the API tells it: none from the website, or for one uploaded before GitHub kept it.
     pub digest: Option<String>,
+}
+
+/// The mirror's index, `made` by the job there, in seconds.
+#[derive(Deserialize)]
+struct Index {
+    made: i64,
+    /// `plugins.json` and `blocked.json` as they were.
+    list: String,
+    blocked: String,
+    /// The latest releases with packages the mirror has, by the plugins' IDs.
+    latest: HashMap<String, Indexed>,
+}
+
+#[derive(Deserialize)]
+struct Indexed {
+    tag: String,
+    #[serde(with = "rfc3339")]
+    published_at: i64,
+    notes: String,
+    url: String,
+    digest: String,
+}
+
+impl Indexed {
+    fn release(&self) -> Release {
+        Release {
+            tag: self.tag.clone(),
+            published_at: Some(self.published_at),
+            notes: self.notes.clone(),
+            package: Some(Package { url: self.url.clone(), digest: Some(self.digest.clone()) }),
+        }
+    }
 }
 
 /// A release as the API tells it.
@@ -151,7 +200,7 @@ impl From<Refused> for ApiError {
 
 impl Default for GitHub {
     fn default() -> Self {
-        GitHub::at("https://api.github.com", "https://raw.githubusercontent.com", "https://github.com", MIRROR)
+        GitHub::at("https://api.github.com", "https://raw.githubusercontent.com", "https://github.com", MIRROR, INDEX_KEY)
     }
 }
 
@@ -161,19 +210,22 @@ impl GitHub {
         GitHub { on_device: true, ..GitHub::default() }
     }
 
-    /// What stands in for GitHub at `base`, answering for its API, its files and its website, which ask for
-    /// paths of their own.
-    pub fn stand_in(base: &str) -> Self {
-        GitHub::at(base, base, base, &format!("{base}/mirror"))
+    /// What stands in for GitHub at `base`, answering for its API, its files, its website and the mirror, which ask for
+    /// paths of their own; the mirror's indexes signed with `key`'s other half, should it have any.
+    pub fn stand_in(base: &str, key: Option<&str>) -> Self {
+        GitHub::at(base, base, base, &format!("{base}/mirror"), key.unwrap_or(INDEX_KEY))
     }
 
-    fn at(api: &str, raw: &str, web: &str, mirror: &str) -> Self {
+    fn at(api: &str, raw: &str, web: &str, mirror: &str, key: &str) -> Self {
         let agent = ureq::Agent::config_builder()
             .tls_config(crate::tls::ureq())
             .middleware(crate::proxy::by_system)
             .http_status_as_error(false)
-            .timeout_connect(Some(Duration::from_secs(30)))
-            .timeout_per_read(Some(Duration::from_secs(60)))
+            // One silent for so long is taken for one that won't get through: there is the mirror.
+            .timeout_resolve(Some(Duration::from_secs(10)))
+            .timeout_connect(Some(Duration::from_secs(10)))
+            .timeout_recv_response(Some(Duration::from_secs(10)))
+            .timeout_per_read(Some(Duration::from_secs(20)))
             .build()
             .into();
         GitHub {
@@ -181,15 +233,64 @@ impl GitHub {
             raw: raw.into(),
             web: web.into(),
             mirror: mirror.into(),
+            key: PublicKey::from_base64(key).expect("the indexes' key is minisign's"),
             agent,
             kept: Mutex::default(),
             left: Mutex::default(),
+            away: Mutex::default(),
             on_device: false,
         }
     }
 
     /// The latest release of `repo` now: one just published is what its author wants installed.
     pub fn release(&self, repo: &PluginId) -> Result<Release, ApiError> {
+        self.or_mirrored(|| self.released(repo), |index| index.latest.get(repo.as_str()).map(Indexed::release))
+    }
+
+    /// What `ask` gets of GitHub, or else, where it can't be got there, `find` in the mirror's index: in the index first
+    /// while GitHub is passed over.
+    fn or_mirrored<T>(&self, ask: impl FnOnce() -> Result<T, ApiError>, find: impl Fn(&Index) -> Option<T>) -> Result<T, ApiError> {
+        let mirrored = || self.index().as_ref().and_then(&find);
+        let away = self.away();
+        if away && let Some(found) = mirrored() {
+            return Ok(found);
+        }
+        ask().or_else(|e| if away || e.code() == "not_found" { Err(e) } else { mirrored().ok_or(e) })
+    }
+
+    /// Whether GitHub was out of reach a while ago, and is passed over.
+    pub fn away(&self) -> bool {
+        self.away.lock().unwrap_or_else(PoisonError::into_inner).is_some_and(|until| until > Instant::now())
+    }
+
+    /// The mirror's latest index, none that can be read or taken.
+    fn index(&self) -> Option<Index> {
+        let read = self.kept("index", LIST_KEPT, || self.signed_index().map_err(ApiError::upstream)).map_err(|e| e.describe());
+        read.and_then(|body| serde_json::from_slice(&body).map_err(|e| e.to_string()))
+            .inspect_err(|e| tracing::warn!(error = %e, "the mirror's index not read"))
+            .ok()
+    }
+
+    /// What is under the four lines of the signature in the mirror's latest index, which is one by its key and not old. That
+    /// of these hours comes some time after they start.
+    fn signed_index(&self) -> Result<Vec<u8>, String> {
+        let now = jiff::Timestamp::now().as_second();
+        for back in 0..=INDEX_LASTS / INDEX_EVERY {
+            let of = jiff::Timestamp::from_second((now / INDEX_EVERY - back) * INDEX_EVERY).map_err(|e| e.to_string())?;
+            let url = format!("{}/index-{}/index", self.mirror, of.strftime("%Y-%m-%dT%H"));
+            let Some(signed) = self.fetch(&url).map_err(|e| e.to_string())?.map_err(|e| e.describe())? else { continue };
+            let (at, _) = signed.iter().enumerate().filter(|(_, b)| **b == b'\n').nth(3).ok_or("no signature")?;
+            let signature = str::from_utf8(&signed[..at]).map_err(|e| e.to_string())?;
+            let body = &signed[at + 1..];
+            self.key.verify(body, &Signature::decode(signature).map_err(|e| e.to_string())?, false).map_err(|e| e.to_string())?;
+            let made = serde_json::from_slice::<Index>(body).map_err(|e| e.to_string())?.made;
+            return if now - made > INDEX_LASTS { Err("too old".into()) } else { Ok(body.to_vec()) };
+        }
+        Err("none for days".into())
+    }
+
+    /// The latest release of `repo` as GitHub has it.
+    fn released(&self, repo: &PluginId) -> Result<Release, ApiError> {
         let r: Released = match self.api(&format!("/repos/{}/releases/latest", repo.as_str()), JSON) {
             Ok(body) => json(&body)?,
             Err(Refused::Limited(_)) => return self.tagged(repo),
@@ -227,13 +328,19 @@ impl GitHub {
     }
 
     pub fn repository(&self, repo: &PluginId) -> Result<Repository, ApiError> {
+        // The mirror has nothing of it: said at once.
+        if self.away() {
+            return Err(ApiError::github_unreachable(self.on_device));
+        }
         let path = format!("/repos/{}", repo.as_str());
         json(&self.kept(&path, A_DAY, || Ok(self.api(&path, JSON)?))?)
     }
 
     /// The community list.
     pub fn listed(&self) -> Result<Arc<[u8]>, ApiError> {
-        self.kept("plugins.json", LIST_KEPT, || self.listed_file("plugins.json"))
+        self.kept("plugins.json", LIST_KEPT, || {
+            self.or_mirrored(|| self.listed_file("plugins.json"), |index| Some(index.list.clone().into()))
+        })
     }
 
     /// What plugin `repo` counts now (docs/design/plugins/install.md): its stars, the downloads of `plugin.zip`
@@ -269,58 +376,47 @@ impl GitHub {
 
     /// The blocklist now: a version added to it is not to be installed from then on.
     pub fn blocklist(&self) -> Result<Vec<u8>, ApiError> {
-        self.listed_file("blocked.json")
+        self.or_mirrored(|| self.listed_file("blocked.json"), |index| Some(index.blocked.clone().into()))
     }
 
-    /// Plugin `repo`'s package `p` of its release `tag`: from GitHub, or should that fail, from the mirror when the
-    /// API told what the package is, the copy checked by it (docs/design/plugins/install.md#镜像); none when there is
-    /// none.
+    /// Plugin `repo`'s package `p` of its release `tag`: from GitHub, or should that fail or be passed over, from the mirror
+    /// when it is known what the package is, the copy checked by it (docs/design/plugins/install.md#镜像); none when there
+    /// is none.
     pub fn package(&self, repo: &PluginId, tag: &str, p: &Package) -> Result<Option<Vec<u8>>, ApiError> {
         let Some(digest) = &p.digest else { return self.download(&p.url) };
-        // As the server's upgrade does: one stopping for 20 s is taken for one that won't get through.
-        let hurried = self
-            .agent
-            .get(&p.url)
-            .config()
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_per_read(Some(Duration::from_secs(20)))
-            .build();
         // Not found on GitHub, which lists it, is a failure too.
-        let got = self.fetch(hurried);
-        if let Ok(Some(_)) = got {
-            return got;
+        let got = (!self.away()).then(|| self.download(&p.url));
+        if let Some(Ok(Some(zip))) = got {
+            return Ok(Some(zip));
         }
         let mirrored = format!("{}/{}--{tag}/plugin.zip", self.mirror, repo.as_str().replace('/', "--"));
-        match self.download(&mirrored) {
-            Ok(Some(zip)) if crate::upgrade::matches(digest, Sha256::new_with_prefix(&zip)) => Ok(Some(zip)),
-            Ok(Some(_)) => {
+        match self.fetch(&mirrored) {
+            Ok(Ok(Some(zip))) if crate::upgrade::matches(digest, Sha256::new_with_prefix(&zip)) => Ok(Some(zip)),
+            Ok(Ok(Some(_))) => {
                 tracing::warn!(plugin = repo.as_str(), tag, "the mirror's package is not GitHub's");
                 Err(ApiError::upstream(tr!("镜像中的插件包与 GitHub 上的不一致")))
             }
             // Not mirrored yet, or out of reach too.
-            _ => got,
+            _ => got.unwrap_or_else(|| self.download(&p.url)),
         }
     }
 
-    /// The package at `url`, no bigger than any file is; none when there is none there.
+    /// The package at `url` on GitHub, no bigger than any file is; none when there is none there.
     pub fn download(&self, url: &str) -> Result<Option<Vec<u8>>, ApiError> {
-        self.fetch(self.agent.get(url))
+        self.fetch(url).map_err(|e| self.unreachable(&e))?
     }
 
-    /// What `req` gets, no bigger than any file is; none when there is none there.
-    fn fetch(&self, req: ureq::RequestBuilder<ureq::typestate::WithoutBody>) -> Result<Option<Vec<u8>>, ApiError> {
-        let res = req.call().map_err(|e| self.unreachable(&e))?;
+    /// The package at `url`, no bigger than any file is; none when there is none there; what went wrong on the way apart.
+    fn fetch(&self, url: &str) -> Result<Result<Option<Vec<u8>>, ApiError>, ureq::Error> {
+        let res = self.agent.get(url).call()?;
         match res.status().as_u16() {
             200..=299 => {}
-            404 => return Ok(None),
-            status => return Err(failed(status)),
+            404 => return Ok(Ok(None)),
+            status => return Ok(Err(failed(status))),
         }
         let mut bytes = Vec::new();
-        res.into_body().as_reader().take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes).map_err(|e| self.unreachable(&e))?;
-        if bytes.len() > MAX_FILE_SIZE as usize {
-            return Err(ApiError::too_large());
-        }
-        Ok(Some(bytes))
+        res.into_body().as_reader().take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes)?;
+        Ok(if bytes.len() > MAX_FILE_SIZE as usize { Err(ApiError::too_large()) } else { Ok(Some(bytes)) })
     }
 
     /// File `path` of the community list's repository as it is now: from the API, which servers in mainland China
@@ -375,6 +471,7 @@ impl GitHub {
 
     fn unreachable(&self, e: &dyn std::fmt::Display) -> ApiError {
         tracing::warn!(error = %e, "GitHub unreachable");
+        *self.away.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now() + PASSED_OVER);
         ApiError::github_unreachable(self.on_device)
     }
 

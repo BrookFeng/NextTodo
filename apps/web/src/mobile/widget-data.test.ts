@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
 import type { FilterDue } from "../api/types/FilterDue";
 import type { Folder } from "../api/types/Folder";
+import type { Plugin } from "../api/types/Plugin";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "../domain/board";
 import { widgetAgenda, widgetLists } from "./widget-data";
-import { ALL, type WidgetFilter, chosenFilter, showingPage } from "../next-filter";
+import { ALL, type WidgetFilter, chosenFilter, showing } from "../next-filter";
 import { emptySnapshot } from "../domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -121,15 +122,15 @@ test("a “接下来” widget lists what is to be made within the days picked, 
   expect(list()).toEqual([["交报告", "买菜", "写初稿", "订机票", "体检", "读书"], {}]);
 });
 
-test("the “接下来” widget has a repeating task done today too, with the day to list it again, tomorrow, where set so", () => {
+test("the “接下来” widget has a repeating task done today with the day to list it again, tomorrow, whatever is set, but for the days to come", () => {
   const daily = { date: "2026-11-21", repeat: { every: 1, unit: "day", from: "due" } } as const;
   const tasks = [task(1, "背单词", { due: daily, completions: { count: 2, last: "2026-11-20" } }), task(2, "买菜", { due: { date: "2026-11-21" } })];
   const listed = (rest_repeats: boolean, due?: FilterDue) => {
     const board = new Board({ ...emptySnapshot(), tasks, prefs: { rest_repeats } }, { today: "2026-11-20" }, ME);
     return widgetLists(board, [{ id: 1, kind: "next", filter: chosenFilter({ ...ALL, due }) }], [])[0].tasks!.map((t) => [t.title, "back_on" in t ? t.back_on : undefined]);
   };
-  expect(listed(true)).toEqual([["背单词", "2026-11-21"], ["买菜", undefined]]);
-  for (const now of [listed(true, "week"), listed(false)]) expect(now).toEqual([["背单词", undefined], ["买菜", undefined]]);
+  for (const now of [listed(true), listed(false)]) expect(now).toEqual([["背单词", "2026-11-21"], ["买菜", undefined]]);
+  for (const now of [listed(true, "week"), listed(false, "tomorrow")]) expect(now).toEqual([["背单词", undefined], ["买菜", undefined]]);
 });
 
 test("a “接下来” widget showing a filter's page lists what can be done, then what can't yet, by its name; nothing once it is gone", () => {
@@ -141,13 +142,36 @@ test("a “接下来” widget showing a filter's page lists what can be done, t
   };
   const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
   const shown = (page: string) => {
-    const [{ tasks, tasks_switch, filter, ...asks }] = widgetLists(board, [{ id: 1, kind: "next", filter: showingPage(page) }], []);
-    expect([filter, tasks_switch]).toEqual([showingPage(page), { folders: [] }]);
+    const [{ tasks, tasks_switch, filter, ...asks }] = widgetLists(board, [{ id: 1, kind: "next", filter: showing({ page }) }], []);
+    expect([filter, tasks_switch]).toEqual([showing({ page }), { folders: [] }]);
     return [tasks!.map((t) => [t.title, "waiting" in t]), asks];
   };
   expect(shown("p1")).toEqual([[["买菜", false], ["做饭", true]], { page: { id: "p1", name: "家里", adds: true } }]);
   expect(shown("p2")).toEqual([[["做饭", true]], { page: { id: "p2", name: "卡住的", adds: false } }]);
   expect(shown("p3")).toEqual([[], { page: { id: "p3" } }]);
+});
+
+test("a “接下来” widget showing a plugin's card lists its tasks as the plugin has them, by its title; nothing once it is gone", () => {
+  const card = { plugin: "file/p", name: "today", title: "今天", text: "3 项", tasks: [id(3), id(2), id(1), id(4), id(5), id(9)] };
+  const snapshot: Snapshot = {
+    ...emptySnapshot(),
+    folders: [{ ...folder(10, "课程表"), plugin: { id: "file/p", access: "view" } }],
+    tasks: [task(1, "买菜", {}), task(2, "做饭", {}), task(3, "交报告", { due: { date: "2026-11-12" }, paused: true }), task(4, "洗碗", { done_at: 1 }), task(5, "上课", { folder_id: id(10) })],
+    dependencies: [{ before: id(1), after: id(2), created_at: 0 }],
+    plugin_cards: [card],
+  };
+  const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
+  const shown = (name: string, plugins: string[]) => {
+    const kept = showing({ card: { plugin: "file/p", name } });
+    const [{ tasks, tasks_switch, filter, ...asks }] = widgetLists(board, [{ id: 1, kind: "next", filter: kept }], plugins.map((id) => ({ id }) as Plugin));
+    expect([filter, tasks_switch]).toEqual([kept, { folders: [] }]);
+    return [tasks!.map((t) => [t.title, "waiting" in t, !("editable" in t), t.due]), asks];
+  };
+  const page = { id: "today", plugin: "file/p" };
+  // Paused, one has no deadline to make.
+  expect(shown("today", ["file/p"])).toEqual([[["交报告", true, true, null], ["做饭", true, true, null], ["买菜", false, true, null], ["上课", false, false, null]], { page: { ...page, name: "今天", adds: false } }]);
+  expect(shown("today", [])).toEqual([[], { page }]);
+  expect(shown("gone", ["file/p"])).toEqual([[], { page: { ...page, id: "gone" } }]);
 });
 
 test("a widget can be switched to the folders picked, or those in the only one, but not to those it leaves out", () => {

@@ -253,6 +253,19 @@ pub struct NextArgs {
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签（--json 时）"))]
     #[serde(skip_serializing_if = "unset")]
     pub plugins: Vec<String>,
+    #[arg(
+        long,
+        num_args = 2,
+        value_names = [tr!("插件 ID"), tr!("名字")],
+        help = tr!("列出插件的一张卡片带的事项，按插件给的先后，还不能做的也列出；名字见 cards --json，不能与筛选条件一起使用")
+    )]
+    #[serde(serialize_with = "card")]
+    pub card: Option<Vec<String>>,
+}
+
+/// A card by its plugin and its name, as the tools take it.
+fn card<S: Serializer>(card: &Option<Vec<String>>, s: S) -> Result<S::Ok, S::Error> {
+    card.as_ref().map(|of| json!({ "plugin": of[0], "name": of[1] })).serialize(s)
 }
 
 #[derive(Args, Serialize)]

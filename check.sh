@@ -182,6 +182,15 @@ rules() {
     echo "不用 app-region：Windows 上会让窗口卡住，拖动见 apps/web/src/title-bar.ts"
     bad=1
   fi
+  # A device that syncs through a drive leaves out what it doesn't know of a newer one's changes, unless their format is newer too
+  # (docs/local.md): with what changes are made of other than in the last release, it is another.
+  local last op=apps/web/src/api/types/Op.schema.json format=crates/server/src/drive/commit.rs shape='del(.. | .description?)'
+  last=$(git describe --tags --abbrev=0 --match 'v*' 2> /dev/null || true)
+  if [[ -n $last && $(git show "$last:$format" | grep 'const FORMAT') == "$(grep 'const FORMAT' $format)" ]] &&
+    ! diff <(git show "$last:$op" | jq -S "$shape") <(jq -S "$shape" $op) > /dev/null; then
+    echo "改动的结构（$op）和 $last 不同，网盘提交的格式也要加一版：$format 的 FORMAT，写进 docs/local.md"
+    bad=1
+  fi
   return $bad
 }
 

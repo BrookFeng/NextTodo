@@ -59,7 +59,8 @@ NAS 的 Docker 里搜索 `juniexd/nexttodo` 能找到 NextTodo 的镜像；只�
 
    拉取很慢的，把 `image:` 和 `NEXTTODO_IMAGE:` 两行里的 `ghcr.io/juniexd/nexttodo:latest` 都换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`；在设置里升级时也从那里下载。
 3. 只在局域网里用、不配反向代理的，把 `ports` 一行开头的 `127.0.0.1:` 删掉，再按[直接用 HTTP](#http) 访问。
-4. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
+4. 群晖上，把配置末尾 `logging:` 那一行和它下面的 4 行删掉：Container Manager 只显示它自己那种日志，留着这几行，“日志”里什么都没有。
+5. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
 
 之后在容器的“日志”里找设置码，见[第 3 步](#account)。
 
@@ -360,6 +361,12 @@ docker compose exec nexttodo /nexttodo-server delete-user bob
 
 2. 运行 `docker compose up -d` 让它生效。
 3. 在 App 的“设置 → AI 整理”里，保存位置选“同步到服务器”。
+
+“同步到服务器”是灰的，说明服务器没读到密钥。看启动日志里最后写着 `listening` 的那一行（`docker compose logs nexttodo | grep listening`，NAS 上在容器的“日志”里），`secret_key=false` 就是没读到（1.9 起写有这一项）。依次检查：
+
+- 改完 `.env` 要用 `docker compose up -d`，不能用 `docker compose restart`，它不重新读设置；在 NAS 或面板里要重新构建项目，不是重启容器。
+- `.env` 和 `compose.yaml` 在同一个文件夹里，文件名前面有点，后面没有 `.txt`。
+- `compose.yaml` 的 `environment:` 下面有 `NEXTTODO_SECRET_KEY: ${NEXTTODO_SECRET_KEY:-}` 这一行，没有的补上。不方便用 `.env` 的，直接把冒号后面换成密钥。
 
 服务器用这个密钥加密保存大家的 API 密钥。`.env` 文件要保管好；换掉或丢了它，已保存的 API 密钥就解不开，要重新填写。
 

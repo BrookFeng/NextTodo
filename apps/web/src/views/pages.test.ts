@@ -1,143 +1,155 @@
 import { afterEach, expect, test } from "vitest";
-import { MORE, PAGES, TAB, arranged, arrangedAs, joinsBar, keyAt, panelKey, placesOf, putAt, spotAfter, takeOverPages } from "./page-order";
+import { KEPT, type KeptTabs, MORE, SIDEBAR, TABS, arranged, arrangedAs, behindAs, keyAt, panelKey, placesOf, putAt, spotAfter, tabsOf, takeOverPages } from "./page-order";
 
-const own = ["next", "calendar", "folders", "settings"];
-// A computer's sidebar has 设置 at its foot, whatever the order.
-const wide = own.slice(0, 3);
-const kept = (k: { bar?: string[]; order?: string[] } = {}) => ({ order: [], hidden: [], ...k });
+const own = ["next", "done", "calendar", "folders", "settings"];
+// The sidebar has 设置 at its foot, whatever the order.
+const side = own.slice(0, 4);
+/** The tab bar's pages of those `here`, all shown but those `hidden` and `off`, for it kept as `k`. */
+const tabs = (k: Partial<KeptTabs>, here: string[], off: string[] = []) => {
+  const kept = { ...TABS, ...k };
+  return tabsOf(kept, [...own, ...here], (p) => !kept.hidden.includes(p) && !off.includes(p));
+};
 
 afterEach(() => localStorage.clear());
 
-test("the plugins' and the filters' pages are behind 更多, the newest last, behind those put in order", () => {
-  const here = [...own, "a/x main", "b/y main", "filter 1"];
-  const bar = ["next", "calendar", "folders", TAB, "settings"];
-  expect(arranged(kept(), here, false)).toEqual({ bar, more: ["a/x main", "b/y main", "filter 1"], tab: true, past: [] });
-  expect(arranged(kept({ order: ["filter 1", "a/x main"] }), here, false).more).toEqual(["filter 1", "a/x main", "b/y main"]);
-  expect(arranged(kept(), [...wide, "a/x main"], true)).toMatchObject({ bar: ["next", "calendar", MORE, "folders"], more: ["a/x main"] });
+test("the plugins' and the filters' pages are in 更多 of either place, the newest last, behind those put in order", () => {
+  const here = ["a/x main", "b/y main", "filter 1"];
+  expect(tabs({}, here)).toMatchObject({ first: ["next", "calendar", "folders", MORE, "settings"], more: ["done", ...here], on: true, past: [] });
+  expect(tabs({ order: ["filter 1", "a/x main"] }, here).more).toEqual(["filter 1", "a/x main", "done", "b/y main"]);
+  expect(arranged(SIDEBAR, [...side, ...here])).toEqual({ first: ["next", "done", "calendar", MORE, "folders"], more: here });
 });
 
-test("till turned on or off, the tab bar has 更多 for a plugin's page shown, not for the filters' or a panel", () => {
-  const tab = (here: string[], k = {}) => arranged({ ...kept(), ...k }, [...own, ...here], false).tab;
-  expect(tab(["a/x main"])).toBe(true);
-  expect(tab(["filter 1", panelKey("a/x mini")])).toBe(false);
-  expect(tab(["a/x main"], { hidden: ["a/x main"] })).toBe(false);
-  expect(tab(["a/x main"], { tab: false })).toBe(false);
-  expect(tab(["filter 1"], { tab: true })).toBe(true);
+test("till turned on or off, the tab bar has 更多 for a plugin's page shown, not for the filters'", () => {
+  const on = (here: string[], k: Partial<KeptTabs> = {}) => tabs(k, here).on;
+  expect(on(["a/x main"])).toBe(true);
+  expect(on(["filter 1"])).toBe(false);
+  expect(on(["a/x main"], { hidden: ["a/x main"] })).toBe(false);
+  expect(on(["a/x main"], { more: false })).toBe(false);
+  expect(on(["filter 1"], { more: true })).toBe(true);
 });
 
-test("on a full tab bar 更多 takes the place of the last page of a plugin or a filter, first behind it, and gives it back turned off", () => {
-  // As 1.3 kept it, which had no 更多 on the tab bar.
-  const k = kept({ bar: ["filter 1", "next", "calendar", MORE, "folders", "settings"], order: ["a/x main"] });
-  const here = [...own, "filter 1", "a/x main"];
-  expect(arranged(k, here, false)).toEqual({ bar: [TAB, "next", "calendar", "folders", "settings"], more: ["filter 1", "a/x main"], tab: true, past: ["filter 1"] });
-  expect(arranged({ ...k, tab: false }, here, false)).toMatchObject({ bar: ["filter 1", "next", "calendar", "folders", TAB, "settings"], more: ["a/x main"], past: [] });
-  // Room for it: before 设置, nothing else moved.
-  expect(arranged(kept({ bar: ["next", "filter 1", MORE, "settings"], order: ["calendar", "folders", "a/x main"] }), here, false)).toMatchObject({ bar: ["next", "filter 1", TAB, "settings"], past: [] });
+test("更多 on a tab bar without room for it takes the place of the last page of a plugin or a filter, or of 已完成", () => {
+  const first = ["next", "calendar", "filter 1", "folders", MORE, "settings"];
+  expect(tabs({ first }, ["filter 1", "a/x main"])).toMatchObject({ first: ["next", "calendar", "folders", MORE, "settings"], more: ["filter 1", "done", "a/x main"], on: true, past: ["filter 1"] });
+  expect(tabs({ first: ["next", "done", "calendar", "folders", MORE, "settings"], hidden: [] }, ["a/x main"]).past).toEqual(["done"]);
 });
 
-test("a page moved off the tab bar is where it was put; one of a plugin off keeps its place", () => {
-  const here = [...own, "a/x main"];
-  const k = kept({ bar: ["gone/p main", "a/x main", MORE, "folders", TAB, "settings"], order: ["next", "calendar"] });
-  expect(arranged(k, here, false)).toMatchObject({ bar: ["a/x main", "folders", TAB, "settings"], more: ["next", "calendar"], tab: false });
-  expect(arranged(k, [...here, "gone/p main"], false).bar).toEqual(["gone/p main", "a/x main", "folders", TAB, "settings"]);
+test("the pages behind 更多 sorted, the one it took the place of still has its own on the tab bar, unless it was moved among them", () => {
+  const kept = { ...TABS, first: ["next", "done", "calendar", "folders", MORE, "settings"], hidden: ["b/y main"] };
+  const here = [...own, "a/x main", "b/y main", "c/z main"];
+  const at = tabsOf(kept, here, (k) => !kept.hidden.includes(k));
+  expect(at.more).toEqual(["done", "a/x main", "b/y main", "c/z main"]);
+  expect(behindAs(kept, here, at, ["done", "c/z main", "a/x main"])).toEqual({ first: kept.first, order: ["done", "c/z main", "b/y main", "a/x main"] });
+  expect(behindAs(kept, here, at, ["a/x main", "done", "c/z main"])).toEqual({ first: ["next", "calendar", "folders", MORE, "settings"], order: ["a/x main", "done", "b/y main", "c/z main"] });
 });
 
-test("a plugin back on finding the tab bar full puts its page first of the others", () => {
-  const k = { ...kept({ bar: ["next", "a/x main", "filter 1", "folders", MORE, TAB, "settings", "b/y main"], order: ["calendar"] }), tab: false };
-  expect(arranged(k, [...own, "a/x main", "filter 1", "b/y main"], false)).toMatchObject({ bar: ["next", "a/x main", "filter 1", "folders", TAB, "settings"], more: ["b/y main", "calendar"] });
+test("a page fits on the tab bar while that shows fewer than five, of which are neither those hidden or off nor 更多 with none behind it", () => {
+  const first = ["next", "calendar", "folders", "filter 1", MORE, "settings"];
+  const fits = (key: string, k: Partial<KeptTabs>, here: string[], off?: string[]) => tabs(k, here, off).fits(key);
+  expect(fits("done", { first, more: false }, ["filter 1"])).toBe(false);
+  expect(fits("done", { first, more: false, hidden: ["calendar", "done"] }, ["filter 1"])).toBe(true);
+  expect(fits("done", { first, more: false }, ["filter 1"], ["next"])).toBe(true);
+  expect(fits("done", { more: true }, [])).toBe(true);
+  expect(fits("done", {}, ["a/x main"])).toBe(false);
+  // The only one behind 更多, which goes as it comes on.
+  expect(fits("a/x main", {}, ["a/x main"])).toBe(true);
+  expect(fits("a/x main", {}, ["a/x main", "b/y main"])).toBe(false);
 });
 
-test("the sidebar takes any number of pages, of which a narrow window's tab bar has the first it has room for", () => {
-  const pages = ["filter 1", "filter 2", "a/x main"];
-  const now = arrangedAs(kept(), [...wide, ...pages], { bar: ["next", ...pages, "calendar", MORE, "folders"], more: [] });
-  expect(arranged(kept(now), [...wide, ...pages], true)).toMatchObject({ bar: ["next", ...pages, "calendar", MORE, "folders"], more: [] });
-  expect(arranged(kept(now), [...own, ...pages], false)).toMatchObject({ bar: ["next", "calendar", "folders", TAB, "settings"], more: pages });
+test("a plugin back on finding the tab bar full puts the last page that isn't NextTodo's own first of the others", () => {
+  const first = ["next", "a/x main", "filter 1", "folders", MORE, "settings", "b/y main"];
+  expect(tabs({ first, order: ["calendar"], more: false }, ["a/x main", "filter 1", "b/y main"])).toMatchObject({ first: ["next", "a/x main", "filter 1", "folders", MORE, "settings"], more: ["b/y main", "calendar", "done"] });
+  expect(tabs({ first, order: ["calendar"], more: true }, ["a/x main", "filter 1", "b/y main"]).more.slice(0, 2)).toEqual(["filter 1", "b/y main"]);
 });
 
-test("arranged on a computer, what it doesn't list keeps its place, and the folders are in the sidebar wherever the tab bar has them", () => {
-  const k = kept({ bar: ["settings", TAB, "next", MORE, "calendar"], order: ["folders", "a/x main"] });
-  const here = [...wide, "a/x main"];
-  expect(arranged(k, here, true)).toMatchObject({ bar: ["next", MORE, "calendar", "folders"], more: ["a/x main"] });
-  const now = arrangedAs(k, here, { bar: ["next", "a/x main", MORE, "calendar", "folders"], more: [] });
-  expect(now).toEqual({ bar: [TAB, "next", "a/x main", MORE, "calendar", "folders", "settings"], order: [] });
-});
-
-test("arranged on a phone, the sidebar's 更多 stays before what it was before for a window turned wide", () => {
-  const here = [...own, "filter 1"];
-  expect(arrangedAs(kept(), here, { bar: [TAB, "next", "filter 1", "calendar", "folders"], more: ["settings"] }).bar).toEqual([TAB, "next", "filter 1", "calendar", MORE, "folders"]);
-  expect(arrangedAs(kept(), here, { bar: ["next", TAB], more: ["calendar", "folders", "filter 1", "settings"] }).bar).toEqual(["next", TAB, MORE]);
+test("arranged anew, a page not here keeps its place, after the others", () => {
+  const kept = { first: ["gone/p main", "next", MORE, "folders"], order: ["gone/q main", "calendar"], hidden: [] };
+  expect(arranged(kept, side)).toEqual({ first: ["next", MORE, "folders"], more: ["calendar", "done"] });
+  expect(arrangedAs(kept, side, { first: ["calendar", MORE, "folders"], more: ["next", "done"] })).toEqual({ first: ["calendar", MORE, "folders", "gone/p main"], order: ["next", "done", "gone/q main"] });
 });
 
 // The settings' rows: the first part's heading (0), its pages, the other heading, the others; places in the rows without the one dragged.
-const others = ["a/x main", "filter 2"];
+const more = ["a/x main", "filter 2"];
 
-test("a page goes anywhere, over the first heading too, and 更多 stays in the first part", () => {
-  expect(placesOf(["next", "folders", MORE], others, 3, true, false)).toEqual([0, 1, 2, 3]);
-  expect(placesOf(["next", "folders", TAB], others, 3, false, true)).toEqual([0, 1, 2, 3]);
-  expect(placesOf(["next", "folders", "settings"], others, 1, false, true)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+test("a page goes anywhere, over the first heading too; 更多 stays in the first part, and the tree of folders in the sidebar's", () => {
+  expect(placesOf("sidebar", { first: ["next", "folders", MORE], more }, 1, true)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+  expect(placesOf("sidebar", { first: ["next", "folders", MORE], more }, 3, true)).toEqual([0, 1, 2, 3]);
+  expect(placesOf("sidebar", { first: ["next", MORE, "folders"], more }, 3, true)).toEqual([0, 1, 2, 3]);
+  expect(placesOf("tabs", { first: ["next", MORE, "folders"], more }, 3, true)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 });
 
-test("a page goes on to the tab bar only while it has room, which 更多 takes while on, into the sidebar always", () => {
-  expect(placesOf(["next", TAB, "folders", "settings"], others, 6, false, true)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-  const full = ["next", "calendar", "folders", TAB, "settings"];
-  expect(placesOf(full, others, 7, false, true)).toEqual([7, 8]);
-  expect(placesOf(full, others, 7, false, false)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-  expect(placesOf(["next", "calendar", "filter 1", MORE, "folders"], others, 7, true, false)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+test("a page goes on to the tab bar only where it fits, one on it anywhere", () => {
+  const first = ["next", "calendar", "folders", MORE, "settings"];
+  expect(placesOf("tabs", { first, more }, 7, false)).toEqual([7, 8]);
+  expect(placesOf("tabs", { first, more }, 7, true)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(placesOf("tabs", { first, more }, 1, false)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
-test("a plugin's panel goes anywhere in the sidebar, never on the tab bar", () => {
-  const panel = panelKey("a/x mini");
-  const k = kept({ bar: ["next", panel, MORE, "folders", TAB, "settings"], order: ["calendar"] });
-  expect(arranged(k, [...wide, panel], true).bar).toEqual(["next", panel, MORE, "folders"]);
-  expect(arranged(k, [...own, panel], false)).toMatchObject({ bar: ["next", "folders", TAB, "settings"], more: ["calendar", panel] });
-  expect(placesOf(["next", "folders"], ["calendar", panel], 5, false, false)).toEqual([4, 5]);
-  expect(placesOf(["next", MORE, "folders"], [panel], 5, true, false)).toEqual([0, 1, 2, 3, 4, 5]);
+test("let go in the sidebar, a page goes after the one above it, in the same part, 更多's heading having its pages after it unless folded", () => {
+  const now = { first: ["next", "calendar", MORE, "folders"], more: ["a/x main", "b/y main"] };
+  const on = (key: string, after: string | undefined, folded = false) => putAt(now, key, spotAfter(after, now.more, folded));
+  expect(on("b/y main", "next")).toEqual({ first: ["next", "b/y main", "calendar", MORE, "folders"], more: ["a/x main"] });
+  expect(on("calendar", undefined).first.slice(0, 2)).toEqual(["calendar", "next"]);
+  expect(on("b/y main", MORE).more).toEqual(["b/y main", "a/x main"]);
+  expect(on("calendar", "a/x main")).toEqual({ first: ["next", MORE, "folders"], more: ["a/x main", "calendar", "b/y main"] });
+  expect(on("calendar", MORE, true).first).toEqual(["next", MORE, "calendar", "folders"]);
+  expect(on("next", "folders").first).toEqual(["calendar", MORE, "folders", "next"]);
 });
 
-test("the tree of folders stays out of 更多 in the sidebar", () => {
-  expect(placesOf(["next", MORE, "folders"], others, 3, true, false)).toEqual([0, 1, 2, 3]);
-});
-
-const from12 = (was: object, wide: boolean) => {
-  localStorage.setItem("nexttodo.pluginPages:me", JSON.stringify(was));
+/** What is kept of the two places after taking over `was`, kept by 1.8, or by 1.2 under its name. */
+const takenOver = (was: object, wide: boolean, name = "nexttodo.pages:") => {
+  localStorage.setItem(`${name}me`, JSON.stringify(was));
   takeOverPages(wide);
-  expect(localStorage).toHaveLength(1);
-  return JSON.parse(localStorage.getItem(`${PAGES}me`)!);
+  expect(localStorage).toHaveLength(2);
+  return { tabs: JSON.parse(localStorage.getItem(`${KEPT.tabs}me`)!), side: JSON.parse(localStorage.getItem(`${KEPT.sidebar}me`)!) };
 };
 
-test("let go in the sidebar, a page goes after the one above it, in the same part, 更多's heading having its pages after it", () => {
-  const now = { bar: ["next", "calendar", "folders", TAB, "settings"], more: ["a/x main", "b/y main"] };
-  const on = (key: string, after: string | undefined, wide = false, folded = false) => putAt(now, key, spotAfter(after, now.more, wide, folded));
-  expect(on("b/y main", "next")).toEqual({ bar: ["next", "b/y main", "calendar", "folders", TAB, "settings"], more: ["a/x main"] });
-  expect(on("calendar", undefined).bar.slice(0, 2)).toEqual(["calendar", "next"]);
-  expect(on("b/y main", MORE).more).toEqual(["b/y main", "a/x main"]);
-  expect(on("calendar", "a/x main")).toEqual({ bar: ["next", "folders", TAB, "settings"], more: ["a/x main", "calendar", "b/y main"] });
-  // Folded, the group takes it in on a phone, where nothing goes after it; on a computer it goes after the group.
-  expect(on("calendar", MORE, false, true).more[0]).toBe("calendar");
-  const computer = { bar: ["next", "calendar", MORE, "folders"], more: ["a/x main"] };
-  expect(putAt(computer, "calendar", spotAfter(MORE, computer.more, true, true)).bar).toEqual(["next", MORE, "calendar", "folders"]);
-  expect([joinsBar("a/x main", now.bar, false), joinsBar("a/x main", now.bar, true), joinsBar(panelKey("a/x mini"), now.bar, false)]).toEqual([true, false, false]);
+test("a phone that arranged both as one goes on with each as it was: the sidebar had the tab bar's first, then the others, the folders last", () => {
+  const was = { bar: ["filter 1", "folders", "next", "tab", "calendar", "more", "settings"], order: ["a/x main"], hidden: ["a/x main"], tab: true, last: "a/x main" };
+  expect(takenOver(was, false)).toEqual({
+    tabs: { first: ["filter 1", "folders", "next", MORE, "calendar", "settings"], order: ["a/x main"], hidden: ["a/x main", "done"], more: true, last: "a/x main" },
+    side: { first: ["filter 1", "next", "done", "calendar", MORE, "folders"], order: ["a/x main"], hidden: ["a/x main"] },
+  });
 });
 
-test("a computer arranged in 1.2, which had the tree of folders last whatever the order, goes on having it so", () => {
-  const was = { bar: ["next", "folders", "calendar", MORE, "settings"], order: ["a/x main"], hidden: ["a/x main"], last: null };
-  expect(from12(was, true)).toEqual({ order: was.order, hidden: was.hidden, bar: ["next", "calendar", MORE, "settings", "folders"] });
+test("a computer's sidebar goes on as it was, 更多 and the folders where they were put", () => {
+  const was = { bar: ["next", "tab", "folders", "more", "calendar"], order: ["filter 1", "settings"], hidden: [] };
+  expect(takenOver(was, true)).toEqual({
+    tabs: { first: ["next", MORE, "folders", "calendar"], order: ["filter 1", "settings"], hidden: ["done"] },
+    side: { first: ["next", "done", "folders", MORE, "calendar"], order: ["filter 1"], hidden: [] },
+  });
 });
 
-test("a phone arranged in 1.2 goes on as it was, 更多 where it was and showing the page it showed", () => {
-  const here = [...own, "a/x main", "b/y main"];
-  const now = from12({ order: ["b/y main", "a/x main"], hidden: [], last: "a/x main" }, false);
-  expect(now.last).toBe("a/x main");
-  expect(arranged(now, here, false)).toMatchObject({ bar: ["next", "calendar", "folders", TAB, "settings"], more: ["b/y main", "a/x main"] });
-  const put = { bar: ["b/y main", MORE, "next", "settings"], order: ["calendar", "folders"], hidden: [], last: null };
-  expect(arranged(from12(put, false), here, false)).toMatchObject({ bar: ["b/y main", TAB, "next", "settings"], more: ["calendar", "folders", "a/x main"] });
+test("one arranged but for the order of its first part has that as it comes; “接下来” put in 更多 has 已完成 along", () => {
+  expect(takenOver({ order: ["b/y main"], hidden: [] }, false)).toEqual({ tabs: { ...TABS, order: ["b/y main"] }, side: { ...SIDEBAR, order: ["b/y main"] } });
+  localStorage.clear();
+  const { side } = takenOver({ bar: ["calendar", "more", "tab"], order: ["next", "folders", "settings"], hidden: [] }, false);
+  expect(side).toMatchObject({ first: ["calendar", MORE, "folders"], order: ["next", "done"] });
 });
 
-test("what was done and just added belongs to 文件夹 with “接下来” off", () => {
-  const all = { next: true, calendar: true };
+test("what was arranged in 1.2 is taken over too: a computer had the tree of folders last whatever the order, a phone's 更多 was the sidebar's", () => {
+  const was = { bar: ["next", "folders", "more", "calendar", "settings"], order: ["a/x main"], hidden: [], last: null };
+  expect(takenOver(was, true, "nexttodo.pluginPages:").side.first).toEqual(["next", "done", MORE, "calendar", "folders"]);
+  localStorage.clear();
+  const phone = takenOver(was, false, "nexttodo.pluginPages:");
+  expect([phone.tabs.first, phone.side.first]).toEqual([["next", "folders", MORE, "calendar", "settings"], ["next", "done", "calendar", MORE, "folders"]]);
+  expect(phone.tabs).not.toHaveProperty("last");
+});
+
+test("without a 更多 on the tab bar yet, it goes before 设置, or on a full one where the page is that makes way for it", () => {
+  const first = (bar: string[]) => takenOver({ bar, order: [], hidden: [] }, false).tabs.first;
+  expect(first(["next", "calendar", "more", "folders", "settings"])).toEqual(["next", "calendar", "folders", MORE, "settings"]);
+  localStorage.clear();
+  const full = first(["filter 1", "next", "calendar", "more", "folders", "settings"]);
+  expect(tabs({ first: full, hidden: [] }, ["filter 1", "a/x main"]).first).toEqual([MORE, "next", "calendar", "folders", "settings"]);
+});
+
+test("what was done is a page of its own where it is one, else “接下来”'s; and what was just added; with that off, 文件夹's", () => {
+  const all = { next: true, calendar: true, done: false };
+  expect(keyAt("/done", { ...all, done: true })).toBe("done");
   expect(keyAt("/done", all)).toBe("next");
-  expect(keyAt("/done", { next: false, calendar: true })).toBe("folders");
-  expect(keyAt("/added/m1", { next: false, calendar: true })).toBe("folders");
+  expect(keyAt("/done", { ...all, next: false })).toBe("folders");
+  expect(keyAt("/added/m1", { ...all, next: false, done: true })).toBe("folders");
   expect(keyAt("/attachments", all)).toBe("folders");
   expect(keyAt("/plugins/someone/todo.plus/main", all)).toBe("someone/todo.plus main");
   expect(keyAt("/filters/019a4b2c", all)).toBe("filter 019a4b2c");
@@ -145,8 +157,14 @@ test("what was done and just added belongs to 文件夹 with “接下来” off
 
 // Which go home with “接下来” off, as `/` does.
 test("an address of no page here shows “接下来”, the calendar's with it off too", () => {
-  expect(keyAt("/", { next: false, calendar: true })).toBe("next");
-  expect(keyAt("/calendar", { next: true, calendar: false })).toBe("next");
-  expect(keyAt("/calendar", { next: false, calendar: true })).toBe("calendar");
-  expect(keyAt("/agenda", { next: false, calendar: true })).toBe("next");
+  const off = { next: false, calendar: true, done: true };
+  expect(keyAt("/", off)).toBe("next");
+  expect(keyAt("/calendar", { next: true, calendar: false, done: true })).toBe("next");
+  expect(keyAt("/calendar", off)).toBe("calendar");
+  expect(keyAt("/agenda", off)).toBe("next");
+});
+
+test("a plugin's panel is one of the sidebar's, kept beside its page", () => {
+  const panel = panelKey("a/x mini");
+  expect(arranged({ ...SIDEBAR, first: ["next", panel, MORE, "folders"] }, [...side, panel])).toEqual({ first: ["next", panel, MORE, "folders"], more: ["done", "calendar"] });
 });

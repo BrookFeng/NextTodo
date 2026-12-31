@@ -59,7 +59,8 @@ Searching a NAS's Docker app for `juniexd/nexttodo` finds NextTodo's image; sear
 
    If pulling is very slow, replace `ghcr.io/juniexd/nexttodo:latest` on both the `image:` and the `NEXTTODO_IMAGE:` lines with `juniexd/nexttodo:latest` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`; upgrading in the settings then downloads from there too.
 3. Used only on your home network without a reverse proxy, delete `127.0.0.1:` at the start of the `ports` line, then open it as in [Plain HTTP](#http).
-4. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
+4. On Synology, delete the `logging:` line at the end and the 4 lines under it: Container Manager shows only its own kind of logs, and with those lines in, its "Log" is empty.
+5. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
 
 Then find the setup code in the container's log, see [step 3](#account).
 
@@ -360,6 +361,12 @@ If these commands aren't recognized, the image is still the old one (upgraded in
 
 2. Run `docker compose up -d` for it to take effect.
 3. In the app's "Settings → AI", choose "Sync to the server" for "Storage".
+
+If "Sync to the server" is grayed out, the server hasn't read the key. Look at the last line that says `listening` in its log (`docker compose logs nexttodo | grep listening`, or the container's "Log" on a NAS): with `secret_key=false` it hasn't (the log says so from 1.9 on). Check in turn:
+
+- After changing `.env`, run `docker compose up -d`, not `docker compose restart`, which doesn't read the settings again; in a NAS's app or a panel, build the project again rather than restart the container.
+- `.env` is in the same folder as `compose.yaml`, with the dot before its name and no `.txt` after it.
+- `compose.yaml` has the line `NEXTTODO_SECRET_KEY: ${NEXTTODO_SECRET_KEY:-}` under `environment:`; add it if not. Where `.env` isn't handy, put the key itself after the colon.
 
 The server encrypts everyone's API keys with this key. Keep the `.env` file safe: if it's replaced or lost, the saved API keys can't be decrypted and must be filled in again.
 

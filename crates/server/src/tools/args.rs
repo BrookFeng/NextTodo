@@ -3,9 +3,9 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AiUse, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDays, FilterDue, FilterName,
-    FilterState, FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId, QuickPrompts,
-    RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
+    AiPictures, AiUse, AttachmentId, BadgeText, CardName, Date, Description, DeviceName, DeviceNote, FileName, FilterDays, FilterDue,
+    FilterName, FilterState, FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId,
+    QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -104,6 +104,15 @@ pub struct Asked<'a> {
     pub idle: Option<IdleDays>,
 }
 
+impl Asked<'_> {
+    /// Whether all are to be listed, nothing being asked for.
+    pub fn all(&self) -> bool {
+        let folders = self.folders.is_some() || self.direct || !self.except_folders.is_empty();
+        let tags = !self.tags.is_empty() || !self.except_tags.is_empty() || self.every_tag;
+        !(self.filter.is_some() || folders || self.starred || tags || self.assignee.is_some() || self.idle.is_some())
+    }
+}
+
 filtered! {
     NextArgs
     {
@@ -132,7 +141,21 @@ filtered! {
         #[serde(default)]
         #[schemars(with = "Vec<String>", description = "同时给出这些插件放在事项标题后面的小标签（badges），按这里的先后；小组件用")]
         pub plugins: Vec<PluginId>,
+        #[schemars(
+            description = "列出插件的一张卡片带的事项（cards 里带 tasks 的），按插件给的先后，还不能做的也列出；不能和筛选条件同时提供"
+        )]
+        pub card: Option<CardArg>,
     }
+}
+
+/// A plugin's card, as `cards` lists it.
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CardArg {
+    #[schemars(with = "String", description = "插件的 ID，见 plugins")]
+    pub plugin: PluginId,
+    #[schemars(with = "String", description = "卡片的名字 name")]
+    pub name: CardName,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

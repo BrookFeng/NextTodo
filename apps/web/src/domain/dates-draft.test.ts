@@ -1,6 +1,24 @@
 import { expect, test } from "vitest";
 import type { Remind } from "../api/types/Remind";
-import { type Dated, type DatesTab, backFrom, datesDraft, dueAfter, dueOn, fieldsOf, fromOn, problemOf, startBack, startOn, withDue, withFrom, withStart, without } from "./dates-draft";
+import {
+  type Dated,
+  type DatesTab,
+  backFrom,
+  datesDraft,
+  dueAfter,
+  dueOn,
+  fieldsOf,
+  freshThatDay,
+  fromOn,
+  problemOf,
+  startBack,
+  startOn,
+  withDue,
+  withFrom,
+  withFromThatDay,
+  withStart,
+  without,
+} from "./dates-draft";
 import { byEvery, byMenu, inTurns, onDays, onNth, onShift, presets, repeatDraft, ruleOf } from "./repeat-draft";
 
 const NOW = new Date(2026, 11, 25, 10); // A Friday
@@ -31,6 +49,24 @@ test("the start of the span moves with the due date, and follows its time", () =
   expect(saved(withDue(open(t), ""))).toEqual({ date: "2026-12-28" });
   expect(saved(withDue(fromOn(open(t), "2026-12-27"), ""))).toMatchObject({ from: { date: "2026-12-27" } });
   expect(saved(without(open(t), "from"))).toEqual({ date: "2026-12-28", time: "15:00" });
+});
+
+test("a start set beside the due's time is on its day, with its default reminders, and gone again with none", () => {
+  const t: Partial<Dated> = { due: { date: "2026-12-28", time: "15:00", reminders: [] } };
+  const saved = (d: ReturnType<typeof open>) => fieldsOf(d, null, { ...none, ...t }, false).due;
+  expect(freshThatDay(open(t))).toBe("14:00");
+  const set = withFromThatDay(open(t), "13:00");
+  expect(saved(set)).toEqual({ date: "2026-12-28", time: "15:00", from: { date: "2026-12-28", time: "13:00", reminders: [{ before: 10 }] } });
+  expect(saved(withFromThatDay(set, "13:30"))).toMatchObject({ time: "15:00", from: { time: "13:30" } });
+  expect(saved(withFromThatDay(set, ""))).toBeUndefined();
+  // Turned past the due and back, that goes along, an hour after, and back.
+  const late = withFromThatDay(open(t), "16:00");
+  expect(saved(late)).toMatchObject({ date: "2026-12-28", time: "17:00", from: { date: "2026-12-28", time: "16:00" } });
+  expect(saved(withFromThatDay(late, "14:30"))).toMatchObject({ time: "15:00", from: { time: "14:30" } });
+  // Due soon after midnight: from then, not the day before.
+  const early: Partial<Dated> = { due: { date: "2026-12-28", time: "00:30" } };
+  expect(freshThatDay(open(early))).toBe("00:00");
+  expect(fieldsOf(withFromThatDay(open(early), "00:00"), null, { ...none, ...early }, false).due).toMatchObject({ date: "2026-12-28", time: "00:30", from: { date: "2026-12-28", time: "00:00" } });
 });
 
 // docs/ui/dialogs.md

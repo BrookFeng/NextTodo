@@ -5,6 +5,7 @@ import { nextTodoPlugin } from './NextTodo';
 import { Args, Plugin } from './Plugin';
 import { preferencesPlugin } from './Preferences';
 import { Said } from './Server';
+import { addsCards } from './Widgets';
 
 const PLUGINS: Record<string, Plugin> = {
   'App': appPlugin,
@@ -29,8 +30,12 @@ function settle(page: number, id: number, answer: Answer): void {
 }
 
 /** The object in the page as `NextTodoHarmony` (docs/harmonyos.md#和网页端的桥): `call` runs a plugin's
- * method and answers through `settle`, without holding the page up. */
+ * method and answers through `settle`, without holding the page up; `addsCards` says at once, for what the page has as it loads. */
 export class Bridge {
+  addsCards(): boolean {
+    return addsCards;
+  }
+
   call(id: number, plugin: string, method: string, args: string): void {
     const page = Shell.page;
     const run = PLUGINS[plugin]?.[method];

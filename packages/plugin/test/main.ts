@@ -1,10 +1,10 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Recording, Repeat, SidebarContent, SidebarItem, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, CardFace, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Recording, Repeat, SidebarContent, SidebarItem, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake, can.record, can.fetch);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake, can.record, can.fetch, can.pin);
 
 const off = [
   nt.on("context", (c) => console.log(c.place, c.view && ("byFolder" in c.view ? c.view.byFolder : c.view.date))),
@@ -18,10 +18,15 @@ const off = [
   nt.on("filter", ({ page, filter }) => console.log(page, filter.tags)),
   nt.on("badge.action", ({ task, action }: { task: TaskId; action: string }) => console.log(task, action)),
   nt.on("card.action", async ({ card, action }: { card: string; action: string }) => {
-    await nt.cards.set(card, { title: "今天", text: action, html: `<b data-action="more" aria-label="再来一个">＋</b><i data-open="all" data-item="today">今天的</i><i data-shortcut="note">记一条</i>` });
+    if (action === "more" && !ready.length) throw new Error("没有可做的事项");
+    const [first] = ready;
+    const task = first && `<i data-done="${first.id}" data-due="${first.due?.date ?? "2026-12-15"}" aria-label="完成"></i><i data-task="${first.id}">打开</i>`;
+    await nt.cards.set(card, { title: "今天", text: action, html: `<b data-action="more" aria-label="再来一个">＋</b><i data-open="all" data-item="today">今天的</i><i data-shortcut="note" data-item="today">记一条</i>${task ?? ""}` });
   }),
   nt.on("card.refresh", () => nt.cards.set("today", { title: "今天", text: "0 个番茄" })),
 ];
+
+let ready: Data["tasks"] = [];
 
 async function draw() {
   const data: Data = await nt.data();
@@ -47,7 +52,7 @@ async function draw() {
   const theirs: string[] = await nt.plugins.keys("juniexd/pomodoro");
   const minutes: Json | undefined = theirs[0] && (await nt.plugins.get("juniexd/pomodoro", theirs[0]));
   console.log(minutes);
-  const ready = tasks.filter((t) => t.status === "ready");
+  ready = tasks.filter((t) => t.status === "ready");
   const ops: PluginOp[] = ready.slice(0, 1).map((t) => ({ op: "task.update", id: t.id, title: `${t.title}!` }));
   await nt.apply(ops);
   await nt.apply([{ op: "task.create", id: nt.id(), title: "写初稿" }]);
@@ -86,7 +91,7 @@ async function draw() {
   await nt.badges.set(Object.fromEntries(ready.map((t) => [t.id, badge])));
   if (ready[0]) await nt.badges.set(ready[0].id, null);
   if (ready[1]) await nt.badges.set(ready[1].id, { ...badge, place: "title", rank: 1 });
-  if (ready[2]) await nt.badges.set(ready[2].id, { ...badge, place: "below", html: '<div class="bar" data-action="open"></div>' });
+  if (ready[2]) await nt.badges.set(ready[2].id, { ...badge, place: "below", html: '<div class="bar" data-action="open"></div>', times: { "2026-12-15": "第 1 次", "2026-12-22": "第 2 次" } });
   const shown: Badge[] = (await nt.badges.list()).filter(({ task }) => task !== ready[0]?.id).map(({ badge }) => badge);
   console.log(shown);
 
@@ -98,10 +103,11 @@ async function draw() {
 
   const card: Card = { title: "番茄钟", text: "专注中：写报告", value: "25 分钟", progress: 0.4, html: '<b class="n">25</b>' };
   await nt.cards.set("timer", card);
-  await nt.cards.set({ today: { title: "今天", text: "3 个番茄" }, timer: null });
+  const over: CardFace = { title: "今天", text: "今天的专注结束了" };
+  await nt.cards.set({ today: { title: "今天", text: "3 个番茄", later: [{ at: Date.now() + 25 * 60_000, ...over }], tasks: ready.slice(0, 40).map((t) => t.id) }, timer: null });
   const mine: Card[] = (await nt.cards.list()).map(({ card }) => card);
   const all: PluginCard[] = await nt.plugins.cards();
-  console.log(mine, all.map(({ plugin, name, title, text, value, progress, html, css }) => [plugin, name, title, text, value, progress, html, css]));
+  console.log(mine, all.map(({ plugin, name, title, text, value, progress, html, css, later, tasks }) => [plugin, name, title, text, value, progress, html, css, later?.map((l) => [l.at, l.title]), tasks]));
 
   const inSidebar: SidebarContent = { value: "3/5", items: [{ id: "paper", title: "论文写作", value: "50", icon: "pen", color: "purple" }] };
   await nt.sidebar.set("all", inSidebar);
@@ -110,7 +116,7 @@ async function draw() {
 
   if (nt.context.can.notify) {
     const actions: NotificationAction[] = [{ action: "rest", title: "开始休息" }];
-    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions, window: nt.context.can.notifyWindow });
+    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions, window: nt.context.can.notifyWindow, open: { page: "all", item: "break" } });
     await nt.notify.schedule({ id: "synced", at: Date.now(), title: "已同步", card: false });
     await nt.notify.cancel("break");
     const listed: Notification[] = await nt.notify.list();
@@ -121,7 +127,7 @@ async function draw() {
   if (picked) await nt.ui.open(picked);
   const where = await nt.ui.pickFolder();
   if (where) await nt.ui.open(where);
-  const day = await nt.ui.pickDate();
+  const day = (await nt.ui.pickDate()) ?? (await nt.ui.pickDate({ value: "2026-12-21" }));
   const written: string | null = day && (await nt.format.date(day));
   if (written) await nt.ui.toast(written);
   const due = ready.find((t) => t.due)?.due;
@@ -141,6 +147,7 @@ async function draw() {
   });
   const sure: boolean = await nt.ui.confirm("打开主页？");
   if (sure) await nt.ui.openUrl("https://example.com");
+  await nt.ui.openUrl("obsidian://open?vault=notes");
   const drop: () => void = nt.ui.onBack(() => console.log("返回"), { title: "详情" });
   drop();
   const edited: Json | null = await nt.ui.dialog("edit", { title: "编辑", args: { day } });
@@ -156,6 +163,7 @@ async function draw() {
   await nt.ui.go("page", { id: "all", item: "paper" });
   await nt.ui.go("plugin", { id: "file/habits" });
   await nt.ui.go("shortcut", { id: "note" });
+  await nt.ui.go("shortcut", { id: "note", plugin: "file/habits", item: "water" });
   await nt.ui.showKeyboard();
   await nt.ui.go("done");
   await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });
@@ -171,6 +179,8 @@ async function draw() {
 
 // What only a tap gives.
 document.body.addEventListener("click", async () => {
+  const pinned: boolean = nt.context.can.pin && (await nt.cards.pin("today"));
+  console.log(pinned);
   const picked: File[] = await nt.files.open({ accept: "image/*", multiple: true });
   if (picked[0]) await nt.files.save(picked[0], picked[0].name);
   const pasted: string | null = can.paste ? await nt.device.paste() : null;

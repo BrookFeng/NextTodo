@@ -137,10 +137,10 @@
 :is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note, .cal-date .day-note { color: var(--primary); }
 /* A tag marked on the day (docs/design/tags.md#颜色和日历标记), in its colour, cut short where it doesn't
    fit. */
-:is(.cal-grid, .tg-day, .cal-titled) small.day-note.fc { color: var(--fc-accent); }
+:is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note.fc { color: var(--fc-accent); }
 /* A plugin's mark on the day (docs/design/plugins/runtime.md), in the colour it gave. */
-:is(.cal-grid, .tg-day, .cal-titled) small.day-note:is(.badge-error, .badge-warn) { color: var(--badge); }
-:is(.cal-grid, .tg-day, .cal-titled) small.day-note.badge-neutral { color: var(--on-surface-variant); }
+:is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note:is(.badge-error, .badge-warn) { color: var(--badge); }
+:is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note.badge-neutral { color: var(--on-surface-variant); }
 /* In a circle of its colour: the letter alone, coloured, is easily missed. Over the tile's corner, as a
    badge: inside it, it would cover two figures in a narrow tile. */
 .day-mark { position: absolute; top: -3px; right: -3px; width: calc(13px * var(--text-scale)); height: calc(13px * var(--text-scale)); border-radius: 50%; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; font-style: normal; }
@@ -160,7 +160,7 @@
 .cal-grid .heat-4 small:not(.fc, .badge-error, .badge-warn, .badge-neutral) { color: var(--on-primary-container); }
 /* The month with titles: a day a cell, edge to edge as the time grid, a line over each week. */
 .cal-week.edge { margin: 0; }
-.cal-titles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-titles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); container-type: inline-size; }
 .cal-titled { position: relative; min-width: 0; height: calc(96px * var(--text-scale)); display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 0; border-top: 1px solid var(--outline-variant); overflow: hidden; cursor: pointer; }
 .cal-titled.today::before { content: ""; position: absolute; inset: 0; background: var(--primary); opacity: .05; pointer-events: none; }
 .cal-titled.picked::after { content: ""; position: absolute; z-index: 2; inset: 1px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
@@ -174,6 +174,12 @@
 .cal-titled.out { color: var(--on-surface-faint); }
 .cal-titled.out small { color: inherit; }
 .cal-titled .tg-label { flex: none; text-align: start; }
+/* On a computer, when it is at its end: where the title leaves it room, else it goes on to a line out of sight; in days wide enough
+   for a few words beside it always, the title cut. */
+.cal-titled .tg-label.timed { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 6px; height: calc(18px * var(--text-scale)); }
+.tg-label.timed > span { min-width: 0; max-width: 100%; overflow: hidden; }
+.tg-label.timed > time { flex: none; opacity: .75; font-variant-numeric: tabular-nums; }
+@container (min-width: 840px) { .cal-titled .tg-label.timed { flex-wrap: nowrap; } }
 /* A task across days (docs/ui/calendar.md): drawn in its first day over the next, which keep its lane
    empty, the days letting it out sideways; above the days after it, as titles are above the tint of
    today, the outline of the day picked over it. Where `clip` is unknown, the days keep it in, cut at
@@ -251,7 +257,9 @@
 .tg-body { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); padding-bottom: 12px; touch-action: pan-y; overflow-anchor: none; }
 .tg-hours { position: relative; height: calc(24 * var(--hour)); }
 .tg-hours span { position: absolute; right: 2px; transform: translateY(-50%); font-size: 10px; letter-spacing: -.2px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
-.tg-hours .now { color: var(--primary); font-weight: 600; }
+/* The times of what is dragged, which the hours they would lie on make way for (docs/ui/drag.md). */
+.tg-hours :is(.now, .at) { color: var(--primary); font-weight: 600; }
+.tg-hours [data-under] { visibility: hidden; }
 .tg-cols { position: relative; display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); height: calc(24 * var(--hour)); }
 /* A faint line each hour. */
 .tg-cols::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--outline-variant) 1px, transparent 1px) 0 0 / 100% var(--hour); opacity: .6; pointer-events: none; }
@@ -262,12 +270,14 @@
 .tg-now { opacity: .5; }
 .tg-now-today { height: 2px; margin-top: -.5px; }
 .tg-mark { position: absolute; width: 1px; height: 1px; }
-.tg-block, .tg-label { position: relative; overflow: hidden; font-size: 11px; font-weight: 500; }
-.tg-block { position: absolute; z-index: 2; display: grid; place-items: center; padding: 0 3px; border-radius: 6px; line-height: 13px; }
+.tg-block, .tg-label { position: relative; overflow: hidden; }
+.tg-block, .tg-label, .tg-new { font-size: 11px; font-weight: 500; }
+.tg-block, .tg-new { position: absolute; display: grid; place-items: center; padding: 0 3px; border-radius: 6px; line-height: 13px; }
+.tg-block { z-index: 2; }
 /* Two lines, or as many whole ones as it has room for, cut where they end: a “…” would take the place of a character, a third of
    a line on a phone. */
-.tg-block span:not(.tg-edge) { display: block; max-height: calc(26px * var(--text-scale)); max-height: round(down, min(26px * var(--text-scale), 100%), 13px * var(--text-scale)); overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
-.tg-block span.cut { text-wrap: wrap; }
+:is(.tg-block, .tg-new) span:not(.tg-edge) { display: block; max-height: calc(26px * var(--text-scale)); max-height: round(down, min(26px * var(--text-scale), 100%), 13px * var(--text-scale)); overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+:is(.tg-block, .tg-new) span.cut { text-wrap: wrap; }
 .tg-block.merged { font-weight: 700; }
 /* Its edges, dragged to make it longer or shorter (docs/ui/drag.md), as those of what is picked to add to: with a mouse, a
    strip along each; for a finger, once a block is held, a handle on each, at the start's right and the end's left, half an hour
@@ -306,8 +316,14 @@
 :is(.tg-block, .tg-label).theirs::before { content: ""; position: absolute; inset: 0; background: var(--surface); opacity: .5; pointer-events: none; }
 :is(.tg-block, .tg-label):active::after { content: ""; position: absolute; inset: 0; background: var(--press); }
 /* The half hour picked to add to, under what is added there. */
-.tg-new { position: absolute; z-index: 1; display: grid; place-items: center; border: 1.5px solid var(--primary); border-radius: 6px; color: var(--primary); }
+.tg-new { z-index: 1; border: 1.5px solid var(--primary); color: var(--primary); }
 .tg-new::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--primary); opacity: .08; }
+/* With what is written, on solid ground, as the block it is to be: no line of the hours through it. With nothing yet, a caret, as in a
+   field. */
+.tg-new.typed { background: var(--primary-container); color: var(--on-primary-container); }
+.tg-new.typed::before { content: none; }
+.tg-caret { width: 1.5px; height: min(14px, 80%); background: currentColor; animation: tg-caret 1.06s steps(1) infinite; }
+@keyframes tg-caret { 50% { opacity: 0; } }
 /* A task dragged to another day (docs/ui/drag.md): where it would go, lit or framed; faint where it was;
    its copy following the pointer over everything. */
 .cal-page [data-day][data-drop] { background: var(--primary-container); }

@@ -3,6 +3,7 @@ import type { BadgeColor } from "./BadgeColor.js";
 import type { BadgeHtml } from "./BadgeHtml.js";
 import type { BadgePlace } from "./BadgePlace.js";
 import type { BadgeText } from "./BadgeText.js";
+import type { BadgeTimes } from "./BadgeTimes.js";
 
 /**
  * What a plugin puts on a task's row and in its details.
@@ -12,4 +13,4 @@ export type Badge = { text: BadgeText, color: BadgeColor, place?: BadgePlace, ht
  * What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges
  * (docs/design/plugins/runtime.md).
  */
-rank?: number, };
+rank?: number, times?: BadgeTimes, };

@@ -62,7 +62,7 @@ pub async fn start<T: Send + 'static>(
     };
     // A stand-in for GitHub, to try plugins without it (docs/design/plugins/install.md).
     let state = match std::env::var("NEXTTODO_GITHUB") {
-        Ok(base) if !base.is_empty() => state.with_github(&base),
+        Ok(base) if !base.is_empty() => state.with_github(&base, None),
         _ => state,
     };
     let prepared = ready(&state, prepare).await?;

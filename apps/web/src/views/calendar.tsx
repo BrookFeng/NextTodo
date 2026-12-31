@@ -19,7 +19,7 @@ import { useView, useWeekStart } from "../session";
 import { Batches } from "../ui/batches";
 import { Select } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
-import { RootContext, Tip } from "../ui/feedback";
+import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon, Today } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
@@ -141,11 +141,13 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
   const { el: grid, step, handlers } = useSwipeTurn(turn);
   // A task dragged to another day (docs/ui/drag.md).
   const { reschedule, resize } = useTaskActions();
+  const { snack } = useFeedback();
   useCalendarDrag(page, {
-    can(id) {
+    can(id, drawn) {
       const t = choice.on ? undefined : board.task(id);
-      return t && movable(board, t) ? t : undefined;
+      return t && movable(board, t, drawn) ? t : undefined;
     },
+    say: snack,
     turn: (by) => step(by, (by * grid.current!.offsetWidth) / 4),
     drop: reschedule,
     resize,
@@ -432,7 +434,7 @@ export function AgendaBody({ now }: { now: Date }) {
             <h2 className="group-title day">{heading}</h2>
             <div className="group tasks">
               {due.map(({ task, later, due: on }, i) =>
-                later ? <Occurrence path key={`later ${task.id} ${on}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task, beside(rows, i)),
+                later ? <Occurrence path key={`later ${task.id} ${on}`} task={task} due={on} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task, beside(rows, i)),
               )}
             </div>
           </section>
@@ -575,7 +577,7 @@ function DayList({ date, now, on: { overdue, due, done }, action }: { date: stri
           <div className="group tasks" data-on={date}>
             <Batches name="due">
               {due.map(({ task: t, later, due: on }, i) =>
-                later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t, beside(rows, i)),
+                later ? <Occurrence path key={`later ${t.id} ${on}`} task={t} due={on} meta={tr("之后的一次")} onOpen={() => actions.open(t)} /> : task(t, beside(rows, i)),
               )}
             </Batches>
           </div>

@@ -2,19 +2,21 @@
 //! their packages kept while in use.
 
 use std::io::{Cursor, Write};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::common::{Reply, TestApp, id};
 use crate::hooks::webhook;
 use crate::sync::{Client, serve};
 use axum::Router;
-use axum::extract::State;
+use axum::body::Body;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use futures_util::stream;
 use nexttodo_core::model::API_VERSION;
 use nexttodo_server::attachments;
 use nexttodo_server::push::send_due;
@@ -408,9 +410,21 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
         json!({ "title": "x", "text": "x", "progress": -0.1 }),
         json!({ "title": "x", "text": "x", "html": "" }),
         json!({ "title": "x", "text": "x", "html": "x".repeat(16385) }),
+        json!({ "title": "x", "text": "x", "later": [] }),
+        json!({ "title": "x", "text": "x", "later": [{ "at": 2, "title": "y", "text": "y" }, { "at": 2, "title": "z", "text": "z" }] }),
+        json!({ "title": "x", "text": "x", "later": (0..13).map(|at| json!({ "at": at, "title": "y", "text": "y" })).collect::<Vec<_>>() }),
+        json!({ "title": "x", "text": "x", "later": [{ "at": 2, "title": "y", "text": "" }] }),
+        json!({ "title": "x", "text": "x", "later": [{ "at": i64::MAX, "title": "y", "text": "y" }] }),
+        json!({ "title": "x", "text": "x", "tasks": (0..41).map(|_| id()).collect::<Vec<_>>() }),
     ] {
         assert_eq!(t.mutate(&s, json!([card("bad", bad.clone())])).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
+    // What it says from some times on, and the tasks it is of, there or not.
+    let later = json!({ "title": "课程表", "text": "高数 8:00", "tasks": [id()], "later": [{ "at": 1, "title": "课程表", "text": "英语 10:00", "html": "<b>10:00</b>" }] });
+    assert_eq!(t.mutate(&s, json!([card("later", later.clone())])).await.status, StatusCode::OK);
+    let kept = t.snapshot(&s).await["plugin_cards"][0].clone();
+    assert_eq!((&kept["later"], &kept["tasks"]), (&later["later"], &later["tasks"]));
+    assert_eq!(t.mutate(&s, json!([card("later", Value::Null)])).await.status, StatusCode::OK);
     assert_eq!(t.mutate(&s, json!([card(&"n".repeat(33), plain.clone())])).await.status, StatusCode::BAD_REQUEST);
     let elsewhen = json!({ "op": "plugin.card", "plugin": "file/pomodoro", "generation": id(), "name": "x", "card": plain });
     assert_eq!(t.mutate(&s, json!([elsewhen])).await.status, StatusCode::CONFLICT);
@@ -626,7 +640,7 @@ async fn a_plugins_changes_say_so_and_are_found_by_it() {
 }
 
 /// Changes made by Pomodoro in `s`'s app.
-async fn by_plugin(t: &TestApp, s: &str, ops: Value) -> Reply {
+pub async fn by_plugin(t: &TestApp, s: &str, ops: Value) -> Reply {
     t.call("POST", "/mutations", Some(s), Some(json!({ "id": id(), "ops": ops, "plugin": "file/pomodoro" }))).await
 }
 
@@ -1102,6 +1116,12 @@ async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() 
     *latest.lock().unwrap() = ("1.2.0".into(), None);
     assert_eq!(t.ok(&s, "install", json!({ "repo": "juniexd/pomodoro", "request_id": request })).await["text"], r["text"]);
     assert_eq!(t.tool(&s, "install", json!({})).await.status, StatusCode::BAD_REQUEST);
+
+    // One before the version installed, as the mirror may have, is said to be, and doesn't take its place.
+    *latest.lock().unwrap() = ("1.0.0".into(), Some(package("1.0.0")));
+    assert_eq!(from_github(&t, &s, "juniexd/pomodoro").await.1["older"], json!(true));
+    let r = t.tool(&s, "install", json!({ "repo": "juniexd/pomodoro" })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("最新的版本 1.0.0 比已安装的旧，不更新")));
 }
 
 /// What the stand-in for GitHub says the package of a release is, how it answers for it instead of serving it,
@@ -1162,6 +1182,83 @@ async fn a_package_github_does_not_serve_comes_from_the_mirror_only_as_github_sa
     *m.digest.lock().unwrap() = None;
     let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
     assert_eq!((status, body["message"].as_str()), unreachable);
+}
+
+/// A server out of GitHub's reach, breaking off each answer, whose mirror has the package `package("1.0.0")` and the index
+/// `index`, which `key` is the one for, but none of these hours yet; and how often GitHub was asked.
+async fn out_of_reach(index: Vec<u8>, key: &str) -> (TestApp, Arc<AtomicUsize>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(AtomicUsize::new(0));
+    let broken = |State(asked): State<Arc<AtomicUsize>>| async move {
+        asked.fetch_add(1, Ordering::Relaxed);
+        Body::from_stream(stream::once(async { Err::<Vec<u8>, _>(std::io::Error::other("cut off")) }))
+    };
+    let tried = Arc::new(Mutex::new(None));
+    let indexes = move |Path(at): Path<String>| {
+        let latest = tried.lock().unwrap().get_or_insert(at.clone()).clone();
+        std::future::ready(if at < latest { index.into_response() } else { StatusCode::NOT_FOUND.into_response() })
+    };
+    let app = Router::new()
+        .route("/mirror/{at}/index", get(indexes))
+        .route("/mirror/juniexd--pomodoro--v1.0.0/plugin.zip", get(|| async { package("1.0.0") }))
+        .fallback(broken)
+        .with_state(asked.clone());
+    nexttodo_server::spawn(axum::serve(listener, app).into_future());
+    (TestApp::with_mirror(&base, key), asked)
+}
+
+#[tokio::test]
+async fn out_of_githubs_reach_plugins_come_from_the_mirror_by_its_index_as_signed() {
+    let keys = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let (key, now) = (keys.pk.to_base64(), jiff::Timestamp::now().as_second());
+    let digest = format!("sha256:{}", Sha256::digest(package("1.0.0")).iter().map(|b| format!("{b:02x}")).collect::<String>());
+    let index = |keys: &minisign::KeyPair, made: i64, blocked: Value| {
+        let list = json!({ "plugins": [{ "id": "juniexd/pomodoro", "name": { "zh": "番茄钟" }, "description": { "zh": "专注 25 分钟" },
+            "author": { "name": "A" }, "categories": ["focus"], "screens": ["phone"], "added": "2026-12-01" }] });
+        let release = json!({ "tag": "v1.0.0", "published_at": "2026-12-01T08:00:00Z", "notes": "修好了计时",
+            "url": "https://github.com/JunieXD/pomodoro/releases/download/v1.0.0/plugin.zip", "digest": digest });
+        let body = json!({ "made": made, "list": list.to_string(), "blocked": json!({ "blocked": blocked }).to_string(),
+            "latest": { "juniexd/pomodoro": release } })
+        .to_string();
+        let signature = minisign::sign(Some(&keys.pk), &keys.sk, body.as_bytes(), None, None).unwrap().into_string();
+        format!("{}\n{body}", signature.trim_end()).into_bytes()
+    };
+    let unreachable = json!("服务器无法连接 GitHub，请检查服务器的网络后重试");
+    let strangers = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+    let days = 24 * 3600;
+    // Signed by another's key, or too old to tell of what has been turned off since: as with none.
+    for index in [index(&strangers, now, json!([])), index(&keys, now - 4 * days, json!([]))] {
+        let (t, _) = out_of_reach(index, &key).await;
+        let s = t.admin().await;
+        let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
+        assert_eq!((r.status, &r.body["message"]), (StatusCode::BAD_GATEWAY, &unreachable));
+    }
+
+    let (t, asked) = out_of_reach(index(&keys, now - 2 * days, json!([])), &key).await;
+    let s = t.admin().await;
+    let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
+    assert_eq!((r.status, &r.body["plugins"][0]["id"]), (StatusCode::OK, &json!("juniexd/pomodoro")), "{}", r.body);
+    let (status, checked) = from_github(&t, &s, "juniexd/pomodoro").await;
+    assert_eq!(
+        (status, &checked["plugin"], &checked["manifest"]["version"]),
+        (StatusCode::OK, &json!("juniexd/pomodoro"), &json!("1.0.0")),
+        "{checked}"
+    );
+    assert_eq!(checked["release"], json!({ "published_at": 1_796_112_000_000_i64, "notes": "修好了计时" }));
+    // Passed over for a while once it was out of reach, but for what the mirror hasn't.
+    assert_eq!(asked.load(Ordering::Relaxed), 1);
+    let (status, body) = from_github(&t, &s, "someone/else").await;
+    assert_eq!((status, &body["message"], asked.load(Ordering::Relaxed)), (StatusCode::BAD_GATEWAY, &unreachable, 2));
+
+    let blocked = json!([{ "id": "juniexd/pomodoro", "versions": ["1.0.0"], "reason": { "zh": "会删事项" } }]);
+    let (t, _) = out_of_reach(index(&keys, now, blocked), &key).await;
+    let s = t.admin().await;
+    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
+    assert_eq!(
+        (status, body["message"].as_str()),
+        (StatusCode::BAD_REQUEST, Some("juniexd/pomodoro 的 v1.0.0 版本在停用名单上：会删事项"))
+    );
 }
 
 #[tokio::test]

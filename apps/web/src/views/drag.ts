@@ -65,6 +65,8 @@ function light(was: HTMLElement | null, now: HTMLElement | null) {
 export interface Gesture {
   /** Whether a press on `row` may lift it; `held`, by holding it still, as a finger does, not by moving as a mouse. */
   can(row: HTMLElement, held: boolean): boolean;
+  /** Whether `row`, which was to be lifted, can't be after all, having said why: letting go is then no tap either. */
+  refuse?(row: HTMLElement): boolean;
   /** `held`: by holding it still, as on a phone, not by moving. */
   lift(row: HTMLElement, x: number, y: number, held: boolean): void;
   move(x: number, y: number): void;
@@ -97,6 +99,7 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     // No tap, should lifting it fail; and held only once the gesture has it up, for letting go then to
     // end no drag.
     spent = id;
+    if (g.refuse?.(row)) return;
     g.lift(row, x, y, timer !== undefined);
     row.setPointerCapture(id);
     lifted = { id, touched };

@@ -12,7 +12,7 @@ use crate::tools::args::{CardsArgs, NoArgs};
 use crate::tools::text;
 use crate::tools::{Cx, Output};
 
-/// The cards of the user's plugins, or of `plugins`, without their HTML, which is for the eye, unless asked for, with the
+/// The cards of the user's plugins, or of `plugins`, as they are now, without their HTML, which is for the eye, unless asked for, with the
 /// package whose style sheet it goes with then: by when the plugins were installed, then by name
 /// (docs/design/plugins/runtime.md#卡片).
 pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiError> {
@@ -23,17 +23,23 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
         .filter(|(p, _)| args.plugins.is_empty() || args.plugins.contains(&p.id))
         .collect();
     installed.sort_by_key(|(_, k)| k.installed_at);
-    let cards = store::owned::<PluginCard>(c, cx.user)?;
+    let cards = store::owned::<PluginCard>(c, cx.user)?.into_iter().map(|c| PluginCard { card: c.card.at(cx.now), ..c });
+    let cards: Vec<_> = cards.collect();
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for (p, k) in installed {
         for card in cards.iter().filter(|card| card.plugin == p.id) {
-            lines.push(text::card(k.manifest.name.of(i18n::speaking()), card));
-            let mut row = json!(PluginCard { html: None, ..card.clone() });
-            if args.html
-                && let Some(html) = &card.html
-            {
-                row["html"] = json!(html);
-                row["package"] = json!(k.file);
+            lines.push(text::card(k.manifest.name.of(i18n::speaking()), &card.card.face));
+            let mut row = json!(card);
+            if args.html {
+                let mut later = card.card.later.iter().flat_map(|l| &l.0);
+                if card.card.face.html.is_some() || later.any(|l| l.face.html.is_some()) {
+                    row["package"] = json!(k.file);
+                }
+            } else {
+                row.as_object_mut().expect("a card").remove("html");
+                for later in row.get_mut("later").and_then(Value::as_array_mut).into_iter().flatten() {
+                    later.as_object_mut().expect("a card later").remove("html");
+                }
             }
             data.push(row);
         }

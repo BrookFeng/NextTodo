@@ -16,6 +16,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Widget
+import cn.juniexd.nexttodo.widget.sizeTapped
 import com.getcapacitor.Bridge
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
@@ -128,10 +129,12 @@ class AppActivity : BridgeActivity() {
             if (config.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
-    /** A task opened, from its reminder or elsewhere, has been seen to: its reminder no longer comes again. */
+    /** A task opened, from its reminder or elsewhere, has been seen to: its reminder no longer comes again. A card tapped tells how
+     * large it is. */
     private fun opened(intent: Intent?) {
         val link = intent?.data ?: return
         if (link.scheme == "nexttodo" && link.host == "task") link.lastPathSegment?.let { Reminders.opened(this, it) }
+        sizeTapped(applicationContext, intent)
     }
 
     /** Back from what it opened, a translucent page too, which only paused it. */

@@ -10,6 +10,7 @@ The questions asked most in the QQ group and on GitHub. Each answer comes first;
 |---|---|
 | Android phone | `NextTodo-android.apk` |
 | Windows computer | `NextTodo-windows-x64-setup.exe` |
+| Windows computer, without installing or from a USB drive | `NextTodo-windows-x64-portable.zip`, see [Portable version](./install#windows-portable) |
 | Linux computer (Ubuntu, Debian and the like) | `NextTodo-linux-x64.deb` |
 | Linux computer (Fedora, openSUSE) | `NextTodo-linux-x64.rpm` |
 | Linux computer (other distributions) | `NextTodo-linux-x64.AppImage` |
@@ -72,9 +73,9 @@ The package didn't download completely. Delete it, download `NextTodo-android.ap
 
 Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as Kylin V10 and UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
-### Is there a portable version for Windows? {#portable}
+### On Windows, can I use it without installing, from a USB drive? {#portable}
 
-No. System notifications, and coming back to the app from the browser, rely on what the installer registers with Windows, and updates install a new setup package too. Double-clicked, the installer installs for you only and needs no administrator rights; see [Windows](./install#windows).
+Yes, with the portable version (from 1.9): download [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip), put the folder that comes out of it on the USB drive and double-click `NextTodo` in it. Its data is kept in that folder too, so it goes on where you left off on another computer and leaves none of your data there; close its window when you are done, and the drive can be ejected. New versions install themselves. For what to mind, see [Portable version](./install#windows-portable).
 
 ### Does it work on macOS 13 or earlier? {#old-macos}
 
@@ -121,6 +122,10 @@ This drive overwrites files that are already there. When several devices sync at
 - OpenList: 4.2.7 and earlier overwrite; upgrade to 4.2.8 or newer.
 - An Alibaba Cloud OSS bucket with versioning enabled or suspended does the same.
 - Otherwise, switch to a drive that has been tested: Nutstore, Qiniu or MinIO, see [Sync through a cloud drive](./local#drive). You can also [let other devices connect](./local#lan) to this computer, or deploy a [server](./server).
+
+### OpenList gives "Drive error (HTTP 500)", though other apps work {#openlist-500}
+
+Most likely OpenList runs in an unprivileged LXC container on Proxmox VE with its "Local" storage. There it fails to replace a file that exists, a [bug of its own](https://github.com/OpenListTeam/OpenList/issues/2168) still in 4.2.10. NextTodo writes each file aside and puts it in place once whole, so that a power cut leaves no half a file, and so runs into it; apps that write straight over the file don't. Run OpenList in a virtual machine or a privileged container instead, or use another drive.
 
 ### What happens to a second device's data when it turns on cloud drive sync? {#second-device}
 
@@ -191,7 +196,7 @@ The port is 7878 by default. When another program is using it as you turn this o
 
 ### After scanning, the phone says it can't reach the computer {#lan-firewall}
 
-- The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other.
+- The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other; so do some phones' hotspots, where a phone and a computer on the same hotspot can't reach each other: use a router, or connect the computer to a hotspot of the phone's own.
 - The computer's firewall must allow NextTodo. The system asks the first time "Let other devices connect" is turned on; if you clicked "Cancel", Windows doesn't ask again, not even after reinstalling: open "Windows Security → Firewall & network protection → Allow an app through firewall", click "Change settings" and tick "Private" for NextTodo. On macOS, in "System Settings → Network → Firewall → Options", set NextTodo to allow incoming connections.
 
 ### With the phone connected to a computer, where are Backup, Restore and Import backup? {#lan-backup}
@@ -234,9 +239,13 @@ Pick only a date for Available from, no time: from midnight that day it is in Ne
 
 ### Birthdays and other repeating tasks are always in Next {#repeating}
 
-Done, a repeating task is listed in Next at once with its next due date. To see it only from the next day on, turn off "List a repeating task's next time at once" in "Settings → Lists and adding". To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
+Done, a repeating task is listed in Next at once with its next due date. To see it only from the next day on, turn off "List a repeating task's next time at once" in "Settings → Lists and adding". The Next widget has what is left to do today, so it lists it from the next day on either way. To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
+
+### How do I set up something done every month, on no set day? {#monthly}
+
+Something that waits on when others are free, say. Make it repeat "Every month on the last day", then tap "+", "Available from", choose "Before due" and set "Days before" to 30: it enters Next as each month starts, to do on any day of it, and once done comes back the next month. When a day is agreed on for one month, move the due date there and choose "This time only" when asked; later ones stay at the month's end.
 
 ### How do I set up a meeting, with a start and an end? {#meetings}
 
@@ -315,7 +324,7 @@ When the server you're connected to can send email, you can also turn on [email 
 
 ### No reminders on the computer {#desktop-reminders}
 
-The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
+The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. The [portable version](./install#windows-portable) opened from a USB drive quits with its window: minimize it to keep the reminders coming. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
 
 ### Can I get reminders on my watch? {#watch}
 
@@ -409,7 +418,7 @@ Yes. NextTodo has an API, a command line and MCP, which do all the app can: writ
 
 ### A time I typed in the add box wasn't picked up {#typed-time}
 
-Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. So is how often: "team meeting every friday 3pm", "practice every day", "gym every mon, wed and fri" or "standup every weekday at 9:30am" repeats that way once added. A dot does for the colon after a day or before am or pm, like "lunch friday 12.30" or "call Ann 3.20pm"; "23.12" by itself may be a date, so write "23:12". Still up past midnight and writing "tomorrow" for the day about to start? Tap "Make it today" beside the due time. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
+Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. So is how often: "team meeting every friday 3pm", "practice every day", "gym every mon, wed and fri" or "standup every weekday at 9:30am" repeats that way once added. A dot does for the colon after a day or before am or pm, like "lunch friday 12.30" or "call Ann 3.20pm"; "23.12" by itself may be a date, so write "23:12". With neither am nor pm, a time that has gone by today is taken as the one twelve hours later: "call Ann today 5:00", typed at 3pm, is due at 17:00. Still up past midnight and writing "tomorrow" for the day about to start? Tap "Make it today" beside the due time. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
 
 ### Can I make a process a template to reuse? {#template}
 
@@ -504,6 +513,10 @@ Yes. Turn on "Countdown" in "Settings → Plugins", then "Count down for every t
 
 Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". HarmonyOS has no opacity: its home screen puts a ground of its own under a card, so no wallpaper shows through. On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
 
+### Are there widgets on iPhone? {#ios-widgets}
+
+Not yet: Android, HarmonyOS, Windows and macOS have them. Connected to a server, you can [subscribe to your tasks](#calendar-apps) in the iPhone's calendar and use its widget.
+
 ### Can a widget be 2×2? {#widget-size}
 
 Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
@@ -587,7 +600,7 @@ The sound when done is off by default, and set on each device: turned on on the 
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
-You don't need the GitHub app; having it changes nothing. Community plugins and installs from GitHub are fetched by the server (in local mode, by this device): it asks GitHub for the latest version, then downloads the package, from a mirror in China when GitHub won't give it (one released less than half a day ago may not be there yet). They fail only when it can't even ask for the latest version, and the message says which side can't reach GitHub. With a server, no proxy on your phone or computer helps. In local mode on a computer, NextTodo follows the system's proxy settings: turning on "System proxy" in your proxy app is enough (automatic configuration by a PAC script isn't supported); on a phone, use a proxy that works as a VPN. If it still can't but your browser can open GitHub, tap "Download in the browser" in the dialog that opens, then "Install from file" and pick the `plugin.zip` it downloaded. You can also download it on another device, bring it over, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
+You don't need the GitHub app; having it changes nothing. Community plugins and installs from GitHub are fetched by the server (in local mode, by this device): it asks GitHub for the latest version, then downloads the package. Since 1.9, when GitHub is out of reach it turns to a mirror in China by itself: the community list, installs and updates work as usual, after about 10 seconds' wait. Stars, downloads and icons on the list may be missing then, and a version released less than half a day ago may not be there yet. The mirror has only the plugins on the community list: others, installed by their repository, can't be had while GitHub is out of reach, and the message says which side can't reach it. Upgrade an earlier version first. With a server, no proxy on your phone or computer helps. In local mode on a computer, NextTodo follows the system's proxy settings: turning on "System proxy" in your proxy app is enough (automatic configuration by a PAC script isn't supported); on a phone, use a proxy that works as a VPN. If it still can't but your browser can open GitHub, tap "Download in the browser" in the dialog that opens, then "Install from file" and pick the `plugin.zip` it downloaded. You can also download it on another device, bring it over, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
 
 ### A plugin has a new version but never updates {#plugin-update}
 
@@ -622,9 +635,9 @@ Whether another plugin has cards is up to its author: ask them with "Report an i
 
 Plugins are turned on and off per device: off on your phone is off on that phone only, still on on your tablet and computer, as some plugins suit only some devices. To turn it off elsewhere too, change it under "Enabled" on the plugin's page, or turn it off on that device. A plugin's settings and data are the same on every device, and sync as you change them.
 
-### Can a description link to an Obsidian note? {#app-links}
+### Can a description link to a note in Obsidian or SiYuan? {#app-links}
 
-Yes. Copy the note's link in Obsidian (it starts with `obsidian://`) and paste it into the description, or write `[note name](obsidian://…)`. Tapping it asks "Open this link in another app?" first, then hands it to Obsidian. Links to other apps work the same way. Files and folders on a computer: in the desktop app, tap "Link files on this computer" in a task's details; those picked are written into the description as paths, and clicking one shows it in Explorer or the Finder.
+Yes. Copy the note's link in Obsidian (it starts with `obsidian://`) and paste it into the description, or write `[note name](obsidian://…)`. Tapping it asks "Open this link in another app?" first, then hands it to Obsidian. In SiYuan, copy the block's hyperlink from its menu, `siyuan://blocks/…`, which opens that block in SiYuan on computers and phones; an `http://` address copied from the browser opens the web page. Links to other apps work the same way. Files and folders on a computer: in the desktop app, tap "Link files on this computer" in a task's details; those picked are written into the description as paths, and clicking one shows it in Explorer or the Finder.
 
 ### Can I keep notes and memos? {#notes}
 

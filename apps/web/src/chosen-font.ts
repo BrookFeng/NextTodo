@@ -3,21 +3,14 @@
 
 import type { ChosenFont } from "./api/types/ChosenFont";
 import { appLog } from "./app-log";
+import { type ChosenFace, faceOf } from "./chosen-face";
 import { language } from "./i18n";
 
 declare global {
   /** The fonts an app's text is drawn in on this phone, which Android puts in before the page runs (ChosenFont.kt): where each
-   * can be read, its weights as CSS says them, and the letters of a sample it draws, with their sides at 250 px, the left, top,
-   * right and bottom of one after another, once or more. */
-  var chosenFonts: { url: string; weight: string; text: string; drawn: number[][] }[] | undefined;
-}
-
-/** A font the page took up, `family` as it is called here, where it can be read, its weights and its characters. */
-export interface ChosenFace {
-  family: string;
-  url: string;
-  weight: string;
-  unicodeRange?: string;
+   * can be read, its weights as CSS says them, its width where it has several, and the letters of a sample it draws, with their
+   * sides at 250 px, the left, top, right and bottom of one after another, once or more. */
+  var chosenFonts: { url: string; weight: string; width?: number; text: string; drawn: number[][] }[] | undefined;
 }
 
 /** Those the page took up, for plugins' frames to have as well (plugins/frame.ts). */
@@ -34,7 +27,7 @@ export function followChosenFont() {
   const root = document.documentElement;
   const canvas = document.createElement("canvas").getContext("2d")!;
   canvas.font = `250px ${getComputedStyle(root).getPropertyValue("--system-font")}`;
-  globalThis.chosenFonts.forEach(({ url, weight, text, drawn }, nth) => {
+  globalThis.chosenFonts.forEach(({ url, weight, width, text, drawn }, nth) => {
     const log = (is: ChosenFont) => appLog({ kind: "font", nth, is });
     const sides = [...text].flatMap((letter) => {
       const m = canvas.measureText(letter);
@@ -45,9 +38,9 @@ export function followChosenFont() {
     log("given");
     const [latin, han] = [/[a-z]/i.test(text), /\p{Script=Han}/u.test(text)];
     const unicodeRange = latin && han ? undefined : han ? HAN : language === "zh" ? LATIN : undefined;
-    const family = `Chosen ${nth}`;
-    chosenFaces.push({ family, url, weight, unicodeRange });
-    const face = new FontFace(family, `url(${JSON.stringify(url)})`, { display: "swap", weight, unicodeRange });
+    const chosen: ChosenFace = { family: `Chosen ${nth}`, url, weight, stretch: width === undefined ? undefined : `${width}%`, unicodeRange };
+    chosenFaces.push(chosen);
+    const face = faceOf(chosen, "swap");
     document.fonts.add(face);
     face.loaded.then(
       () => log("loaded"),

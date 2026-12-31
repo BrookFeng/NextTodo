@@ -55,6 +55,10 @@ export function defaultOn(m: Manifest): EnabledKind {
   return phone && !computer ? "phones" : computer && !phone ? "computers" : "all";
 }
 
+/** Whether plugin `id` is one of NextTodo's own: from the repository of its GitHub account, which no one else can
+ * make one in, whoever a plugin says its author is (docs/design/plugins/install.md#官方插件). */
+export const official = (id: PluginId): boolean => id.startsWith("juniexd/");
+
 export const builtIn = (id: PluginId): BuiltIn | undefined => (Object.hasOwn(BUILT_INS, id) ? (id as BuiltIn) : undefined);
 
 /** Where built-in plugin `b` is turned on, of the user's `plugins`, or until the user says, as `BuiltIn::default_on`:

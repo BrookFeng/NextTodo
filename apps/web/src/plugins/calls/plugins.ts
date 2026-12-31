@@ -1,5 +1,6 @@
 // `nt.plugins`: what other plugins let it read.
 
+import type { CardFace } from "../../api/types/CardFace";
 import type { Plugin } from "../../api/types/Plugin";
 import type { PluginCard as KeptCard } from "../../api/types/PluginCard";
 import { tr } from "../../i18n";
@@ -11,25 +12,30 @@ import { cleanHtml } from "../plugin-html";
 import { pausedNow } from "../safety";
 import { type Asking, type CallsOf, asked, Refused, text } from "./asking";
 
+/** What a card says, its HTML cleaned. */
+const cleaned = <F extends CardFace>(face: F): F => (face.html === undefined ? face : { ...face, html: cleanHtml(face.html) });
+
 /** Plugin `p`'s cards `kept` as `nt.plugins.cards` gives them, by name: their HTML cleaned, with the plugin's style
  * sheet so. */
 async function cardsOf(files: Files, p: Plugin, kept: KeptCard[]): Promise<PluginCard[]> {
-  const css = kept.some((c) => c.html) ? await asked(tr("读取插件包"), cardSheet(files, p)) : "";
+  const drawn = (c: KeptCard) => [c, ...(c.later ?? [])].some((face) => face.html !== undefined);
+  const css = kept.some(drawn) ? await asked(tr("读取插件包"), cardSheet(files, p)) : "";
   return kept
     .sort((a, b) => (a.name < b.name ? -1 : 1))
-    .map(({ plugin, name, title, text, value, progress, html }) => ({
-      plugin,
-      name,
-      title,
-      text,
-      ...(value && { value }),
-      ...(progress !== undefined && { progress }),
-      ...(html && { html: cleanHtml(html), ...(css && { css }) }),
-    }));
+    .map((c) => ({ ...cleaned(c), ...(c.later && { later: c.later.map(cleaned) }), ...(css && drawn(c) && { css }) }));
+}
+
+/** The cards `wanted` of the plugins on this device. */
+async function cardsHere({ files, store }: Asking, wanted: (c: KeptCard) => boolean = () => true): Promise<PluginCard[]> {
+  const { board } = store.getView();
+  const kept = board.snapshot.plugin_cards.filter(wanted);
+  const each = pluginsHere(board, pausedNow()).map((p) => cardsOf(files, p, kept.filter((c) => c.plugin === p.id)));
+  return (await Promise.all(each)).flat();
 }
 
 function checkReads({ plugin, may }: Asking) {
-  if (!may("read") || plugin.scope) throw new Refused("forbidden", tr("插件无读取其他插件数据的权限"));
+  if (!may("read")) throw new Refused("forbidden", tr("插件无读取其他插件数据的权限"));
+  if (plugin.scope) throw new Refused("forbidden", tr("插件的“可读写”设为“指定文件夹”时，无法读取其他插件的数据"));
 }
 
 /** What plugin `of` keeps for others to read. */
@@ -45,10 +51,13 @@ export const pluginCalls = {
   "plugins.keys": (cx, args) => sharedBy(cx, args[0]).map((d) => d.key),
   "plugins.get": (cx, args) => sharedBy(cx, args[0]).find((d) => d.key === args[1])?.value,
   "plugins.cards": async (cx) => {
-    const { files, store } = cx;
     checkReads(cx);
-    const { board } = store.getView();
-    const each = pluginsHere(board, pausedNow()).map((p) => cardsOf(files, p, board.snapshot.plugin_cards.filter((c) => c.plugin === p.id)));
-    return (await Promise.all(each)).flat();
+    return cardsHere(cx);
+  },
+  // Its own are its own to show, whatever the user lets it read.
+  "plugins.card": async (cx, args) => {
+    const [of, name] = [text(args[0], 200), text(args[1], 32)];
+    if (of !== cx.plugin.id) checkReads(cx);
+    return (await cardsHere(cx, (c) => c.plugin === of && c.name === name)).at(0);
   },
 } satisfies CallsOf;

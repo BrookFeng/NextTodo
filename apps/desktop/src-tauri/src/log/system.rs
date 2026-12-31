@@ -11,12 +11,13 @@ pub fn started(app: &AppHandle) {
     };
     let widgets = app.webview_windows().keys().filter(|l| crate::widget::is_widget(l)).count();
     #[cfg(windows)]
-    let memory = Some(system_memory());
+    let (memory, portable) = (Some(system_memory()), crate::portable::runs_from());
     #[cfg(not(windows))]
-    let memory: Option<String> = None;
+    let (memory, portable): (Option<String>, Option<&str>) = (None, None);
     tracing::info!(
         version = %app.package_info().version,
         build = if cfg!(debug_assertions) { "development" } else { "release" },
+        portable,
         arch = std::env::consts::ARCH,
         os = os(),
         webview = tauri::webview_version().unwrap_or_else(|e| format!("unread: {e}")),

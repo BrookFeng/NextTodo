@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use nexttodo_core::tr;
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::tray::TrayIcon;
+use tauri::{AppHandle, Emitter, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 pub const LABEL: &str = "reminders";
 
@@ -23,41 +24,26 @@ const CHANGED: &str = "cards-changed";
 /// Whether it is being made: updates close together make it once.
 static MAKING: AtomicBool = AtomicBool::new(false);
 
-/// Has the card and the tray icon follow the `waiting` reminders on it: the card in sight when
-/// `showing`, closed otherwise. On the main thread, where the window and the tray are; the window is made
-/// on another, as making one on it waits for itself on Windows.
-pub fn update(app: &AppHandle, waiting: usize, showing: bool) {
-    let handle = app.clone();
-    let updated = app.run_on_main_thread(move || {
-        if let Err(e) = mark(&handle, waiting) {
-            tracing::warn!("tray icon not marked: {e}");
-        }
-        match handle.get_webview_window(LABEL) {
-            Some(_) if showing => {
-                if let Err(e) = handle.emit_to(LABEL, CHANGED, ()) {
-                    tracing::warn!("reminder card not told: {e}");
-                }
-            }
-            Some(card) => {
-                if let Err(e) = close(card) {
-                    tracing::warn!("reminder card not closed: {e}");
-                }
-            }
-            None if showing && !MAKING.swap(true, Ordering::Relaxed) => {
-                tauri::async_runtime::spawn_blocking(move || {
-                    let made = build(&handle);
-                    MAKING.store(false, Ordering::Relaxed);
-                    if let Err(e) = made {
-                        tracing::warn!("reminder card not made: {e}");
-                    }
-                });
-            }
-            None => {}
+/// Has its page show what is on it now, and say how high it has drawn that.
+pub fn tell(card: &WebviewWindow) {
+    if let Err(e) = card.emit_to(LABEL, CHANGED, ()) {
+        tracing::warn!("reminder card not told: {e}");
+    }
+}
+
+/// Makes the window, unless it is being made: on another thread, as making one on the main thread waits for itself on Windows.
+pub fn make(app: &AppHandle) {
+    if MAKING.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let made = build(&app);
+        MAKING.store(false, Ordering::Relaxed);
+        if let Err(e) = made {
+            tracing::warn!("reminder card not made: {e}");
         }
     });
-    if let Err(e) = updated {
-        tracing::warn!("reminder card not updated: {e}");
-    }
 }
 
 /// Made hidden: its page has it placed and shown once drawn. It takes no focus, also when clicked, and
@@ -209,6 +195,11 @@ impl Way {
 /// Where the card is, from when it is placed until it is gone.
 static PLACE: Mutex<Option<Place>> = Mutex::new(None);
 
+/// Whether it has a place: its page has drawn it, and it isn't gone.
+pub fn placed() -> bool {
+    PLACE.lock().expect("never poisoned").is_some()
+}
+
 /// Puts the card `height` high in its corner of the main screen's work area, where notifications show:
 /// the bottom right on Windows, the top right under the menu bar on macOS; there once it has come in. No
 /// higher than the work area: its page scrolls what is beyond.
@@ -311,7 +302,7 @@ pub fn show(card: &WebviewWindow) -> tauri::Result<()> {
 }
 
 /// Closes it: sliding out of sight first, unless shown again meanwhile. On the main thread.
-fn close(card: WebviewWindow) -> tauri::Result<()> {
+pub fn close(card: WebviewWindow) -> tauri::Result<()> {
     let (shown, screens) = (card.is_visible()?, card.available_monitors()?);
     let mut place = PLACE.lock().expect("never poisoned");
     let way = place.as_ref().and_then(|p| p.way);
@@ -439,13 +430,31 @@ fn notification_state() -> Option<windows::Win32::UI::Shell::QUERY_USER_NOTIFICA
     unsafe { windows::Win32::UI::Shell::SHQueryUserNotificationState() }.ok()
 }
 
+/// How many the tray is marked with; none for it to be done anew.
+static MARKED: Mutex<Option<usize>> = Mutex::new(None);
+
 /// Marks the tray icon while `waiting` reminders on the card are not handled: a red dot on the icon on
-/// Windows, their number beside it on macOS, and so its tooltip and the menu's “查看提醒”.
-pub fn mark(app: &AppHandle, waiting: usize) -> tauri::Result<()> {
-    // Not made yet as the first reminders come, it is made marked.
-    let Some(tray) = app.tray_by_id(crate::TRAY) else { return Ok(()) };
+/// Windows, their number beside it on macOS, and so its tooltip and the menu's “查看提醒”. Not made yet, it is marked once it is.
+pub fn mark(app: &AppHandle, waiting: usize) {
+    let Some(tray) = app.tray_by_id(crate::TRAY) else { return };
+    if MARKED.lock().unwrap().replace(waiting) == Some(waiting) {
+        return;
+    }
+    if let Err(e) = put_mark(app, &tray, waiting) {
+        *MARKED.lock().unwrap() = None;
+        tracing::warn!("tray icon not marked: {e}");
+    }
+}
+
+/// Marks it anew: in another language, with other shortcuts in its menu or another icon.
+pub fn remark(app: &AppHandle) {
+    *MARKED.lock().unwrap() = None;
+    crate::in_turn(app, |app| mark(app, crate::reminders::waiting(app)));
+}
+
+fn put_mark(app: &AppHandle, tray: &TrayIcon, waiting: usize) -> tauri::Result<()> {
     tray.set_menu(Some(crate::menu(app, waiting)?))?;
-    let tip = if waiting == 0 { "NextTodo".to_owned() } else { tr!("NextTodo · {{count}} 条提醒未处理", count = waiting) };
+    let tip = if waiting == 0 { crate::name() } else { tr!("NextTodo · {{count}} 条提醒未处理", count = waiting) };
     tray.set_tooltip(Some(tip))?;
     #[cfg(target_os = "macos")]
     tray.set_title((waiting > 0).then(|| waiting.to_string()))?;

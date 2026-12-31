@@ -20,7 +20,7 @@ docker compose logs nexttodo | grep "setup code"
 - 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。[直接用 HTTP](#直接用-http) 时不能用[浏览器禁止连接的端口](design.md#连不上的端口)，如 6666；反向代理对外的端口也是。
 - 默认跟随最新版本（`latest`）。要固定版本，在 `.env` 里写 `NEXTTODO_IMAGE=ghcr.io/juniexd/nexttodo:<版本号>`，版本号见 [Releases](https://github.com/JunieXD/NextTodo/releases)。
 - Docker Hub 上的 `juniexd/nexttodo` 是同一个镜像，NAS 的 Docker 界面搜得到。连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，或者 Docker Hub 上的（用得上 Docker Hub 的加速；那里只有开始同步以后的版本），做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。
-- [AI 整理](ai.md)的配置要同步到服务器（提交后设备可以离线），在 `.env` 里写 `NEXTTODO_SECRET_KEY=<32 字节的 base64>`，可以用 `openssl rand -base64 32` 生成。服务端用它加密用户的 API 密钥，它不在 `data/` 里，数据库和快照单独泄露时密钥仍然安全。不设置时，配置只能保存在各自的设备上。换掉或丢了它，已保存的 API 密钥就解不开，要在设置里重新填写。
+- [AI 整理](ai.md)的配置要同步到服务器（提交后设备可以离线），在 `.env` 里写 `NEXTTODO_SECRET_KEY=<32 字节的 base64>`，可以用 `openssl rand -base64 32` 生成。服务端用它加密用户的 API 密钥，它不在 `data/` 里，数据库和快照单独泄露时密钥仍然安全。不设置时，配置只能保存在各自的设备上。换掉或丢了它，已保存的 API 密钥就解不开，要在设置里重新填写。读到没有，看启动日志里 `listening` 一行的 `secret_key`。
 - 要发[邮件提醒](design/push.md)，管理员在设置 → 服务器 →“发信邮箱”里配置，见[发信邮箱](design/push.md#发信邮箱)。以前写在 `.env` 里的 `NEXTTODO_SMTP_` 开头的几项和 `NEXTTODO_MAIL_FROM` 在升级后第一次启动时导入，之后可以删掉。
 - 想让 AI 整理用这台机器或它所在网络里的模型（比如 Ollama），在设置 → 服务器 →“网络”里打开“允许连接内网地址”。这样模型的接口地址可以是内网地址，也可以用 `http://`，见 [AI 整理](ai.md#保存位置和安全)。以前在 `compose.yaml` 里写的 `NEXTTODO_AI_PRIVATE_NETWORK` 在升级后第一次启动时导入，之后可以删掉。
   - 默认不行，免得这台服务器上的用户借它访问它所在的内网，所以只在信任所有用户时打开。
@@ -246,7 +246,7 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 - `./check.sh release` 除了平时的检查，还照 `deploy/site.sh --app` 构建一次网页本机版，把通过的提交记在 `target/checked`。从那个提交以来只改了文档、官网教程、更新日志和版本号的，只重查它们弄得坏的：链接、插件教程里的示例和两份更新日志；所以代码定下来就可以先跑，写好更新日志以后再跑只要几秒。
 - 一个提交只构建一次：`build.sh` 全部构建完，最后才在 `target/deploy/commit` 记下构建开始时的提交，构建期间有了新提交或改动就报错、不记；再运行它（`release.sh` 和 `deploy.sh` 都先运行它）时，记的就是当前提交、两个目录都在的直接用。所以发版前可以先构建好，发布时只剩上传，约 4 分钟；上传失败重跑也不用重新构建。要重新构建的，先删掉 `target/deploy`。
 - `release.sh` 推送镜像或传 AtomGit 失败时停下，不发 GitHub Release；已经推上去的标签和传上去的文件不撤回，修好后在同一个提交上重跑（AtomGit 上同名的文件会被覆盖）。
-- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
+- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-windows-x64-portable.zip`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
 ### 构建的三条线
 

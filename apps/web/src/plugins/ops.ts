@@ -60,7 +60,7 @@ const LEADING = new Set(["properties", "items", "prefixItems", "$ref", "anyOf", 
 
 export type Read = { ok: true; ops: PluginOp[] } | { ok: false; code: "forbidden" | "invalid"; message: string };
 
-const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const short = (s: string) => ([...s].length > 40 ? `${[...s].slice(0, 40).join("")}…` : s);
 

@@ -29,6 +29,7 @@
     <string name="open_to_sign_in">Open NextTodo to sign in</string>
     <string name="pick_card">Tap to pick a card</string>
     <string name="card_gone">The card is gone; tap to pick another</string>
+    <string name="card_late">That took too long; open the app to check</string>
     <string name="choose_card">Pick a card</string>
     <string name="no_cards">The plugins on this device have put up no cards yet. Add one that does in “Settings → Plugins”, such as Habits or Pomodoro.</string>
     <string name="nothing_ready">Nothing ready</string>
@@ -70,6 +71,10 @@
         <item quantity="other">%d overdue</item>
     </plurals>
     <string name="today">Today</string>
+    <string name="previous_week">Previous week</string>
+    <string name="next_week">Next week</string>
+    <string name="previous_month">Previous month</string>
+    <string name="next_month">Next month</string>
     <string name="tomorrow">Tomorrow</string>
     <!-- A calendar's day under it: `Today` in a column of weekdays. -->
     <string name="today_in_week">Today</string>
@@ -199,7 +204,7 @@
     <string name="adding_widget">Adding the widget</string>
     <string name="setting_widget_filter">Setting the widget\'s filter</string>
     <string name="naming_widget">Naming the widget</string>
-    <string name="setting_widget_titled">Setting whether the widget shows titles</string>
+    <string name="setting_widget_shows">Setting what the widget shows</string>
     <string name="setting_widget_card">Setting the widget\'s card</string>
     <string name="updating_days">Updating the widgets\' days</string>
     <string name="updating_colors">Updating the widgets\' colors</string>

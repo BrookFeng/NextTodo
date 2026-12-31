@@ -42,6 +42,9 @@ const LAST_RETRY = 30_000;
 /** The longest a connection waits to be answered. */
 const LAST_PATIENCE = 10 * 60_000;
 
+/** Out of sight for longer than this, the page connects anew as it is back. */
+const AWAY_MS = 30_000;
+
 export class Socket {
   private ws: WebSocket | WorkerSocket | AppSocket | null = null;
   /** Waiting to connect: until the server may be sent to, or looked for elsewhere. */
@@ -63,6 +66,8 @@ export class Socket {
   /** The page put away or frozen: it runs nothing then, though its connection may stay open, the browser
    * answering the server's pings. */
   private away = false;
+  /** Since when the page is out of sight, none while in sight; 0 once the network has changed meanwhile. */
+  private unseen: number | undefined;
   /** For the log: the failures since the last connection, losing it the first, since when there is none (the
    * page started, or it was lost), and the reason last logged of this time without, the server not reached as
    * `null`. */
@@ -76,6 +81,8 @@ export class Socket {
   ) {}
 
   start() {
+    // Opened out of sight, as a tab in the background.
+    if (document.visibilityState !== "visible") this.unseen = Date.now();
     addEventListener("online", this.wake);
     document.addEventListener("visibilitychange", this.wake);
     this.unserve = onServing(() => this.serve());
@@ -137,13 +144,22 @@ export class Socket {
     this.serve();
   };
 
-  /** Back in front, or back online: reconnect now rather than at the next retry. */
-  private wake = () => {
-    if (document.visibilityState === "visible" && !this.ws && !this.waiting && !this.resyncing && !this.stopped) {
+  /** Back in front, or back online: connects now rather than at the next retry; and anew where the connection may have died
+   * without a word, a phone having frozen the app or changed networks: what changed elsewhere would never show. */
+  private wake = ({ type }: Event) => {
+    if (document.visibilityState !== "visible") {
+      this.unseen = type === "online" ? 0 : (this.unseen ?? Date.now());
+      return;
+    }
+    const stale = type === "online" || (this.unseen !== undefined && Date.now() - this.unseen > AWAY_MS);
+    this.unseen = undefined;
+    if (this.waiting || this.resyncing || this.stopped) return;
+    if (!this.ws) {
       clearTimeout(this.timer);
       this.offline = false;
       this.connect();
-    }
+      // Not one still to be answered, which is given up by itself; nor one within the app, which no network is between.
+    } else if (stale && this.synced && this.ws instanceof WebSocket) this.reconnect();
   };
 
   private connect() {

@@ -8,10 +8,12 @@ use nexttodo_core::i18n;
 use nexttodo_core::model::Language;
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
+
+use crate::{card, dirs};
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("language"))
+    Ok(dirs::config(app).map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("language"))
 }
 
 fn kept(app: &AppHandle) -> Result<Option<Language>, String> {
@@ -35,12 +37,12 @@ pub fn start(app: &AppHandle) {
 #[tauri::command]
 pub fn set_language(app: AppHandle, language: Language) -> Result<(), String> {
     i18n::speak(language);
-    crate::worded(&app).map_err(|e| for_user(&tr!("切换托盘的语言"), e.as_ref()))?;
+    card::remark(&app);
+    #[cfg(not(windows))]
+    crate::actions(&app).map_err(|e| for_user(&tr!("切换提醒按钮的语言"), &e))?;
     if kept(&app)? == Some(language) {
         return Ok(());
     }
     let file = file(&app)?;
-    std::fs::create_dir_all(file.parent().expect("in the config directory"))
-        .and_then(|()| std::fs::write(&file, language.as_str()))
-        .map_err(|e| for_user(&tr!("保存语言的设置"), &e))
+    crate::kept::put(&file, language.as_str()).map_err(|e| for_user(&tr!("保存语言的设置"), &e))
 }

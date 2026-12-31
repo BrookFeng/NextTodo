@@ -238,10 +238,10 @@ impl AppState {
         AppState { upgrade: Some(upgrade), ..self }
     }
 
-    /// Reaching GitHub's API at `base`, or what stands in for it.
+    /// Reaching what stands in for GitHub and its mirror at `base`, the mirror's index signed for `key`, minisign's.
     #[cfg(not(target_family = "wasm"))]
-    pub fn with_github(self, base: &str) -> Self {
-        AppState { github: Arc::new(github::GitHub::stand_in(base)), ..self }
+    pub fn with_github(self, base: &str, key: Option<&str>) -> Self {
+        AppState { github: Arc::new(github::GitHub::stand_in(base, key)), ..self }
     }
 
     /// Whether the server sends email reminders.

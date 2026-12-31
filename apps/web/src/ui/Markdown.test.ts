@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 import { pathLink } from "../attach";
 import { USER_SECTIONS } from "../plugins/readme";
 import { Description } from "./Markdown";
+import { scheme } from "./schemes";
 
 // Where elements were written is said for placing the cursor, not looked at here.
 const shown = (source: string) =>
@@ -81,6 +82,65 @@ test("links to other apps open once asked, with no address to open past it; thos
   }
 });
 
+test("the drive a path on a computer starts with is no link's scheme", () => {
+  expect(["C:\\Windows\\a.exe", "c:/a.exe", "C:a.exe", "file:///C:/a.exe", "obsidian://open"].map(scheme)).toEqual([null, null, null, "file:", "obsidian:"]);
+});
+
+test("a link to another app written bare is one, to where the link ends", () => {
+  const html = (text: string) => text.replaceAll("&", "&amp;").replaceAll("'", "&#x27;");
+  const button = (href: string) => `<button type="button" class="md-link" title="${html(href)}">${html(href)}</button>`;
+  for (const [source, href] of [
+    ["siyuan://blocks/123", "siyuan://blocks/123"],
+    ["见siyuan://blocks/123。", "siyuan://blocks/123"],
+    ["（siyuan://blocks/1），再看", "siyuan://blocks/1"],
+    ["(siyuan://blocks/1)后面", "siyuan://blocks/1"],
+    ["(siyuan://blocks/1.)后面", "siyuan://blocks/1"],
+    ["obsidian://open?file=Hello(World!).", "obsidian://open?file=Hello(World!)"],
+    ["(obsidian://open?file=a.(b.).c.).", "obsidian://open?file=a.(b.).c"],
+    ["See siyuan://blocks/1.", "siyuan://blocks/1"],
+    ["**siyuan://blocks/1**", "siyuan://blocks/1"],
+    ["- [ ] siyuan://blocks/1", "siyuan://blocks/1"],
+    ["第一行\nsiyuan://blocks/1\n第三行", "siyuan://blocks/1"],
+    ["[官网](https://example.com) siyuan://blocks/1", "siyuan://blocks/1"],
+    ["| a |\n| - |\n| siyuan://blocks/1 |", "siyuan://blocks/1"],
+    ["obsidian://open?vault=a_b_c&file=x*y*z(1)", "obsidian://open?vault=a_b_c&file=x*y*z(1)"],
+    ["obsidian://open?file=a...b'c.", "obsidian://open?file=a...b'c"],
+    ["things:///add?url=https://example.com/a&b=me@example.com", "things:///add?url=https://example.com/a&b=me@example.com"],
+  ]) {
+    expect(shown(source), source).toContain(button(href));
+    expect(shown(source).match(/<button|<a /g), source).toHaveLength(source.startsWith("[官网]") ? 2 : 1);
+  }
+  expect(shown("obsidian://open?vault=工作")).toContain(">obsidian://open?vault=工作</button>");
+  for (const source of ["`siyuan://blocks/1`", "```\nsiyuan://blocks/1\n```", "siyuan:// 开头的", "siyuan://这类链接", "Urlhttps://example.com", "abc:123", "D://资料", "javascript://alert(1)", "ms-msdt://id"]) {
+    expect(shown(source), source).not.toMatch(/<button|<a /);
+  }
+  // One written as a link is that one alone.
+  expect(shown("[siyuan://a](siyuan://b)")).toBe('<p><button type="button" class="md-link" title="siyuan://b">siyuan://a</button></p>');
+  expect(shown("<siyuan://a>")).toBe(`<p>${button("siyuan://a")}</p>`);
+});
+
+test("a web address written bare ends where the Chinese after it goes on", () => {
+  const found = (source: string) => [...shown(source).matchAll(/<a href="([^"]*)"[^>]*>([^<]*)</g)].map(([, href, text]) => (href === text ? href : `${text} → ${href}`));
+  for (const [source, ...hrefs] of [
+    ["https://example.com/a", "https://example.com/a"],
+    ["网址 https://example.com/a?q=1。", "https://example.com/a?q=1"],
+    ["资料https://example.com/report。结束", "https://example.com/report"],
+    ["见 https://example.com/path，下一项", "https://example.com/path"],
+    ["1.https://example.com/a、2.http://b.cn；3.HTTPS://c.cn/D", "https://example.com/a", "http://b.cn", "HTTPS://c.cn/D"],
+    ["（https://example.com/a）后面，“https://example.com/b”", "https://example.com/a", "https://example.com/b"],
+    ["(https://example.com/a_(b)). **http://localhost:8080/a**!", "https://example.com/a_(b)", "http://localhost:8080/a"],
+    ["https://example.com/待办，后面", "https://example.com/待办 → https://example.com/%E5%BE%85%E5%8A%9E"],
+    ["网址www.example.com/a，后面 www.b.cn。", "www.example.com/a → http://www.example.com/a", "www.b.cn → http://www.b.cn"],
+    ["1.www.example.com，后面", "www.example.com → http://www.example.com"],
+    ["邮箱 me@example.com。www.john@example.com，后面", "me@example.com → mailto:me@example.com", "www.john@example.com → mailto:www.john@example.com"],
+    ["[官网 https://example.com/a](https://example.com/b)，后面", "官网 https://example.com/a → https://example.com/b"],
+    ["<https://example.com/a，b>", "https://example.com/a，b → https://example.com/a%EF%BC%8Cb"],
+    ["awww.example.com ahttps://example.com `https://example.com` https://开头的 https://[域名]/a"],
+  ]) {
+    expect(found(source), source).toEqual(hrefs);
+  }
+});
+
 test("a plugin's README shows what comes before its sections and the sections for users only, its links' definitions kept", () => {
   const readme = (source: string) =>
     renderToStaticMarkup(createElement(Description, { source, onPath() {}, sections: USER_SECTIONS })).replace(/ data-(from|to)="\d+"/g, "");
@@ -95,4 +155,31 @@ test("a plugin's README shows what comes before its sections and the sections fo
   expect(shown).not.toMatch(/npm run build|发布|打 tag/);
   expect(readme('介绍。\n\n## <a id="usage"></a>怎么用\n\n点开始。\n')).toContain("点开始。");
   expect(readme("介绍。\n\n## ![怎么用](usage.svg)\n\n点开始。\n")).toContain("点开始。");
+});
+
+test("words between == are highlighted and between <u> tags underlined, with what else is in them; other HTML is text", () => {
+  expect(shown("带==身份证==去")).toBe("<p>带<mark>身份证</mark>去</p>");
+  expect(shown("<u>签字</u>页")).toBe("<p><u>签字</u>页</p>");
+  expect(shown("==**重点** `a==b`==")).toBe("<p><mark><strong>重点</strong> <code>a==b</code></mark></p>");
+  expect(shown("<u>==两样==</u>")).toBe("<p><u><mark>两样</mark></u></p>");
+  expect(shown("==一行\n两行==")).toBe("<p><mark>一行<br/>\n两行</mark></p>");
+  expect(shown("**==都有==**")).toBe("<p><strong><mark>都有</mark></strong></p>");
+  expect(shown("<b>粗</b>")).toBe("<p>&lt;b&gt;粗&lt;/b&gt;</p>");
+});
+
+test("== with nothing to close it, with a space inside, escaped, in a row or in code is only what it is", () => {
+  for (const text of ["a == b", "a==b", "== 空格 ==", "a==b == c", "====", "a === b === c"]) expect(shown(text)).toBe(`<p>${text}</p>`);
+  expect(shown("\\==不是==")).toBe("<p>==不是==</p>");
+  expect(shown("`==代码==`")).toBe("<p><code>==代码==</code></p>");
+  expect(shown("<u>没有关")).toBe("<p>&lt;u&gt;没有关</p>");
+  expect(shown("==<u>交叉==</u>")).toBe("<p><mark>&lt;u&gt;交叉</mark>&lt;/u&gt;</p>");
+});
+
+test("marks beside Chinese punctuation are read, which CommonMark takes for none", () => {
+  expect(shown("**注意：**带身份证")).toBe("<p><strong>注意：</strong>带身份证</p>");
+  expect(shown("请看*（附件）*第二页")).toBe("<p>请看<em>（附件）</em>第二页</p>");
+  expect(shown("~~旧地址：~~新的")).toBe("<p><del>旧地址：</del>新的</p>");
+  expect(shown("==注意：==带身份证")).toBe("<p><mark>注意：</mark>带身份证</p>");
+  // As it was for the rest.
+  expect(shown("2*3*4 和 snake_case_name")).toBe("<p>2<em>3</em>4 和 snake_case_name</p>");
 });

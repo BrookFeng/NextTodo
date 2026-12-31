@@ -109,6 +109,9 @@
 .desk div.prop:hover > .row-inner { background: var(--group-bg); }
 .desk .row.selected > .row-inner { background: var(--secondary-container); }
 .desk .row.chosen > .row-inner { background: var(--secondary-container); }
+/* Over the lines at its edges too, as one picked (lists.css). */
+:is(.desk, .panel) .row:hover:not(div.prop)::before, :is(.desk, .panel) .row:hover:not(div.prop) + .row::before, :is(.desk, .panel) .row:hover + .fold > div > .row:first-child::before, :is(.desk, .panel) .row:hover + .rail-list > .row:first-of-type::before { opacity: 0; }
+:is(.desk, .panel) :is(.fold, .rail-list):has(> .row:last-child:hover, > div > .row:last-child:hover) + .row::before { opacity: 0; }
 
 /* ---------- macOS app ---------- */
 /* The window's buttons sit at the top left, over the page, their middle 28 from the top

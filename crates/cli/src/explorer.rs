@@ -21,7 +21,13 @@ pub fn explain() -> ExitCode {
         "{}",
         tr!("这是 NextTodo 的命令行工具，在终端里使用，也可以交给 agent 使用，见 https://juniexd.github.io/NextTodo/guide/agent")
     );
-    println!("{}", tr!("要使用 NextTodo App，请下载并运行 NextTodo-windows-x64-setup.exe。"));
+    // The portable app has this one in its `bin`.
+    let app = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.with_file_name("NextTodo.exe")));
+    if app.is_some_and(|app| app.exists()) {
+        println!("{}", tr!("要使用 NextTodo App，请打开上一级文件夹中的 NextTodo。"));
+    } else {
+        println!("{}", tr!("要使用 NextTodo App，请下载并运行 NextTodo-windows-x64-setup.exe。"));
+    }
     print!("\n{}", tr!("按回车键关闭"));
     let waited = std::io::stdout().flush().and_then(|()| std::io::stdin().read_line(&mut String::new()));
     if waited.is_ok() { ExitCode::SUCCESS } else { ExitCode::FAILURE }

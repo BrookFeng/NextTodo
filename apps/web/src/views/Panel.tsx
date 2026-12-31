@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Redirect, useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
-import { desktopWidget, hidePanel, inWidget, openMain, panelPin, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
+import { beforeGoing, desktopWidget, hidePanel, inWidget, openMain, panelPin, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
 import { type PagedFilter, pagedFilters, takesNew, useListedBy } from "../next-filter";
@@ -31,7 +31,7 @@ import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
 import { PageIcon, pageTitle } from "./pages";
-import { CardPicksButton, PluginCardsBody } from "./plugin-cards";
+import { CARDS_PAGE, CardPicksButton, PluginCardsBody, showOnly } from "./plugin-cards";
 import { addedAt, filterAt, filterUrl, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
@@ -41,9 +41,6 @@ import { useDragRegion, useNameHere, useThroughHere } from "../widget";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
-
-/** The plugins' cards (docs/desktop.md#菜单栏小窗): listing no tasks, it has no filter. */
-export const CARDS_PAGE = "/cards";
 
 export const PAGES = [
   { path: "/", name: tr("接下来"), icon: CircleCheck },
@@ -78,7 +75,11 @@ const close = () => {
 export function restorePage() {
   const legacy = widgetLabel === "widget-1" ? "nexttodo.widgetPage" : PAGE;
   const calendar = `${legacy}.calendarView`;
-  let path = localStorage.getItem(PAGE) ?? localStorage.getItem(legacy) ?? window.nexttodoFirstPage ?? "/";
+  const first = new URL(window.nexttodoFirstPage ?? "/", location.origin);
+  const card = first.searchParams.get("card");
+  let path = localStorage.getItem(PAGE) ?? localStorage.getItem(legacy);
+  if (path === null && widgetLabel && card) showOnly(widgetLabel, card);
+  path ??= first.pathname;
   if (path === "/calendar") path = localStorage.getItem(calendar) === "time" ? "/calendar/time" : "/calendar/week";
   if (legacy !== PAGE) localStorage.removeItem(legacy);
   localStorage.removeItem(calendar);
@@ -177,7 +178,7 @@ export function Panel() {
   const { snack } = useFeedback();
   useEffect(
     () =>
-      whenRemoved(async () => {
+      beforeGoing(async () => {
         const saved = await store.saved();
         if (!saved) snack(tr("移除失败：仍有改动尚未保存，请稍后重试"));
         return saved;

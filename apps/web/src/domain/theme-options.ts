@@ -3,8 +3,9 @@
 
 import type { PluginTheme } from "../api/types/PluginTheme";
 
-/** What a theme gives that its options change. */
+/** What a theme gives that its options change: what the page looks like from the start, and what is read once it shows. */
 export type ThemeLook = Pick<PluginTheme, "light" | "dark" | "style" | "images" | "folders">;
+export type ThemeArt = Pick<PluginTheme, "empty" | "header" | "icons">;
 
 /** An option's ID to the ID of the choice picked, or to `on` for a switch on; the first choice, or off, for those
  * not in it. */
@@ -21,13 +22,15 @@ function over(values: unknown, given: unknown): unknown {
   return merged;
 }
 
+const changed = ({ light, dark, style, images, folders, empty, header, icons }: Partial<ThemeLook & ThemeArt>) => ({ light, dark, style, images, folders, empty, header, icons });
+
 /** Theme `t` as the user sees it with `picks`. */
-export function picked(t: PluginTheme, picks: Picks): ThemeLook {
-  let look: unknown = { light: t.light, dark: t.dark, style: t.style, images: t.images, folders: t.folders };
+export function picked(t: PluginTheme, picks: Picks): ThemeLook & ThemeArt {
+  let look: unknown = changed(t);
   for (const o of t.options ?? []) {
     const given = o.choices ? (o.choices.find((c) => c.id === picks[o.id]) ?? o.choices[0]) : picks[o.id] === "on" ? o.on : undefined;
-    if (given) look = over(look, { light: given.light, dark: given.dark, style: given.style, images: given.images, folders: given.folders });
+    if (given) look = over(look, changed(given));
   }
   // Each combination of the choices was checked with the package (PluginTheme::check_combinations): it makes one.
-  return look as ThemeLook;
+  return look as ThemeLook & ThemeArt;
 }

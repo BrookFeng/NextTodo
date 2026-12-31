@@ -37,9 +37,9 @@ In the app's "Settings → Widgets", tap "Add widget", choose one and follow the
 
 - **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder. The settings can also show or hide folders whatever the size, see below.
 - **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the empty part of the top line to open the calendar.
-- **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
-- **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
-- **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month. Days can have just dots instead: tap the widget under "On the home screen" at the top of "Settings → Widgets" and turn off "Show titles"; then tap a day to list its tasks beside the month, tick them off there, or add one to that day with +.
+- **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked; ‹ › go to the previous and next weeks, up to 8 weeks ahead, "Today" back to this week.
+- **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app; ‹ › go to other weeks too.
+- **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month. Days can have just dots instead: tap the widget under "On the home screen" at the top of "Settings → Widgets" and turn off "Show titles"; then tap a day to list its tasks beside the month, tick them off there, or add one to that day with +. To leave out what is done, turn off "Done tasks" in the same place; if daily tasks fill it up, turn off "Later times of repeating tasks" to keep only the current one, in Agenda, Week and Timeline too.
 - **Plugin card**: one card a plugin puts up, such as how long you focused today in a Pomodoro timer or today's progress in a habit tracker; pick the card as you place it, tap it to open that plugin; buttons on it, such as checking in or starting to focus, work right there without opening the app.
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
@@ -48,7 +48,7 @@ Widgets follow the app's accent color, and with "Tasks in folder colors" on, tas
 
 Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top: the settings' list shows it, and so does the widget's title (Month's title stays the month, and Plugin cards' stays the card's title). Without a name, with just one folder picked and no tags, the widget's title is that folder's name.
 
-If you have made [pages like "Today" or "Work"](./basics.md#pages), the Next widget can show one: open it the same way and choose the page in "Page shown". Change the page later, and the widget follows; tasks that can't be done yet are listed last, with a dashed circle. Tap the title to open the page, + to add to it.
+If you have made [pages like "Today" or "Work"](./basics.md#pages), the Next widget can show one: open it the same way and choose the page in "What it shows". Change the page later, and the widget follows; tasks that can't be done yet are listed last, with a dashed circle. Tap the title to open the page, + to add to it. Tasks a plugin has lined up, those of its card, are chosen there too.
 
 You can also switch folders right on the widget: where the title of Next, Agenda, Week or Timeline has a small arrow down after it, tap the title, then a folder, to list only what's in it; tap "All" to go back. To switch among just a few folders, tick only those in the filter. While a widget shows one folder, + adds to it (on HarmonyOS only in Next: the + of Week and Timeline opens the calendar).
 
@@ -198,6 +198,22 @@ Requires Windows 10 or 11, x64.
    - To install for every user of the computer, right-click the installer and choose "Run as administrator"; updates will ask for administrator rights too.
    - An app installed already keeps updating the way it was installed; to switch, first uninstall it in Windows Settings.
 4. [Choose how to use it](./#modes).
+
+### Portable version {#windows-portable}
+
+To use NextTodo without installing it, or to carry it on a USB drive from computer to computer, take the portable version (from 1.9). The app and its data are in one folder, and none of your data is left on the computer:
+
+1. Download [NextTodo-windows-x64-portable.zip](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip), right-click it and choose "Extract All", and put the `NextTodo` folder that comes out on the USB drive, or in a folder on the computer such as Documents.
+2. Open the folder and double-click `NextTodo`. When "Windows protected your PC" appears, click "More info", then "Run anyway".
+
+A new version is downloaded and put in place by itself, and runs once you click "Restart", or quit and open the app again: there's no zip file to download anew.
+
+- **Data**: all of it is in `nexttodo-data` in that folder; to move it, move the whole folder. If you use NextTodo installed on a computer, in local mode, [back up](./local#backup) there first and restore in the portable version; with a server, just sign in.
+- **Closing the window**: opened from a USB stick or disk, NextTodo quits when you close its window, and the drive can be ejected (close the attachments you opened from NextTodo too). To keep the reminders coming, minimize the window instead. On the computer's own disk, it stays in the [tray](#windows-tray) with the window closed.
+- **Reminders**: they only pop up as cards, with no system notifications, so leave "Pop-up reminders" on in "Settings → Reminders".
+- **Plugins**: one that signs in through the browser can't come back to the portable version.
+
+It and an installed NextTodo leave each other alone, and both can be open on one computer. On a computer without WebView2 (a Windows 10 that was never updated), it asks whether to download and install it.
 
 ### Tray and mini window {#windows-tray}
 

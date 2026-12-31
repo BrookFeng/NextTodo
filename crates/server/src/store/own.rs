@@ -1,8 +1,8 @@
 //! What a user has for themselves alone, seen by no one else: a table for each kind, a row to a key.
 
 use nexttodo_core::model::{
-    CardName, Change, DataKey, Date, Effect, FolderId, NextOrder, PluginBadge, PluginCard, PluginData, PluginId, PluginMark,
-    ReminderHandle, TaskId,
+    Badge, Card, CardFace, CardName, Change, DataKey, Date, Effect, FolderId, NextOrder, PluginBadge, PluginCard, PluginData, PluginId,
+    PluginMark, ReminderHandle, TaskId,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, Statement, ToSql, params};
 
@@ -57,9 +57,12 @@ impl OnTask for PluginBadge {}
 impl OnTask for ReminderHandle {}
 impl OnTask for NextOrder {}
 
-columns!(PluginBadge { task as "task_id", plugin as "plugin_id", text, color, place, html, rank });
+columns!(PluginBadge { task as "task_id", plugin as "plugin_id", badge: (Badge) });
+columns!(Badge { text, color, place, html, rank, times: json });
 columns!(PluginMark { day, plugin as "plugin_id", text, color });
-columns!(PluginCard { plugin as "plugin_id", name, title, text, value, progress, html });
+columns!(PluginCard { plugin as "plugin_id", name, card: (Card) });
+columns!(Card { face: (CardFace), later: json, tasks: json });
+columns!(CardFace { title, text, value, progress, html });
 columns!(ReminderHandle { task as "task_id", at, until, asked });
 columns!(NextOrder { task as "task_id", sort_key });
 

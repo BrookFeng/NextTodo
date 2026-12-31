@@ -1,10 +1,12 @@
 // Markdown: descriptions, whose checklist items can be ticked in place, and whose references to the
-// task's attachments are tags that open them (docs/ui/attachments.md). Raw HTML is not rendered. Loaded when
+// task's attachments are tags that open them (docs/ui/attachments.md). Raw HTML is not rendered, but for `<u>`. Loaded when
 // first shown, being large and not needed to start (`lazyMarkdown`).
 
 import { File as FileIcon } from "lucide-react";
 import { Children, isValidElement, type MouseEvent, type ReactNode } from "react";
 import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from "react-markdown";
+import remarkCjk from "remark-cjk-friendly/parseOnly";
+import remarkCjkStruck from "remark-cjk-friendly-gfm-strikethrough/parseOnly";
 import remarkGfm from "remark-gfm";
 import type { Attachment } from "../api/types/Attachment";
 import { tr } from "../i18n";
@@ -12,8 +14,11 @@ import { Box } from "./controls";
 import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
 import { AttachmentChip } from "./attachment-chip";
+import { bareLinks } from "./md-bare-links";
+import { OPENED, REFUSED, scheme } from "./schemes";
 import { positions } from "./md-caret";
 import { toggleTick } from "./md-lists";
+import { marks } from "./md-marks";
 
 /** Whether a checklist item is ticked: its box, first in it, or in its first paragraph where blank lines
  * part the items. */
@@ -49,7 +54,7 @@ type Node = { type: string; value?: string; alt?: string; depth?: number; childr
 const LINE = /\r\n?|\n/;
 
 /** A line break typed is one shown, as in GitHub's comments: Markdown takes a single one for a space. */
-export function breaks() {
+function breaks() {
   const within = (node: Node): Node[] => {
     if (node.type === "text" && LINE.test(node.value!)) {
       return node.value!.split(LINE).flatMap((line, i) => [...(i ? [{ type: "break" }] : []), { type: "text", value: line }]);
@@ -59,6 +64,11 @@ export function breaks() {
   };
   return (tree: Node) => void within(tree);
 }
+
+/** How Markdown is read wherever NextTodo shows it, and where it is formatted (md-formats.ts): `**注意：**带` is bold though what closes it is
+ * after punctuation and right before a word, where CommonMark takes it for no mark. */
+export const reading = [remarkGfm, remarkCjk, remarkCjkStruck, bareLinks, marks];
+export const syntax = [...reading, breaks];
 
 /** What comes before a document's sections, its sections `shown`, by their headings' words, and the definitions of
  * links and footnotes, which anywhere may refer to. */
@@ -86,21 +96,6 @@ function localPath(href: string): string | null {
     return null;
   }
   return /^(?:[A-Za-z]:[\\/]|\\\\|\/(?!\/)|~\/)/.test(written) ? written : null;
-}
-
-/** The schemes of links opened at once; others open other apps, after asking (docs/ui.md#其他). */
-const OPENED = ["http:", "https:", "mailto:"];
-/** The schemes of no link: they run script, or tools of Windows that have been used to attack. */
-const REFUSED = ["javascript:", "vbscript:", "data:", "ms-msdt:", "search-ms:", "search:", "ms-officecmd:", "ms-appinstaller:"];
-
-/** The scheme of `href` as a browser opening it takes it (`java&#9;script:` is `javascript:`); none for an
- * address without one. */
-function scheme(href: string): string | null {
-  try {
-    return new URL(href).protocol;
-  } catch {
-    return null;
-  }
 }
 
 /** What links and pictures written without a scheme are read against: for a plugin's README, the README in
@@ -206,7 +201,7 @@ export function Description({
   };
   return (
     <Markdown
-      remarkPlugins={sections ? [remarkGfm, breaks, sectioned(sections)] : [remarkGfm, breaks]}
+      remarkPlugins={sections ? [...syntax, sectioned(sections)] : syntax}
       rehypePlugins={[positions]}
       urlTransform={urlsFrom(base)}
       components={{

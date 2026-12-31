@@ -8,13 +8,13 @@ Built-in features such as Next, the calendar, the Chinese calendar, holidays, co
 
 In Settings → Plugins → Add plugin:
 
-- **Community plugins**: plugins other people publish. Search them by name, filter them by category, sort them by downloads, stars or when they were last updated, and tap one to install it.
+- **Community plugins**: search them by name, filter them by category, sort them by downloads, stars or when they were last updated, and tap one to install it. Those marked **Official** are made by NextTodo, the rest by other people; pick Official among the categories to list only those.
 - **Install from GitHub**: enter the plugin's repository, such as `https://github.com/JunieXD/nexttodo-pomodoro`, or just `JunieXD/nexttodo-pomodoro`.
 - **Install from file**: pick the `plugin.zip` its author gave you. Plugins installed from a file don't update by themselves: when there is a new version, use Update from file on the plugin's page.
 
 The web app used on this device can only install from a file.
 
-Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust.
+Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust. The Official mark goes by the GitHub account the plugin's repository is in; an author can't add it.
 
 <img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its screenshot and introduction and lists the page and panel it adds">
 
@@ -34,7 +34,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 | What a plugin adds | Where |
 |---|---|
-| Pages | On a phone, under More on the bottom bar, tapped again to go to another page, and in the sidebar (tap the button left of the title to open it); on a computer, in the sidebar under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; on a phone, drag a page into the "Bottom bar" part to have it on the bottom bar at all times |
+| Pages | On a phone, under More on the bottom bar, tapped again to go to another page, and in the sidebar (tap the button left of the title to open it); on a computer, in the sidebar under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; a phone has the bottom bar and the sidebar each by itself; drag a page into the "Bottom bar" part to have it on the bottom bar at all times |
 | Folder views | In the List and Graph switch on a folder's page |
 | Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
 | Content in the sidebar | At the right of the plugin's page in the sidebar and under it, like the minutes focused today and a few shortcuts; or a block of its own, like a small calendar, ordered and turned on and off with the pages in Settings → Pages |

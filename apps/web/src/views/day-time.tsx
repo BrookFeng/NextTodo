@@ -17,6 +17,7 @@ import { composing } from "../ui/keys";
 import { still } from "../ui/motion";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
+import { useMarked } from "./tags";
 import { tr } from "../i18n";
 
 const monthOf = (d: Date) => ({ year: d.getFullYear(), month: d.getMonth() });
@@ -59,6 +60,7 @@ export function Calendar({
   const out = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);
   const start = useWeekStart();
   const weeks = monthGrid(shown.year, shown.month, start);
+  const marked = useMarked(isoDate(weeks[0]), isoDate(weeks.at(-1)!));
   // Tab comes to the day picked, or with none there to the first of the month that can be.
   const tabStop =
     weeks.some((d) => isoDate(d) === value) && !out(value) ? value : isoDate(weeks.find((d) => d.getMonth() === shown.month && !out(isoDate(d))) ?? new Date(shown.year, shown.month, 1));
@@ -150,13 +152,13 @@ export function Calendar({
                   aria-pressed={iso === value}
                   aria-current={iso === today ? "date" : undefined}
                   disabled={out(iso)}
-                  aria-label={`${monthDay(d)}${daySpoken(iso, noted)}`}
+                  aria-label={`${monthDay(d)}${daySpoken(iso, noted, marked.get(iso))}`}
                   onClick={() => (pick(d), onPicked?.(iso))}
                   onKeyDown={(e) => move(e, d)}
                 >
                   <span>
                     <time dateTime={iso}>{d.getDate()}</time>
-                    <DayNote date={iso} shown={noted} />
+                    <DayNote date={iso} shown={noted} mark={marked.get(iso)} />
                   </span>
                 </button>
               );
@@ -172,13 +174,15 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const FIVES = Array.from({ length: 12 }, (_, i) => i * 5);
 
-/** The time of day, `HH:MM`, in a row: picked in a `TimeMenu`. `optional`, it can be none, "": opened then, it starts at
- * the next five minutes, not before `min` nor after `max`, to take as it is or change. */
+/** The time of day, `HH:MM`, in a row: picked in a `TimeMenu`. `optional`, it can be none, "", said as `none`: opened then, it starts
+ * at `first`, or the next five minutes, not before `min` nor after `max`, to take as it is or change. */
 export function TimeRow({
   label = tr("时间"),
   value,
   extra,
   optional = false,
+  none = tr("不设时间"),
+  first,
   min,
   max,
   onChange,
@@ -187,6 +191,8 @@ export function TimeRow({
   value: string;
   extra?: string;
   optional?: boolean;
+  none?: string;
+  first?: string;
   min?: string;
   max?: string;
   onChange(time: string): void;
@@ -197,11 +203,12 @@ export function TimeRow({
       value={value}
       extra={extra}
       optional={optional}
+      none={none}
       open={open}
       onOpenChange={(o) => {
         // In the same render as opening, so that the menu finds the hour picked to focus.
         if (o && !value) {
-          const next = nextFive(new Date());
+          const next = first ?? nextFive(new Date());
           onChange(min && next < min ? min : max && next > max ? max : next);
         }
         setOpen(o);
@@ -211,7 +218,7 @@ export function TimeRow({
       <Popover.Trigger className="row pick">
         <div className="row-inner">
           {label}
-          <span className="row-value">{value || tr("不设时间")}</span>
+          <span className="row-value">{value || none}</span>
           <Icon of={ChevronsUpDown} size={16} />
         </div>
       </Popover.Trigger>
@@ -226,6 +233,7 @@ export function TimeMenu({
   value,
   extra,
   optional,
+  none = tr("不设时间"),
   open,
   onOpenChange,
   onChange,
@@ -235,6 +243,7 @@ export function TimeMenu({
   value: string;
   extra?: string;
   optional: boolean;
+  none?: string;
   open: boolean;
   onOpenChange(open: boolean): void;
   onChange(time: string): void;
@@ -277,7 +286,7 @@ export function TimeMenu({
           </div>
           {optional && (
             <button className="menu-item" onClick={() => (onChange(""), onOpenChange(false))}>
-              {tr("不设时间")}
+              {none}
             </button>
           )}
         </Popover.Content>

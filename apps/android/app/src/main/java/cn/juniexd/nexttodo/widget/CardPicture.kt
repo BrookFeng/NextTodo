@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color as Paint
 import android.graphics.Path
 import android.os.SystemClock
+import android.util.DisplayMetrics
 import android.util.SizeF
 import android.view.View
 import android.webkit.WebView
@@ -42,14 +43,23 @@ class Drawn(val bitmap: Bitmap, val buttons: List<CardButton>)
 class CardButton(val does: Does, val label: String, val round: Boolean, val left: Float, val top: Float, val right: Float, val bottom: Float) {
     sealed interface Does
 
+    /** What is done where it is tapped, by the page (`CardCalls`). */
+    sealed interface Tapped : Does
+
     /** Tells its plugin's background, which knows it as `action`. */
-    data class Act(val action: String) : Does
+    data class Act(val action: String) : Tapped
+
+    /** Marks a task done, at its time due on `due`, should it repeat. */
+    data class Done(val task: String, val due: String?) : Tapped
 
     /** Opens its plugin's page `page`, on `item` of it, if any. */
     data class Open(val page: String, val item: String?) : Does
 
-    /** Opens the window of its plugin's shortcut `id`. */
-    data class Shortcut(val id: String) : Does
+    /** Opens the window of its plugin's shortcut `id`, on `item`, if any. */
+    data class Shortcut(val id: String, val item: String?) : Does
+
+    /** Opens task `id`. */
+    data class Task(val id: String) : Does
 }
 
 /** What a plugin's cards are drawn with (`CardLook` in apps/web/src/mobile/widget-data.ts): the variables plugins know the
@@ -157,6 +167,9 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
                     val radius = context.resources.getDimension(R.dimen.widget_radius)
                     canvas.clipPath(Path().apply { addRoundRect(0f, 0f, wide.toFloat(), high.toFloat(), radius, radius, Path.Direction.CW) })
                     web.draw(canvas)
+                    // Told to be larger than it is, it takes all the room there is for it in its own shape (`widget_picture`). Once
+                    // it is drawn, which goes by this too.
+                    picture.density = (density * DisplayMetrics.DENSITY_DEFAULT / 2).roundToInt()
                 }
                 Drawn(bitmap, buttons)
             }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture of ${(page.wide / density).roundToInt()} by ${(page.high / density).roundToInt()} dp drawn in ${SystemClock.elapsedRealtime() - start} ms") }
@@ -168,7 +181,7 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
     private const val DRAW_MS = 5_000L
 
     /** The card's buttons, those in others last, on top: where each shows, cut off by what it is in as it is drawn. */
-    private const val BUTTONS = """[...document.querySelectorAll("[data-action], [data-open], [data-shortcut]")].flatMap((e) => {
+    private const val BUTTONS = """[...document.querySelectorAll("[data-action], [data-open], [data-shortcut], [data-task], [data-done]")].flatMap((e) => {
   const { left, top, right, bottom } = e.getBoundingClientRect();
   const at = [Math.max(0, left), Math.max(0, top), Math.min(innerWidth, right), Math.min(innerHeight, bottom)];
   for (let on = e.parentElement; on; on = on.parentElement) {
@@ -179,18 +192,18 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
   const style = getComputedStyle(e);
   const corner = style.borderTopLeftRadius;
   const round = e.localName === "circle" || (corner.endsWith("%") ? parseFloat(corner) >= 50 : 2 * parseFloat(corner) + 1 >= Math.min(right - left, bottom - top));
-  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ action: e.dataset.action, open: e.dataset.open, item: e.dataset.item, shortcut: e.dataset.shortcut, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
+  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ ...e.dataset, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
 })"""
 
     private fun buttons(read: JSONArray) = (0 until read.length()).map(read::getJSONObject).map { b ->
         val at = b.getJSONArray("at")
         val side = { i: Int -> at.getDouble(i).toFloat() }
-        val item = if (b.has("item")) b.getString("item") else null
-        val does = when {
-            b.has("open") -> CardButton.Open(b.getString("open"), item)
-            b.has("shortcut") -> CardButton.Shortcut(b.getString("shortcut"))
-            else -> CardButton.Act(b.getString("action"))
-        }
+        val of = { name: String -> if (b.has(name)) b.getString(name) else null }
+        val does = of("open")?.let { CardButton.Open(it, of("item")) }
+            ?: of("shortcut")?.let { CardButton.Shortcut(it, of("item")) }
+            ?: of("task")?.let { CardButton.Task(it) }
+            ?: of("done")?.let { CardButton.Done(it, of("due")) }
+            ?: CardButton.Act(b.getString("action"))
         CardButton(does, b.getString("label"), b.getBoolean("round"), side(0), side(1), side(2), side(3))
     }
 }

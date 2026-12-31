@@ -407,6 +407,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | place | TEXT，可空 | 在事项行上的位置：`title` 紧跟标题，`end` 在行的最右边，`below` 在行下面一条；空是同标签一起，在标题下面 |
 | html | TEXT，可空 | 插件自己画的样子，最多 1024 字节，存的是给的原样，画的时候净化，见[事项上的内容](design/plugins/runtime.md#事项上的内容) |
 | rank | INTEGER，可空 | 用户按这个插件的小标签给文件夹排序时用的数，小的在前，空的排在后面，见[筛选和排序](design/plugins/runtime.md) |
+| times | TEXT（JSON），可空 | 重复事项的每一次写的字 `{截止日期: 文字}`，1 到 60 天；没写到的日子用 `text` |
 
 ### plugin_marks
 
@@ -434,6 +435,8 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | value | TEXT，可空 | 大字写的值，1 到 12 个字，一行 |
 | progress | REAL，可空 | 进度，0 到 1 |
 | html | TEXT，可空 | 插件自己画的样子，最多 16384 字节，存的是给的原样，画的时候净化 |
+| later | TEXT（JSON），可空 | 之后的样子 `[{at, title, text, value?, progress?, html?}]`，1 到 12 个，`at` 是 Unix 毫秒，从早到晚 |
+| tasks | TEXT（JSON），可空 | 它的事项的 ID，按给的先后，最多 40 个 |
 
 ### ai_calls
 

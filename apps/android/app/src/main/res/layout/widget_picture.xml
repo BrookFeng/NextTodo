@@ -1,19 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A plugin's card as it draws it (CardPicture.kt): from Android 12 with one picture by day and one by night, which Glance's
-     own images can't have; and its buttons over it. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+     own images can't have; and its buttons over it. As large as fits in its own shape: some home screens draw a widget in
+     another than they say. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/card"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:foreground="@drawable/widget_card_ripple">
 
     <ImageView
         android:id="@+id/picture"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:scaleType="fitXY" />
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:adjustViewBounds="true" />
 
     <FrameLayout
         android:id="@+id/buttons"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignLeft="@id/picture"
+        android:layout_alignTop="@id/picture"
+        android:layout_alignRight="@id/picture"
+        android:layout_alignBottom="@id/picture"
         android:clipChildren="false" />
-</FrameLayout>
+</RelativeLayout>

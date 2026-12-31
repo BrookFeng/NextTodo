@@ -18,6 +18,8 @@ use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Layer, fmt};
 
+use crate::dirs;
+
 #[cfg(windows)]
 pub use system::memory;
 
@@ -33,7 +35,7 @@ pub fn start() {
 
 /// Where the log is.
 pub fn path(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_log_dir().map_err(|e| e.to_string())?.join("nexttodo.log"))
+    Ok(dirs::logs(app).map_err(|e| e.to_string())?.join("nexttodo.log"))
 }
 
 /// Opens the file to go on with.

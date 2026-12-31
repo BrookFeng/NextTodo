@@ -193,8 +193,8 @@
       "value": "设置小组件的名字"
     },
     {
-      "name": "setting_widget_titled",
-      "value": "设置小组件是否显示标题"
+      "name": "setting_widget_shows",
+      "value": "设置小组件显示的内容"
     },
     {
       "name": "setting_widget_card",
@@ -207,6 +207,22 @@
     {
       "name": "today",
       "value": "今天"
+    },
+    {
+      "name": "previous_week",
+      "value": "上一周"
+    },
+    {
+      "name": "next_week",
+      "value": "下一周"
+    },
+    {
+      "name": "previous_month",
+      "value": "上个月"
+    },
+    {
+      "name": "next_month",
+      "value": "下个月"
     },
     {
       "name": "tomorrow",

@@ -10,6 +10,7 @@ import { tr } from "../../i18n";
 import { NextTodo } from "../../native";
 import { addToDraft, quickAddPlace } from "../../sync/drafts";
 import type { Rect } from "../../ui/menu";
+import { REFUSED, scheme } from "../../ui/schemes";
 import { type Tick, playDone, playTheirs } from "../../ui/sounds";
 import { type Look, isFolderIcon } from "../../views/folder-look";
 import { calendarOn, folderUrl, pluginPageUrl, pluginStart, searchUrl } from "../../views/nav";
@@ -86,7 +87,7 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
       const [shortcut, plugin] = [text(on.id, 100), on.plugin === undefined ? self : text(on.plugin, 200)];
       if (!pluginsHere(board, pausedNow()).some((p) => p.id === plugin && p.package!.manifest.shortcuts?.some((s) => s.id === shortcut)))
         throw new Refused("not_found", tr("这台设备上没有这个快捷入口"));
-      return shortcutUrl(location.pathname, { plugin, shortcut });
+      return shortcutUrl(location.pathname, { plugin, shortcut, ...(on.item !== undefined && { item: text(on.item, 64) }) });
     }
     default:
       throw new Refused("invalid", tr("页面应为 next、calendar、done、search、page、plugin 或 shortcut"));
@@ -110,7 +111,11 @@ export const uiCalls = {
   },
   "ui.pickTask": ({ ask }) => ask<string>((done) => ({ kind: "task", done })),
   "ui.pickFolder": ({ ask }) => ask<string>((done) => ({ kind: "folder", done })),
-  "ui.pickDate": ({ ask }) => ask<string>((done) => ({ kind: "date", done })),
+  "ui.pickDate": ({ ask }, args) => {
+    const value = (args[0] as { value?: unknown } | null | undefined)?.value;
+    const from = value === undefined ? undefined : checked(value, checkDate);
+    return ask<string>((done) => ({ kind: "date", value: from, done }));
+  },
   "ui.pickLook": ({ ask }, args) => {
     const look = lookOf(args[0]);
     return ask<Look>((done) => ({ kind: "look", ...look, done }));
@@ -137,13 +142,24 @@ export const uiCalls = {
     const with_ = how?.args === undefined ? undefined : given(how.args);
     return ask<Json>((done) => ({ kind: "dialog", id, title, args: with_, done }));
   },
-  "ui.showKeyboard": ({ frame }) => (app === "android" && document.activeElement === frame ? NextTodo.showKeyboard() : undefined),
+  "ui.showKeyboard": ({ frame, at }) => {
+    if (app !== "android") return;
+    // The page the user went to has the keyboard with nothing else typed in, though a script giving a field the focus in a frame
+    // gives the frame none here. Not a panel, which comes with NextTodo's own page.
+    const free = document.activeElement === null || document.activeElement === document.body;
+    if (free && !["panel", "settings", "background"].includes(at.place)) frame.focus({ preventScroll: true });
+    if (document.activeElement === frame) return NextTodo.showKeyboard();
+  },
   "ui.openUrl": async ({ m, at, signal, confirm, live }, args) => {
     const url = text(args[0], 2000);
-    if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("仅可打开 http 和 https 网址"));
+    const to = scheme(url);
+    if (to === null || to === "file:" || REFUSED.includes(to)) throw new Refused("invalid", tr("无法打开此链接：应为网址，或其他应用的链接"));
     // Seen and agreed to first: what a plugin read could go in the address, to a site it may not reach.
     if (at.place === "background") throw new Refused("unsupported", tr("后台无法打开网页"));
-    if ((await confirm({ title: tr("打开网页？"), body: tr("“{{name}}”请求打开 {{url}}", { name: said(m.name), url }), ok: tr("打开") })) && !signal.aborted && live()) window.open(url, "_blank", "noopener");
+    const name = said(m.name);
+    // The link the user clicks to agree opens it: another app opens from a click alone.
+    if (!/^https?:$/.test(to)) return void (await confirm({ title: tr("用其他应用打开此链接？"), body: tr("“{{name}}”请求打开此链接，将交给系统，由对应的应用打开。", { name }), detail: url, ok: tr("打开"), link: url }));
+    if ((await confirm({ title: tr("打开网页？"), body: tr("“{{name}}”请求打开 {{url}}", { name, url }), ok: tr("打开") })) && !signal.aborted && live()) window.open(url, "_blank", "noopener");
   },
   "ui.close": ({ onClose }, args) => {
     if (!onClose) throw new Refused("unsupported", tr("仅对话框可关闭自身"));

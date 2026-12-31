@@ -83,7 +83,8 @@
 .d-head .check { translate: 0 calc(22px * 1.3 / 2 * var(--text-scale) - 50%); }
 .d-title-wrap { flex: 1; min-width: 0; }
 .d-title { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
-.d-title button { text-align: left; }
+/* All of the line, also past its last word. */
+.d-title button { display: block; width: 100%; text-align: left; }
 /* In a narrow column the parts go on to another line whole; a long `@alice#42` breaks anywhere. */
 .d-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 13px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .d-note { position: relative; min-width: 0; border-radius: 6px; color: var(--primary); }
@@ -114,6 +115,7 @@
 .md ul { list-style: disc; } .md ol { list-style: decimal; }
 .md :is(a, .md-link), .group-note a { color: var(--primary); text-decoration: underline; }
 .md .md-link { display: inline; }
+.md mark { padding: 1px 2px; border-radius: 3px; background: var(--mark); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .md pre { overflow-x: auto; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-container); }
 .md pre code { padding: 0; background: none; }
 .md hr { border: 0; border-top: .5px solid var(--outline-variant); margin: 12px 0; }
@@ -139,7 +141,7 @@
 /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor
    for that to be scrolled into sight (ui/description-box.tsx). */
 .writing > .md-edit.md-copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; }
-/* The list buttons below a description being written, in sight at the bottom when the box runs past it,
+/* The buttons below a description being written, in sight at the bottom when the box runs past it,
    as above the keyboard; not while it is not, when they would cover the box's top lines at the bottom.
    They stick above the padding of what it scrolls in, which keeps the cursor above them as it is typed:
    its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner, .scroll, the
@@ -148,11 +150,18 @@
 .writing:focus-within .md-tools { position: sticky; z-index: 1; bottom: 0; }
 .barred .writing:focus-within .md-tools { bottom: calc(60px + var(--safe-bottom) - var(--pad)); }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
-.md-tools .icon-btn { width: 44px; height: 44px; border-radius: 10px; }
+.md-tools .icon-btn { flex: none; width: 44px; height: 44px; border-radius: 10px; }
+/* Those that don't fit are scrolled to, faded out where there are more (ui/md-edit.ts); 撤销 and 完成 stay. */
+.md-row { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --before: #000; --after: #000;
+  -webkit-mask-image: linear-gradient(to right, var(--before), #000 28px calc(100% - 28px), var(--after)); mask-image: linear-gradient(to right, var(--before), #000 28px calc(100% - 28px), var(--after)); }
+.md-row::-webkit-scrollbar { display: none; }
+.md-row[data-before] { --before: transparent; }
+.md-row[data-after] { --after: transparent; }
 .md-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .md-tools .text-btn { min-height: 44px; padding: 0 12px; border-radius: 10px; }
 .md-tools .icon-btn:disabled { opacity: .38; }
-@media (pointer: fine) { .md-tools .icon-btn { width: 32px; height: 32px; border-radius: 8px; } .md-tools .text-btn { min-height: 32px; border-radius: 8px; } }
+/* All ten beside 撤销 and 完成 in the details as wide as they open. */
+@media (pointer: fine) { .md-tools .icon-btn { width: 32px; height: 32px; border-radius: 8px; } .md-row .icon-btn { width: 26px; } .md-tools .text-btn { min-height: 32px; border-radius: 8px; } }
 /* The changelog (views/Changelog.tsx): what changed, by kind and area, each item with its version when there are
    several. A kind under a line of its own, its areas as small headings: a release of eighty items read at a glance. */
 .release-since { margin: 0 16px; font-size: 13px; color: var(--on-surface-variant); }

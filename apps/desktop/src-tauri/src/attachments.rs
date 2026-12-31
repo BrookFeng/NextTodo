@@ -21,6 +21,8 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::dirs;
+
 /// How often files opened are looked at, and how long one changed stays as it is to count as saved.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
 const SETTLED: Duration = Duration::from_secs(2);
@@ -30,7 +32,7 @@ const KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Where files go to be opened: the user's own. Not the system's temporary directory, which on Linux
 /// all users share.
 fn dir(app: &AppHandle) -> tauri::Result<PathBuf> {
-    Ok(app.path().app_cache_dir()?.join("attachments"))
+    Ok(dirs::cache(app)?.join("attachments"))
 }
 
 /// What a file is when looked at: changed when either is.

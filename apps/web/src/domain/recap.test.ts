@@ -17,4 +17,5 @@ test("a description pasted as plain text loses its marks, not its words", () => 
   expect(plain("## 交接\n* 给**张三**：[合同.pdf](attachment:019a)\n  + 周五前\n- [x] 已寄出\n见 [说明](https://example.com/a)")).toBe(
     "交接\n- 给张三：合同.pdf\n  - 周五前\n- [x] 已寄出\n见 [说明](https://example.com/a)",
   );
+  expect(plain("==**重点**==，**==带上==** *身份证* 和 <u>~~户口本~~</u>")).toBe("重点，带上 身份证 和 户口本");
 });

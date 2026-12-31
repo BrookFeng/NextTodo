@@ -5,7 +5,8 @@ import { foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, timeDue } from './Kept';
 import { Ticked } from './NextList';
 import { Block, BlockTone, CardView, TimeRow } from './View';
-import { dueOn, heads, lists, weekDates } from './WeekList';
+import { languageOf } from './Say';
+import { dueOn, heads, lists, Lists, thisWeek, weekDates } from './WeekList';
 
 /** The “时间轴” card (docs/android/widgets.md#时间轴, docs/harmonyos.md#小组件): the seven days of the
  * “一周” card side by side, what is due on them by the hour. */
@@ -79,20 +80,15 @@ function blockOf(entries: Entry[], kept: AppKept, say: resourceManager.ResourceM
   };
 }
 
-/** What the card `id`, of `card`, shows at `now`. */
-export function timelineView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
-  ticking: Map<string, Ticked>, told?: string): CardView {
-  const look = kept.look;
-  const shows = signedIn(kept);
-  const today = isoDay(now);
-  const l = lists(id, kept, now, ticking);
-  const dates = weekDates(kept, now);
+/** The rows of the week of `dates`, which list `l`: what is due with no time, should anything be, then the hours. */
+function rowsOf(l: Lists, dates: string[], kept: AppKept, say: resourceManager.ResourceManager, now: Date): TimeRow[] {
   const due = dates.map((date) => dueOn(l, date));
   const allDay = due.map((entries, i) => entries.filter((e) => hoursOf(e, dates[i]) === undefined));
   const timed = due.map((entries, i) => entries.filter((e) => hoursOf(e, dates[i]) !== undefined));
   // A card's list opens at its top, and can't be scrolled to now as the app's: from the morning, or earlier
-  // for what is due then, to the evening, or later; with the hour now.
-  const hours = [...timed.flatMap((entries, i) => entries.flatMap((e) => hoursOf(e, dates[i]) ?? [])), now.getHours()];
+  // for what is due then, to the evening, or later; with the hour now, in this week.
+  const hourNow = dates.includes(isoDay(now)) ? now.getHours() : undefined;
+  const hours = [8, 20, ...timed.flatMap((entries, i) => entries.flatMap((e) => hoursOf(e, dates[i]) ?? [])), ...(hourNow === undefined ? [] : [hourNow])];
   const rows: TimeRow[] = [];
   if (allDay.some((entries) => entries.length > 0)) {
     rows.push({
@@ -101,15 +97,27 @@ export function timelineView(id: string, card: Card, kept: AppKept, say: resourc
       cells: allDay.map((entries) => entries.length > 0 ? blockOf(entries, kept, say, now, 1) : null),
     });
   }
-  for (let hour = Math.min(8, ...hours); hour <= Math.max(20, ...hours); hour++) {
+  for (let hour = Math.min(...hours); hour <= Math.max(...hours); hour++) {
     rows.push({
       label: `${hour}:00`,
       hour: `${hour}`.padStart(2, '0') + ':00',
-      now: hour === now.getHours(),
+      now: hour === hourNow,
       cells: timed.map((entries, i) => entries.filter((e) => (hoursOf(e, dates[i]) ?? []).includes(hour)))
         .map((entries) => entries.length > 0 ? blockOf(entries, kept, say, now, 2) : null),
     });
   }
+  return rows;
+}
+
+/** What the card `id`, of `card`, shows at `now`. */
+export function timelineView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
+  ticking: Map<string, Ticked>, told?: string): CardView {
+  const look = kept.look;
+  const shows = signedIn(kept);
+  const today = isoDay(now);
+  const l = lists(id, kept, now, ticking);
+  const weeks = weekDates(kept, now);
+  const month = new Intl.DateTimeFormat(languageOf(say), { month: 'short' });
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   return {
@@ -125,8 +133,12 @@ export function timelineView(id: string, card: Card, kept: AppKept, say: resourc
     oneLine: false,
     narrow: false,
     note: shows ? undefined : say.getStringSync($r('app.string.open_to_sign_in').id),
-    // No day is picked, nor dotted: the grid shows all seven.
-    timeline: shows ? { days: heads(dates, kept, say, now, () => []), today: today, rows: rows } : undefined,
+    // No day is picked, nor dotted: the grid shows all of a week's.
+    timeline: shows ? {
+      weeks: weeks.map((dates) => heads(dates, kept, say, now, () => [])), at: thisWeek(kept), today: today,
+      rows: weeks.map((dates) => rowsOf(l, dates, kept, say, now)),
+      months: weeks.map((dates) => dates.includes(today) ? '' : month.format(day(dates[0]))),
+    } : undefined,
     told: told,
   };
 }

@@ -403,11 +403,12 @@ export function TaskRow({
   );
 }
 
-/** A time a repeating task is due later, or was `done`: not a task to tick, but one to open; with its
+/** A time a repeating task is due later, or was `done`, `due` then: not a task to tick, but one to open; with its
  * folder's `path` in lists of tasks from many folders. The last time done can be taken back by its circle,
  * `onUndo`. */
 export function Occurrence({
   task,
+  due,
   meta,
   done,
   path,
@@ -416,6 +417,7 @@ export function Occurrence({
   onUndo,
 }: {
   task: Task;
+  due?: string;
   meta: string;
   done?: boolean;
   path?: boolean;
@@ -426,7 +428,7 @@ export function Occurrence({
   const { board } = useView();
   const color = useTaskColor();
   const paths = useFolderPaths();
-  const badges = useRowBadges(task.id);
+  const badges = useRowBadges(task.id, due);
   return (
     <div className={["row task occurrence", done && "done", !board.mine(task) && "theirs"].filter(Boolean).join(" ")} onClick={onOpen}>
       <div className="row-inner">
@@ -470,6 +472,7 @@ export function TimeDoneRow({ task, record, time, actions }: { task: Task; recor
       path
       done
       task={task}
+      due={record.due}
       meta={time ? tr("{{time}} · 第 {{n}} 次 · {{v1}}", { time, ...values }) : tr("第 {{n}} 次 · {{v1}}", values)}
       onOpen={() => actions.open(task)}
       onUndo={latest ? () => actions.undoLastDone(task) : undefined}
@@ -910,8 +913,9 @@ function Rail({ layout, rows, indent }: { layout: NonNullable<ReturnType<typeof 
   const [drawn, setDrawn] = useState<RailRow[]>([]);
   const measure = useCallback(() => {
     const list = svg.current!.parentElement!;
-    // Not while one done folds away, the rail out of sight till the rows settle.
-    if (list.querySelector(":scope > .leaving")) return;
+    // Not while one done folds away, the rail out of sight till the rows settle; nor while the list is hidden, as what a folder has
+    // unfolded is while folders are dragged: nothing in it has a place then.
+    if (!list.offsetParent || list.querySelector(":scope > .leaving")) return;
     const now = [...list.querySelectorAll<HTMLElement>(":scope > .row.task")].map(railRow);
     setDrawn((was) => (was.length === now.length && was.every((r, i) => r.mid === now[i].mid && r.bottom === now[i].bottom) ? was : now));
   }, []);
